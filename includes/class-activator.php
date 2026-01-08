@@ -1,0 +1,54 @@
+<?php
+/**
+ * Fired during plugin activation
+ */
+class Arcanov_Security_Activator {
+    
+    public static function activate() {
+        require_once ARCANOV_SECURITY_PATH . 'includes/class-database-manager.php';
+        
+        // Create database tables
+        Arcanov_Security_Database_Manager::create_tables();
+        
+        // Set default options
+        self::set_default_options();
+        
+        // Flush rewrite rules
+        flush_rewrite_rules();
+        
+        // Log activation
+        if (class_exists('Arcanov_Security_Logger')) {
+            Arcanov_Security_Logger::log(
+                'plugin_activated',
+                'Arcanov Security plugin activated',
+                'info'
+            );
+        }
+    }
+    
+    private static function set_default_options() {
+        $defaults = [
+            'arcanov_security_version' => ARCANOV_SECURITY_VERSION,
+            'arcanov_security_enabled' => true,
+            'arcanov_security_rate_limit_enabled' => true,
+            'arcanov_security_rate_limit_max' => 10,
+            'arcanov_security_rate_limit_window' => 60,
+            'arcanov_security_csrf_enabled' => true,
+            'arcanov_security_honeypot_enabled' => true,
+            'arcanov_security_timing_enabled' => true,
+            'arcanov_security_behavioral_enabled' => true,
+            'arcanov_security_recaptcha_enabled' => false,
+            'arcanov_security_recaptcha_site_key' => '',
+            'arcanov_security_recaptcha_secret_key' => '',
+            'arcanov_security_recaptcha_threshold' => 0.5,
+            'arcanov_security_threat_detection_enabled' => true,
+            'arcanov_security_fingerprinting_enabled' => true,
+        ];
+        
+        foreach ($defaults as $key => $value) {
+            if (get_option($key) === false) {
+                add_option($key, $value);
+            }
+        }
+    }
+}

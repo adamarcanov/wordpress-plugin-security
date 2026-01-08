@@ -1,0 +1,165 @@
+<?php
+/**
+ * Database Manager
+ * 
+ * Creates and manages all database tables for security plugin
+ */
+class Arcanov_Security_Database_Manager {
+    
+    /**
+     * Create all security tables
+     */
+    public static function create_tables() {
+        global $wpdb;
+        $charset_collate = $wpdb->get_charset_collate();
+        
+        require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
+        
+        // Table 1: Security Log
+        $table_log = $wpdb->prefix . 'arcanov_security_log';
+        $sql_log = "CREATE TABLE {$table_log} (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            event_type VARCHAR(50) NOT NULL,
+            severity ENUM('info','low','medium','high','critical') DEFAULT 'medium',
+            message TEXT,
+            event_data JSON,
+            client_id VARCHAR(64),
+            client_ip VARCHAR(45),
+            user_agent VARCHAR(255),
+            fingerprint_hash VARCHAR(64),
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            INDEX idx_event_type (event_type),
+            INDEX idx_severity (severity),
+            INDEX idx_client_id (client_id),
+            INDEX idx_created_at (created_at)
+        ) {$charset_collate};";
+        dbDelta($sql_log);
+        
+        // Table 2: Security Bans
+        $table_bans = $wpdb->prefix . 'arcanov_security_bans';
+        $sql_bans = "CREATE TABLE {$table_bans} (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            client_id VARCHAR(64) NOT NULL,
+            client_ip VARCHAR(45),
+            fingerprint_hash VARCHAR(64),
+            ban_type ENUM('temporary','permanent') DEFAULT 'temporary',
+            ban_level TINYINT UNSIGNED DEFAULT 1,
+            reason VARCHAR(100),
+            action_type VARCHAR(50),
+            expires_at DATETIME,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            INDEX idx_client_id (client_id),
+            INDEX idx_fingerprint (fingerprint_hash),
+            INDEX idx_expires (expires_at),
+            INDEX idx_active (client_id, expires_at)
+        ) {$charset_collate};";
+        dbDelta($sql_bans);
+        
+        // Table 3: Rate Limits
+        $table_rate = $wpdb->prefix . 'arcanov_security_rate_limits';
+        $sql_rate = "CREATE TABLE {$table_rate} (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            client_id VARCHAR(64) NOT NULL,
+            fingerprint_hash VARCHAR(64),
+            action_type VARCHAR(50) NOT NULL,
+            endpoint VARCHAR(255),
+            request_count INT UNSIGNED DEFAULT 1,
+            window_start DATETIME NOT NULL,
+            last_request DATETIME DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY unique_client_action (client_id, action_type, window_start),
+            INDEX idx_fingerprint (fingerprint_hash),
+            INDEX idx_window (window_start)
+        ) {$charset_collate};";
+        dbDelta($sql_rate);
+        
+        // Table 4: Whitelist
+        $table_whitelist = $wpdb->prefix . 'arcanov_security_whitelist';
+        $sql_whitelist = "CREATE TABLE {$table_whitelist} (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            client_ip VARCHAR(45) NOT NULL,
+            fingerprint_hash VARCHAR(64),
+            reason VARCHAR(255),
+            added_by BIGINT UNSIGNED,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY unique_ip (client_ip),
+            INDEX idx_fingerprint (fingerprint_hash)
+        ) {$charset_collate};";
+        dbDelta($sql_whitelist);
+        
+        // Table 5: Fingerprints (detailed storage)
+        $table_fingerprints = $wpdb->prefix . 'arcanov_security_fingerprints';
+        $sql_fingerprints = "CREATE TABLE {$table_fingerprints} (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            fingerprint_hash VARCHAR(64) NOT NULL,
+            client_id VARCHAR(64) NOT NULL,
+            client_ip VARCHAR(45) NOT NULL,
+            fingerprint_data JSON,
+            first_seen DATETIME DEFAULT CURRENT_TIMESTAMP,
+            last_seen DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            request_count INT UNSIGNED DEFAULT 1,
+            PRIMARY KEY (id),
+            UNIQUE KEY unique_fingerprint (fingerprint_hash),
+            INDEX idx_client_id (client_id),
+            INDEX idx_ip (client_ip),
+            INDEX idx_last_seen (last_seen)
+        ) {$charset_collate};";
+        dbDelta($sql_fingerprints);
+        
+        // Update version
+        update_option('arcanov_security_db_version', ARCANOV_SECURITY_VERSION);
+    }
+    
+    /**
+     * Drop all security tables (for complete uninstall)
+     */
+    public static function drop_tables() {
+        global $wpdb;
+        
+        $tables = [
+            $wpdb->prefix . 'arcanov_security_log',
+            $wpdb->prefix . 'arcanov_security_bans',
+            $wpdb->prefix . 'arcanov_security_rate_limits',
+            $wpdb->prefix . 'arcanov_security_whitelist',
+            $wpdb->prefix . 'arcanov_security_fingerprints'
+        ];
+        
+        foreach ($tables as $table) {
+            $wpdb->query("DROP TABLE IF EXISTS {$table}");
+        }
+        
+        delete_option('arcanov_security_db_version');
+    }
+    
+    /**
+     * Clean up old records (called by cron)
+     */
+    public static function cleanup_old_records() {
+        global $wpdb;
+        
+        // Delete logs older than 30 days
+        $wpdb->query($wpdb->prepare(
+            "DELETE FROM {$wpdb->prefix}arcanov_security_log 
+             WHERE created_at < DATE_SUB(NOW(), INTERVAL %d DAY)",
+            30
+        ));
+        
+        // Delete expired bans
+        $wpdb->query(
+            "DELETE FROM {$wpdb->prefix}arcanov_security_bans 
+             WHERE ban_type = 'temporary' 
+             AND expires_at IS NOT NULL 
+             AND expires_at < NOW()"
+        );
+        
+        // Delete old rate limit records (older than 1 hour)
+        $wpdb->query($wpdb->prepare(
+            "DELETE FROM {$wpdb->prefix}arcanov_security_rate_limits 
+             WHERE window_start < DATE_SUB(NOW(), INTERVAL %d SECOND)",
+            3600
+        ));
+    }
+}
