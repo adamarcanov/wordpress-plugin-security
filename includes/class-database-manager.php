@@ -27,11 +27,13 @@ class Arcanov_Security_Database_Manager {
             client_ip VARCHAR(45),
             user_agent VARCHAR(255),
             fingerprint_hash VARCHAR(64),
+            is_verified BOOLEAN DEFAULT FALSE,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
             INDEX idx_event_type (event_type),
             INDEX idx_severity (severity),
             INDEX idx_client_id (client_id),
+            INDEX idx_verified (is_verified),
             INDEX idx_created_at (created_at)
         ) {$charset_collate};";
         dbDelta($sql_log);

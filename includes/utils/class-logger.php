@@ -14,14 +14,20 @@ class Arcanov_Security_Logger {
      * @param string $severity Severity level (info, low, medium, high, critical)
      * @param array|null $data Additional event data
      * @param string|null $client_id Optional client ID (auto-detected if null)
+     * @param bool|null $is_verified Whether client is verified (auto-detect if null)
      * @return int|false Insert ID or false on failure
      */
-    public static function log($event_type, $message, $severity = 'medium', $data = null, $client_id = null) {
+    public static function log($event_type, $message, $severity = 'medium', $data = null, $client_id = null, $is_verified = null) {
         global $wpdb;
         
         // Get client info
         if (!$client_id) {
             $client_id = Arcanov_Security_Client_Identifier::get_client_id();
+        }
+        
+        // Auto-detect verification status if not provided
+        if ($is_verified === null) {
+            $is_verified = Arcanov_Security_Client_Identifier::is_verified($client_id);
         }
         
         $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
@@ -30,7 +36,7 @@ class Arcanov_Security_Logger {
         // Get fingerprint if available
         $fingerprint_hash = null;
         if (class_exists('Arcanov_Security_Client_Fingerprint')) {
-            $fingerprint = Arcanov_Security_Client_Fingerprint::get_cached_fingerprint($client_id);
+            $fingerprint = Arcanov_Security_Client_Fingerprint::get_cached_fingerprint();
             if ($fingerprint) {
                 $fingerprint_hash = $fingerprint['hash'];
             }
@@ -47,7 +53,8 @@ class Arcanov_Security_Logger {
                 'client_id' => $client_id,
                 'client_ip' => $client_ip,
                 'user_agent' => $user_agent,
-                'fingerprint_hash' => $fingerprint_hash
+                'fingerprint_hash' => $fingerprint_hash,
+                'is_verified' => $is_verified ? 1 : 0
             ],
             [
                 '%s', // event_type
@@ -57,7 +64,8 @@ class Arcanov_Security_Logger {
                 '%s', // client_id
                 '%s', // client_ip
                 '%s', // user_agent
-                '%s'  // fingerprint_hash
+                '%s', // fingerprint_hash
+                '%d'  // is_verified
             ]
         );
         

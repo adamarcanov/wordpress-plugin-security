@@ -17,6 +17,7 @@
     
     // Fingerprint data
     let fingerprintData = null;
+    let fingerprintSent = false;
     
     /**
      * Track mouse movement
@@ -192,7 +193,7 @@
             // Browser
             userAgent: navigator.userAgent,
             language: navigator.language,
-            languages: navigator.languages ? navigator.languages.join(',') : '',
+            // languages: navigator.languages ? navigator.languages.join(',') : '', // incognito has only one language
             platform: navigator.platform,
             
             // Hardware
@@ -233,7 +234,7 @@
     /**
      * Initialize tracking
      */
-    function init() {
+    async function init() {
         // Check if touch is supported
         if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
             document.addEventListener('touchstart', trackTouch, { passive: true });
@@ -246,11 +247,49 @@
         // Always listen for keyboard
         document.addEventListener('keydown', trackKeyboard, { passive: true });
         
-        // Generate fingerprint
+        // Generate fingerprint immediately and send to server
         if (window.arcanovCSRF && window.arcanovCSRF.fingerprintingEnabled !== false) {
-            generateFingerprint().then(fp => {
-                fingerprintData = fp;
+            try {
+                fingerprintData = await generateFingerprint();
+                await sendFingerprintToServer(fingerprintData);
+                // console.log('Arcanov Security: Fingerprint established');
+            } catch (error) {
+                console.error('Arcanov Security: Fingerprint generation failed', error);
+            }
+        }
+    }
+    
+    /**
+     * Send fingerprint to server immediately
+     */
+    async function sendFingerprintToServer(fingerprint) {
+        if (fingerprintSent) {
+            return; // Already sent
+        }
+        
+        try {
+            const response = await fetch('/wp-json/arcanov-security/v1/fingerprint-ready', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    behavioral: {
+                        fingerprint: fingerprint
+                    }
+                })
             });
+            
+            if (response.ok) {
+                fingerprintSent = true;
+                window.arcanovFingerprintReady = true;
+                const result = await response.json();
+                // console.log('Arcanov Security: Fingerprint ready', result.fingerprint_hash?.substring(0, 16) + '...');
+            } else {
+                console.warn('Arcanov Security: Fingerprint registration failed', response.status);
+            }
+        } catch (error) {
+            console.error('Arcanov Security: Failed to send fingerprint', error);
         }
     }
     
@@ -304,7 +343,8 @@
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init);
     } else {
-        init();
+        // Initialize immediately, but give a small delay to ensure scripts are loaded
+        setTimeout(init, 100);
     }
     
     // Expose for manual access if needed

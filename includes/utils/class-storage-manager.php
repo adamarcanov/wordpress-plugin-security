@@ -13,6 +13,11 @@ class Arcanov_Security_Storage_Manager {
     private static $table_name = null;
     
     /**
+     * Cached client ID for current request
+     */
+    private static $cached_client_id = null;
+    
+    /**
      * Initialize storage system
      */
     public static function init() {
@@ -24,6 +29,16 @@ class Arcanov_Security_Storage_Manager {
         
         // Clean expired entries (max once per 24 hours)
         self::cleanup_expired();
+    }
+    
+    /**
+     * Get client ID with caching to avoid excessive calls
+     */
+    private static function get_client_id_cached() {
+        if (self::$cached_client_id === null) {
+            self::$cached_client_id = Arcanov_Security_Client_Identifier::get_client_id();
+        }
+        return self::$cached_client_id;
     }
     
     /**
@@ -39,7 +54,7 @@ class Arcanov_Security_Storage_Manager {
         global $wpdb;
         self::init();
         
-        $client_id = Arcanov_Security_Client_Identifier::get_client_id();
+        $client_id = self::get_client_id_cached();
         $full_key = $scope . ':' . $client_id . ':' . $key;
         $expires_at = date('Y-m-d H:i:s', time() + $expiry);
         
@@ -77,7 +92,7 @@ class Arcanov_Security_Storage_Manager {
         global $wpdb;
         self::init();
         
-        $client_id = Arcanov_Security_Client_Identifier::get_client_id();
+        $client_id = self::get_client_id_cached();
         $full_key = $scope . ':' . $client_id . ':' . $key;
         
         $result = $wpdb->get_var($wpdb->prepare(
@@ -105,7 +120,7 @@ class Arcanov_Security_Storage_Manager {
         global $wpdb;
         self::init();
         
-        $client_id = Arcanov_Security_Client_Identifier::get_client_id();
+        $client_id = self::get_client_id_cached();
         $full_key = $scope . ':' . $client_id . ':' . $key;
         
         return $wpdb->delete(
@@ -126,7 +141,7 @@ class Arcanov_Security_Storage_Manager {
         global $wpdb;
         self::init();
         
-        $client_id = Arcanov_Security_Client_Identifier::get_client_id();
+        $client_id = self::get_client_id_cached();
         $full_key = $scope . ':' . $client_id . ':' . $key;
         
         $count = $wpdb->get_var($wpdb->prepare(
@@ -149,7 +164,7 @@ class Arcanov_Security_Storage_Manager {
         global $wpdb;
         self::init();
         
-        $client_id = Arcanov_Security_Client_Identifier::get_client_id();
+        $client_id = self::get_client_id_cached();
         
         if ($scope) {
             return $wpdb->delete(
@@ -179,7 +194,7 @@ class Arcanov_Security_Storage_Manager {
         global $wpdb;
         self::init();
         
-        $client_id = Arcanov_Security_Client_Identifier::get_client_id();
+        $client_id = self::get_client_id_cached();
         
         if ($scope) {
             $results = $wpdb->get_results($wpdb->prepare(
@@ -274,6 +289,13 @@ class Arcanov_Security_Storage_Manager {
         
         require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
         dbDelta($sql);
+    }
+    
+    /**
+     * Reset cached client ID (when fingerprint updates)
+     */
+    public static function reset_client_id_cache() {
+        self::$cached_client_id = null;
     }
     
     /**
