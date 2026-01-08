@@ -18,6 +18,7 @@ class Arcanov_Security {
         require_once ARCANOV_SECURITY_PATH . 'includes/utils/class-logger.php';
         require_once ARCANOV_SECURITY_PATH . 'includes/utils/class-client-identifier.php';
         require_once ARCANOV_SECURITY_PATH . 'includes/utils/class-client-fingerprint.php';
+        require_once ARCANOV_SECURITY_PATH . 'includes/utils/class-storage-manager.php';
         
         // Security layers
         require_once ARCANOV_SECURITY_PATH . 'includes/security/class-rest-api-protector.php';
@@ -39,6 +40,9 @@ class Arcanov_Security {
     }
     
     public function run() {
+        // Initialize storage manager
+        Arcanov_Security_Storage_Manager::init();
+        
         // Initialize REST API protection (priority 1)
         Arcanov_Security_REST_API_Protector::init();
         

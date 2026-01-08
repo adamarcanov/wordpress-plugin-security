@@ -95,34 +95,28 @@ class Arcanov_Security_Client_Fingerprint {
     }
     
     /**
-     * Get cached fingerprint (from current session)
+     * Get cached fingerprint (from storage system)
      * 
      * @param string $client_id Client ID
      * @return array|null Fingerprint or null
      */
     public static function get_cached_fingerprint($client_id) {
-        if (!session_id()) {
-            session_start();
-        }
-        
-        $cache_key = 'arcanov_fingerprint_' . $client_id;
-        
-        return $_SESSION[$cache_key] ?? null;
+        return Arcanov_Security_Storage_Manager::get('fingerprint_data', null, 'fingerprint');
     }
     
     /**
-     * Cache fingerprint in session
+     * Cache fingerprint in storage system
      * 
      * @param string $client_id Client ID
      * @param array $fingerprint Fingerprint data
      */
     public static function cache_fingerprint($client_id, $fingerprint) {
-        if (!session_id()) {
-            session_start();
-        }
-        
-        $cache_key = 'arcanov_fingerprint_' . $client_id;
-        $_SESSION[$cache_key] = $fingerprint;
+        Arcanov_Security_Storage_Manager::set(
+            'fingerprint_data', 
+            $fingerprint, 
+            86400, // 24 hours
+            'fingerprint'
+        );
     }
     
     /**

@@ -109,6 +109,23 @@ class Arcanov_Security_Database_Manager {
         ) {$charset_collate};";
         dbDelta($sql_fingerprints);
         
+        // Table 6: Storage (replaces PHP sessions)
+        $table_storage = $wpdb->prefix . 'arcanov_security_storage';
+        $sql_storage = "CREATE TABLE {$table_storage} (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            storage_key VARCHAR(255) NOT NULL,
+            storage_value LONGTEXT,
+            client_id VARCHAR(64) NOT NULL,
+            scope VARCHAR(50) NOT NULL DEFAULT 'session',
+            expires_at DATETIME NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY unique_key (storage_key),
+            INDEX idx_client_scope (client_id, scope),
+            INDEX idx_expires (expires_at)
+        ) {$charset_collate};";
+        dbDelta($sql_storage);
+        
         // Update version
         update_option('arcanov_security_db_version', ARCANOV_SECURITY_VERSION);
     }
@@ -124,7 +141,8 @@ class Arcanov_Security_Database_Manager {
             $wpdb->prefix . 'arcanov_security_bans',
             $wpdb->prefix . 'arcanov_security_rate_limits',
             $wpdb->prefix . 'arcanov_security_whitelist',
-            $wpdb->prefix . 'arcanov_security_fingerprints'
+            $wpdb->prefix . 'arcanov_security_fingerprints',
+            $wpdb->prefix . 'arcanov_security_storage'
         ];
         
         foreach ($tables as $table) {
@@ -161,5 +179,17 @@ class Arcanov_Security_Database_Manager {
              WHERE window_start < DATE_SUB(NOW(), INTERVAL %d SECOND)",
             3600
         ));
+        
+        // Delete expired storage entries (force cleanup regardless of time check)
+        $deleted_storage = $wpdb->query(
+            "DELETE FROM {$wpdb->prefix}arcanov_security_storage 
+             WHERE expires_at IS NOT NULL 
+             AND expires_at < NOW()"
+        );
+        
+        // Update storage cleanup time since we just did it
+        update_option('arcanov_security_storage_last_cleanup', time());
+        
+        return $deleted_storage;
     }
 }
