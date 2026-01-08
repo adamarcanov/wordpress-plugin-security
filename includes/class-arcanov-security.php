@@ -30,8 +30,12 @@ class Arcanov_Security {
         require_once ARCANOV_SECURITY_PATH . 'includes/security/class-recaptcha-manager.php';
         require_once ARCANOV_SECURITY_PATH . 'includes/security/class-threat-detector.php';
         
-        // Admin (later)
-        // require_once ARCANOV_SECURITY_PATH . 'admin/class-admin-menu.php';
+        // Admin panel (load only in admin context)
+        if (is_admin()) {
+            require_once ARCANOV_SECURITY_PATH . 'admin/class-admin-menu.php';
+            require_once ARCANOV_SECURITY_PATH . 'admin/class-settings-manager.php';
+            require_once ARCANOV_SECURITY_PATH . 'admin/class-dashboard-stats.php';
+        }
     }
     
     public function run() {
@@ -40,6 +44,19 @@ class Arcanov_Security {
         
         // Enqueue frontend scripts
         add_action('wp_enqueue_scripts', [$this, 'enqueue_frontend_scripts']);
+        
+        // Initialize admin panel
+        if (is_admin()) {
+            $this->init_admin();
+        }
+    }
+    
+    private function init_admin() {
+        // Initialize admin menu
+        new Arcanov_Security_Admin_Menu();
+        
+        // Enqueue admin scripts
+        add_action('admin_enqueue_scripts', [$this, 'enqueue_admin_scripts']);
     }
     
     public function enqueue_frontend_scripts() {
@@ -72,6 +89,35 @@ class Arcanov_Security {
             [],
             $this->version,
             true
+        );
+    }
+    
+    public function enqueue_admin_scripts($hook) {
+        // Only load on plugin pages
+        if (strpos($hook, 'arcanov-security') === false) {
+            return;
+        }
+        
+        // Admin dashboard JS
+        wp_enqueue_script(
+            'arcanov-admin-dashboard',
+            ARCANOV_SECURITY_URL . 'assets/js/admin-dashboard.js',
+            ['jquery'],
+            $this->version,
+            true
+        );
+        
+        wp_localize_script('arcanov-admin-dashboard', 'arcanovAdmin', [
+            'ajaxUrl' => admin_url('admin-ajax.php'),
+            'nonce' => wp_create_nonce('arcanov_security_admin')
+        ]);
+        
+        // Admin panel CSS
+        wp_enqueue_style(
+            'arcanov-admin-panel',
+            ARCANOV_SECURITY_URL . 'assets/css/admin-panel.css',
+            [],
+            $this->version
         );
     }
 }

@@ -7,24 +7,23 @@
 class Arcanov_Security_Admin_Menu {
     
     /**
-     * Initialize admin menu
+     * Constructor - Initialize admin menu
      */
-    public static function init() {
-        add_action('admin_menu', [__CLASS__, 'register_menu']);
-        add_action('admin_enqueue_scripts', [__CLASS__, 'enqueue_admin_assets']);
+    public function __construct() {
+        add_action('admin_menu', [$this, 'register_menu']);
     }
     
     /**
      * Register menu pages
      */
-    public static function register_menu() {
+    public function register_menu() {
         // Main menu page
         add_menu_page(
             'Arcanov Security',           // Page title
-            'Security',                    // Menu title
+            'Arcanov Security',            // Menu title
             'manage_options',              // Capability
             'arcanov-security',            // Menu slug
-            [__CLASS__, 'render_dashboard'], // Callback
+            [$this, 'render_dashboard'],  // Callback
             'dashicons-shield',            // Icon
             80                             // Position
         );
@@ -36,7 +35,7 @@ class Arcanov_Security_Admin_Menu {
             'Dashboard',
             'manage_options',
             'arcanov-security',
-            [__CLASS__, 'render_dashboard']
+            [$this, 'render_dashboard']
         );
         
         // Logs
@@ -46,7 +45,7 @@ class Arcanov_Security_Admin_Menu {
             'Logs',
             'manage_options',
             'arcanov-security-logs',
-            [__CLASS__, 'render_logs']
+            [$this, 'render_logs']
         );
         
         // Banned IPs
@@ -56,7 +55,7 @@ class Arcanov_Security_Admin_Menu {
             'Banned IPs',
             'manage_options',
             'arcanov-security-banned',
-            [__CLASS__, 'render_banned_ips']
+            [$this, 'render_banned_ips']
         );
         
         // Whitelist
@@ -66,7 +65,7 @@ class Arcanov_Security_Admin_Menu {
             'Whitelist',
             'manage_options',
             'arcanov-security-whitelist',
-            [__CLASS__, 'render_whitelist']
+            [$this, 'render_whitelist']
         );
         
         // Settings
@@ -76,14 +75,14 @@ class Arcanov_Security_Admin_Menu {
             'Settings',
             'manage_options',
             'arcanov-security-settings',
-            [__CLASS__, 'render_settings']
+            [$this, 'render_settings']
         );
     }
     
     /**
      * Render dashboard page
      */
-    public static function render_dashboard() {
+    public function render_dashboard() {
         if (!current_user_can('manage_options')) {
             wp_die(__('You do not have sufficient permissions to access this page.'));
         }
@@ -94,7 +93,7 @@ class Arcanov_Security_Admin_Menu {
     /**
      * Render logs page
      */
-    public static function render_logs() {
+    public function render_logs() {
         if (!current_user_can('manage_options')) {
             wp_die(__('You do not have sufficient permissions to access this page.'));
         }
@@ -105,7 +104,7 @@ class Arcanov_Security_Admin_Menu {
     /**
      * Render banned IPs page
      */
-    public static function render_banned_ips() {
+    public function render_banned_ips() {
         if (!current_user_can('manage_options')) {
             wp_die(__('You do not have sufficient permissions to access this page.'));
         }
@@ -116,7 +115,7 @@ class Arcanov_Security_Admin_Menu {
     /**
      * Render whitelist page
      */
-    public static function render_whitelist() {
+    public function render_whitelist() {
         if (!current_user_can('manage_options')) {
             wp_die(__('You do not have sufficient permissions to access this page.'));
         }
@@ -127,44 +126,11 @@ class Arcanov_Security_Admin_Menu {
     /**
      * Render settings page
      */
-    public static function render_settings() {
+    public function render_settings() {
         if (!current_user_can('manage_options')) {
             wp_die(__('You do not have sufficient permissions to access this page.'));
         }
         
         require_once ARCANOV_SECURITY_PATH . 'admin/views/settings.php';
-    }
-    
-    /**
-     * Enqueue admin assets
-     */
-    public static function enqueue_admin_assets($hook) {
-        // Only load on our pages
-        if (strpos($hook, 'arcanov-security') === false) {
-            return;
-        }
-        
-        // CSS
-        wp_enqueue_style(
-            'arcanov-security-admin',
-            ARCANOV_SECURITY_URL . 'assets/css/admin-panel.css',
-            [],
-            ARCANOV_SECURITY_VERSION
-        );
-        
-        // JS
-        wp_enqueue_script(
-            'arcanov-security-admin',
-            ARCANOV_SECURITY_URL . 'assets/js/admin-dashboard.js',
-            ['jquery'],
-            ARCANOV_SECURITY_VERSION,
-            true
-        );
-        
-        // Localize script
-        wp_localize_script('arcanov-security-admin', 'arcanovAdmin', [
-            'nonce' => wp_create_nonce('arcanov_security_admin'),
-            'ajaxUrl' => admin_url('admin-ajax.php')
-        ]);
     }
 }
