@@ -50,6 +50,8 @@ class Arcanov_Security_Client_Identifier {
             $full_fingerprint = self::get_full_fingerprint_from_request();
             
             if ($full_fingerprint) {
+                // error_log('Using full fingerprint: ' . $full_fingerprint);
+
                 self::mark_as_verified_internal($full_fingerprint);
                 self::$client_id_cache = $full_fingerprint;
                 return $full_fingerprint;
@@ -59,6 +61,8 @@ class Arcanov_Security_Client_Identifier {
             $php_fingerprint = self::get_php_only_fingerprint();
             self::mark_as_unverified($php_fingerprint);
             self::$client_id_cache = $php_fingerprint;
+
+            // error_log('Using PHP-only fingerprint: ' . $php_fingerprint);
             return $php_fingerprint;
             
         } finally {

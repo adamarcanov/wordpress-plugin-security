@@ -44,7 +44,7 @@ class Arcanov_Security {
         Arcanov_Security_Storage_Manager::init();
         
         // Initialize REST API protection (priority 1)
-        Arcanov_Security_REST_API_Protector::init();
+        Arcanov_Security_Unified_Protector::init();
         
         // Reset cache at end of request
         add_action('shutdown', [__CLASS__, 'cleanup_cache']);

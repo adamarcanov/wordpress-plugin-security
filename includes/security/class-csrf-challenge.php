@@ -13,9 +13,16 @@ class Arcanov_Security_CSRF_Challenge {
      * @return string Challenge token
      */
     public static function generate() {
+        // Sprawdź czy już mamy challenge dla tej sesji
+        $existing_challenge = Arcanov_Security_Storage_Manager::get('csrf_challenge', null, 'csrf');
+        if ($existing_challenge) {
+            return $existing_challenge;
+        }
+        
+        // Generuj nowy challenge tylko jeśli nie ma
         $challenge = bin2hex(random_bytes(32));
         
-        // Store in our custom storage system
+        // Store in storage system
         Arcanov_Security_Storage_Manager::set(
             'csrf_challenge', 
             $challenge, 
@@ -94,7 +101,9 @@ class Arcanov_Security_CSRF_Challenge {
         
         // Check challenge age (max 1 hour)
         $max_age = (int) get_option('arcanov_security_csrf_max_age', 3600);
-        if (time() - $generated_at > $max_age) {
+        $challenge_age = time() - $generated_at;
+        
+        if ($challenge_age > $max_age) {
             // Challenge expired
             self::clear();
             return false;
@@ -102,6 +111,7 @@ class Arcanov_Security_CSRF_Challenge {
         
         // Check timestamp age (should be recent, within 5 minutes)
         $timestamp_diff = abs(time() - ($timestamp / 1000)); // JS timestamp is in milliseconds
+        
         if ($timestamp_diff > 300) { // 5 minutes
             return false;
         }
@@ -112,8 +122,10 @@ class Arcanov_Security_CSRF_Challenge {
         // Compare hashes (timing-safe)
         $valid = hash_equals($expected, $response);
         
-        // One-time use - clear challenge
-        self::clear();
+        if ($valid) {
+            // One-time use - clear challenge after successful validation
+            self::clear();
+        }
         
         return $valid;
     }

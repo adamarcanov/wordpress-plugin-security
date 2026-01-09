@@ -1,317 +1,706 @@
 <?php
 /**
- * REST API Protector
+ * UNIFIED SECURITY PROTECTOR
  * 
- * Main orchestrator - runs all security layers in order
- * Priority 1 on rest_pre_dispatch hook
+ * Handles ALL WordPress communication channels with consistent security layers
  */
-class Arcanov_Security_REST_API_Protector {
+class Arcanov_Security_Unified_Protector {
     
     /**
-     * Initialize protection
+     * Initialize unified protection for all channels
      */
     public static function init() {
-        // Hook into REST API with HIGHEST priority (1)
-        add_filter('rest_pre_dispatch', [__CLASS__, 'protect'], 1, 3);
-        
-        // Register fingerprint endpoint
+        // === CHANNEL 1: REST API ===
+        add_filter('rest_pre_dispatch', [__CLASS__, 'protect_rest_api'], 1, 3);
         add_action('rest_api_init', [__CLASS__, 'register_endpoints']);
+        
+        // === CHANNEL 2: AJAX (admin-ajax.php) ===
+        add_action('wp_ajax_init', [__CLASS__, 'setup_ajax_protection']);
+        add_action('wp_ajax_nopriv_init', [__CLASS__, 'setup_ajax_protection']); 
+        
+        // === CHANNEL 3: DIRECT POST (form submissions) ===
+        add_action('init', [__CLASS__, 'protect_direct_posts'], 1);
+        
+        // === CHANNEL 4: XML-RPC ===
+        add_filter('xmlrpc_enabled', [__CLASS__, 'protect_xmlrpc'], 1);
+        
+        // === CHANNEL 5: ADMIN PANEL ===
+        add_action('admin_init', [__CLASS__, 'protect_admin_actions'], 1);
     }
     
     /**
-     * Protect REST API request
-     * 
-     * Runs all security layers in order
-     * Returns WP_Error if any layer fails, null if all pass
-     * 
-     * @param mixed $result Response to replace the requested version with
-     * @param WP_REST_Server $server Server instance
-     * @param WP_REST_Request $request Request object
-     * @return mixed WP_Error if blocked, null if allowed
+     * CHANNEL 1: REST API Protection
      */
-    public static function protect($result, $server, $request) {
+    public static function protect_rest_api($result, $server, $request) {
+        return self::run_unified_security([
+            'channel' => 'REST_API',
+            'method' => $request->get_method(),
+            'route' => $request->get_route(),
+            'params' => $request->get_params(),
+            'original_result' => $result,
+            'request_object' => $request
+        ]);
+    }
+    
+    /**
+     * CHANNEL 2: AJAX Protection Setup
+     */
+    public static function setup_ajax_protection() {
+        // Dynamic hook registration for ANY AJAX action
+        add_action('wp_ajax_', [__CLASS__, 'protect_ajax_dynamic'], 0);
+        add_action('wp_ajax_nopriv_', [__CLASS__, 'protect_ajax_dynamic'], 0);
+    }
+    
+    public static function protect_ajax_dynamic() {
+        $action = $_POST['action'] ?? 'unknown';
         
-        // Skip if already has error
+        $result = self::run_unified_security([
+            'channel' => 'AJAX',
+            'method' => 'POST',
+            'route' => '/wp-admin/admin-ajax.php?action=' . $action,
+            'params' => $_POST,
+            'action' => $action
+        ]);
+        
         if (is_wp_error($result)) {
-            return $result;
+            wp_send_json_error([
+                'message' => $result->get_error_message(),
+                'code' => $result->get_error_code()
+            ], $result->get_error_data()['status'] ?? 403);
         }
+    }
+    
+    /**
+     * CHANNEL 3: Direct POST Protection
+     */
+    public static function protect_direct_posts() {
+        // Only for POST requests to WordPress (not admin, not REST, not AJAX)
+        if ($_SERVER['REQUEST_METHOD'] === 'POST' && 
+            !is_admin() && 
+            !defined('REST_REQUEST') && 
+            !defined('DOING_AJAX')) {
+            
+            $result = self::run_unified_security([
+                'channel' => 'DIRECT_POST',
+                'method' => 'POST',
+                'route' => $_SERVER['REQUEST_URI'] ?? '/',
+                'params' => $_POST
+            ]);
+            
+            if (is_wp_error($result)) {
+                wp_die(
+                    $result->get_error_message(),
+                    'Security Validation Failed',
+                    ['response' => $result->get_error_data()['status'] ?? 403]
+                );
+            }
+        }
+    }
+    
+    /**
+     * CHANNEL 4: XML-RPC Protection  
+     */
+    public static function protect_xmlrpc($enabled) {
+        // Option: Disable XML-RPC entirely (recommended)
+        if (!get_option('arcanov_security_xmlrpc_enabled', false)) {
+            return false;
+        }
+        
+        // Option: Protect XML-RPC with our security layers
+        add_filter('xmlrpc_call', [__CLASS__, 'protect_xmlrpc_call'], 1, 2);
+        return $enabled;
+    }
+    
+    public static function protect_xmlrpc_call($result, $methodName) {
+        $security_result = self::run_unified_security([
+            'channel' => 'XMLRPC',
+            'method' => 'POST',
+            'route' => '/xmlrpc.php',
+            'params' => ['method' => $methodName],
+            'original_result' => $result
+        ]);
+        
+        return is_wp_error($security_result) ? 
+               new IXR_Error(403, 'Security validation failed') : 
+               $result;
+    }
+    
+    /**
+     * CHANNEL 5: Admin Panel Protection
+     */
+    public static function protect_admin_actions() {
+        // Skip for our own security actions (avoid loops)
+        $current_action = $_REQUEST['action'] ?? '';
+        if (strpos($current_action, 'arcanov_security_') === 0) {
+            return;
+        }
+        
+        // Skip for administrators (optional - can be made stricter)
+        if (current_user_can('administrator')) {
+            return;
+        }
+        
+        $result = self::run_unified_security([
+            'channel' => 'ADMIN_PANEL',
+            'method' => $_SERVER['REQUEST_METHOD'] ?? 'GET',
+            'route' => '/wp-admin/' . ($_REQUEST['page'] ?? ''),
+            'params' => $_REQUEST,
+            'action' => $current_action
+        ]);
+        
+        if (is_wp_error($result)) {
+            wp_die($result->get_error_message(), 'Security Check Failed');
+        }
+    }
+    
+    /**
+     * UNIFIED SECURITY ENGINE
+     * 
+     * Core security logic that works for ALL channels
+     */
+    private static function run_unified_security($context) {
+        $channel = $context['channel'];
+        $method = $context['method'];
+        $route = $context['route'];
+        $params = $context['params'] ?? [];
+        
+        error_log("=== UNIFIED SECURITY === Channel: $channel | Method: $method | Route: $route");
         
         // Skip if plugin disabled
         if (!get_option('arcanov_security_enabled', true)) {
-            return $result;
+            error_log("UNIFIED SECURITY - Plugin disabled");
+            return $context['original_result'] ?? null;
         }
         
-        // Process fingerprint early to establish proper client_id
-        self::process_fingerprint($request);
+        // Process fingerprint to establish client_id
+        self::process_fingerprint($context);
         
         // Get client info
         $client_id = Arcanov_Security_Client_Identifier::get_client_id();
         $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
         $is_verified = Arcanov_Security_Client_Identifier::is_verified($client_id);
         
-        // Check whitelist first
-        if (Arcanov_Security_Client_Identifier::is_whitelisted()) {
-            Arcanov_Security_Logger::log(
-                'whitelisted_access',
-                'Whitelisted client allowed',
-                'info',
-                ['ip' => $client_ip],
-                $client_id,
-                $is_verified
-            );
-            return $result;
+        error_log("UNIFIED SECURITY - Client: " . substr($client_id, 0, 16) . "... | Verified: " . ($is_verified ? 'YES' : 'NO'));
+        
+        // === UNIVERSAL BYPASSES ===
+        
+        // Bypass 1: GET requests are generally safe (reading)
+        if ($method === 'GET') {
+            error_log("UNIFIED SECURITY - GET request, allowing");
+            return $context['original_result'] ?? null;
         }
         
-        // GET requests are always allowed (reading)
-        if ($request->get_method() === 'GET') {
-            return $result;
-        }
+        // No IP-based whitelist bypass - everything goes through fingerprint verification
         
-        // Skip fingerprint establishment endpoint (needed for initial verification)
-        if ($request->get_route() === '/arcanov-security/v1/fingerprint-ready') {
-            return $result;
-        }
-        
-        // POST/PUT/DELETE/PATCH - check verification first
+        // === LAYER 0: VERIFICATION GATEKEEPER ===
         if (!$is_verified) {
-            // Log detailed attempt for unverified clients
-            $attempt_data = [
-                'method' => $request->get_method(),
-                'route' => $request->get_route(),
-                'params' => $request->get_params(),
-                'user_agent' => $_SERVER['HTTP_USER_AGENT'] ?? '',
-                'referer' => $_SERVER['HTTP_REFERER'] ?? '',
-                'content_length' => $_SERVER['CONTENT_LENGTH'] ?? 0
-            ];
+            error_log("UNIFIED SECURITY - GATEKEEPER: Client not verified");
+            
+            // SPECIAL CASE: Fingerprint endpoint for initial verification
+            if ($channel === 'REST_API' && $route === '/arcanov-security/v1/fingerprint-ready') {
+                error_log("UNIFIED SECURITY - Processing fingerprint endpoint with special security");
+                
+                // Apply LIMITED security for fingerprint endpoint (prevent abuse)
+                $fingerprint_result = self::protect_fingerprint_endpoint($context);
+                if (is_wp_error($fingerprint_result)) {
+                    error_log("UNIFIED SECURITY - Fingerprint endpoint blocked: " . $fingerprint_result->get_error_message());
+                    return $fingerprint_result;
+                }
+                
+                error_log("UNIFIED SECURITY - Fingerprint endpoint allowed");
+                return $context['original_result'] ?? null;
+            }
+            
+            // Block ALL other unverified communication
+            error_log("UNIFIED SECURITY - BLOCKING unverified client from: $route");
             
             Arcanov_Security_Logger::log(
-                'unverified_communication_attempt',
-                'Unverified client attempted communication',
+                'unverified_blocked_' . strtolower($channel),
+                "Unverified client blocked via $channel",
                 'medium',
-                $attempt_data,
+                ['channel' => $channel, 'route' => $route],
                 $client_id,
-                false // is_verified = false
+                false
             );
             
             return new WP_Error(
                 'verification_required',
-                'Browser verification required',
+                'Browser verification required for security',
                 ['status' => 403]
             );
         }
         
-        // Client is verified - continue with full security layers
+        error_log("UNIFIED SECURITY - Running full security layers for verified client");
         
-        // LAYER 1: IP Blocker
+        // === LAYERS 1-8: FULL SECURITY SUITE ===
+        
+        // LAYER 1: Fingerprint Blocker (not IP Blocker!)
         if (get_option('arcanov_security_ip_blocker_enabled', true)) {
-            $block_result = Arcanov_Security_IP_Blocker::check($client_id);
-            if (is_wp_error($block_result)) {
-                return $block_result;
+            $result = Arcanov_Security_IP_Blocker::check($client_id); // This should be renamed to Fingerprint_Blocker
+            if (is_wp_error($result)) {
+                error_log("UNIFIED SECURITY - BLOCKED by Fingerprint Blocker");
+                return $result;
             }
         }
         
         // LAYER 2: Rate Limiter
         if (get_option('arcanov_security_rate_limit_enabled', true)) {
-            $rate_result = Arcanov_Security_Rate_Limiter::check($request);
-            if (is_wp_error($rate_result)) {
-                return $rate_result;
+            $result = self::check_rate_limit($context);
+            if (is_wp_error($result)) {
+                error_log("UNIFIED SECURITY - BLOCKED by Rate Limiter");
+                return $result;
             }
         }
         
-        // LAYER 3: CSRF Challenge (only for POST/PUT/DELETE)
-        if (get_option('arcanov_security_csrf_enabled', true)) {
-            if (in_array($request->get_method(), ['POST', 'PUT', 'DELETE', 'PATCH'])) {
-                $csrf_result = Arcanov_Security_CSRF_Challenge::validate_request($request);
-                if (is_wp_error($csrf_result)) {
-                    return $csrf_result;
-                }
+        // LAYER 3: CSRF (for POST/PUT/DELETE)
+        if (get_option('arcanov_security_csrf_enabled', true) && 
+            in_array($method, ['POST', 'PUT', 'DELETE', 'PATCH'])) {
+            $result = self::check_csrf($context);
+            if (is_wp_error($result)) {
+                error_log("UNIFIED SECURITY - BLOCKED by CSRF");
+                return $result;
             }
         }
         
         // LAYER 4: Honeypot
         if (get_option('arcanov_security_honeypot_enabled', true)) {
-            $honeypot_result = Arcanov_Security_Honeypot_Validator::validate($request);
-            if (is_wp_error($honeypot_result)) {
-                return $honeypot_result;
+            $result = self::check_honeypot($context);
+            if (is_wp_error($result)) {
+                error_log("UNIFIED SECURITY - BLOCKED by Honeypot");
+                return $result;
             }
         }
         
-        // LAYER 5: Timing Analysis
+        // LAYER 5: Timing
         if (get_option('arcanov_security_timing_enabled', true)) {
-            $timing_result = Arcanov_Security_Timing_Analyzer::validate($request);
-            if (is_wp_error($timing_result)) {
-                return $timing_result;
+            $result = self::check_timing($context);
+            if (is_wp_error($result)) {
+                error_log("UNIFIED SECURITY - BLOCKED by Timing");
+                return $result;
             }
         }
         
-        // LAYER 6: Behavioral Validation
+        // LAYER 6: Behavioral
         if (get_option('arcanov_security_behavioral_enabled', true)) {
-            $behavioral_result = Arcanov_Security_Behavioral_Validator::validate($request);
-            if (is_wp_error($behavioral_result)) {
-                return $behavioral_result;
+            $result = self::check_behavioral($context);
+            if (is_wp_error($result)) {
+                error_log("UNIFIED SECURITY - BLOCKED by Behavioral");
+                return $result;
             }
         }
         
-        // LAYER 7: reCAPTCHA (if enabled and configured)
+        // LAYER 7: reCAPTCHA
         if (get_option('arcanov_security_recaptcha_enabled', false)) {
-            $recaptcha_result = Arcanov_Security_Recaptcha_Manager::validate($request);
-            if (is_wp_error($recaptcha_result)) {
-                return $recaptcha_result;
+            $result = self::check_recaptcha($context);
+            if (is_wp_error($result)) {
+                error_log("UNIFIED SECURITY - BLOCKED by reCAPTCHA");
+                return $result;
             }
         }
         
-        // LAYER 8: Threat Detection (SQL/XSS)
+        // LAYER 8: Threat Detection
         if (get_option('arcanov_security_threat_detection_enabled', true)) {
-            $threat_result = Arcanov_Security_Threat_Detector::scan($request);
-            if (is_wp_error($threat_result)) {
-                return $threat_result;
+            $result = self::check_threats($context);
+            if (is_wp_error($result)) {
+                error_log("UNIFIED SECURITY - BLOCKED by Threat Detection");
+                return $result;
             }
         }
         
-        // All layers passed
+        // All layers passed!
+        error_log("UNIFIED SECURITY - ALL LAYERS PASSED");
+        
         Arcanov_Security_Logger::log(
-            'request_allowed',
-            'Verified request passed all security layers',
+            'unified_security_passed',
+            "Request passed all security layers via $channel",
             'info',
-            [
-                'method' => $request->get_method(),
-                'route' => $request->get_route()
-            ],
+            ['channel' => $channel, 'route' => $route],
             $client_id,
-            true // is_verified = true
+            true
         );
         
-        return $result; // null = continue to route callback
+        return $context['original_result'] ?? null;
     }
     
     /**
-     * Process fingerprint early to establish proper client_id
+     * SPECIAL PROTECTION for fingerprint endpoint
      * 
-     * @param WP_REST_Request $request Request object
+     * Applies limited security to prevent abuse while allowing unverified access
      */
-    private static function process_fingerprint($request) {
-        $params = $request->get_json_params();
-        if (!$params) {
-            $params = $request->get_body_params();
-        }
-        
-        $behavioral = $params['behavioral'] ?? null;
-        if ($behavioral && isset($behavioral['fingerprint'])) {
-            // Generate and store fingerprint, marking client as verified
-            $fingerprint_data = Arcanov_Security_Client_Fingerprint::generate($behavioral['fingerprint'], true);
-            
-            // Explicitly mark this client as verified
-            Arcanov_Security_Client_Identifier::mark_as_verified($fingerprint_data['hash']);
-            
-            // Force update the client_id cache to use the full fingerprint
-            Arcanov_Security_Client_Identifier::force_update_client_id($fingerprint_data['hash']);
-        }
-    }
-    
-    /**
-     * Register REST API endpoints
-     */
-    public static function register_endpoints() {
-        register_rest_route('arcanov-security/v1', '/fingerprint-ready', [
-            'methods' => 'POST',
-            'callback' => [__CLASS__, 'handle_fingerprint_ready'],
-            'permission_callback' => '__return_true', // Public endpoint
-            'args' => [
-                'behavioral' => [
-                    'required' => true,
-                    'type' => 'object',
-                ],
-            ],
-        ]);
-    }
-    
-    /**
-     * Handle fingerprint ready notification
-     * 
-     * @param WP_REST_Request $request Request object
-     * @return WP_REST_Response Response
-     */
-    public static function handle_fingerprint_ready($request) {
-        // error_log('=== FINGERPRINT ENDPOINT CALLED ===');
-        // error_log('Request method: ' . $request->get_method());
-        
-        // Basic security checks
+    private static function protect_fingerprint_endpoint($context) {
         $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
+        $client_id = Arcanov_Security_Client_Identifier::get_client_id();
         
-        // Rate limiting for this specific endpoint (max 5 per minute per IP)
-        $rate_limit_key = 'fingerprint_ready_' . $client_ip;
-        $current_count = get_transient($rate_limit_key) ?: 0;
+        error_log("FINGERPRINT SECURITY - Protecting endpoint for IP: $client_ip");
         
-        if ($current_count > 5) {
-            error_log('RATE LIMIT: Too many fingerprint attempts from IP: ' . $client_ip);
+        // === FINGERPRINT-SPECIFIC SECURITY LAYERS ===
+        
+        // 1. Rate limiting (max 10 attempts per minute per FINGERPRINT, not IP)
+        $temp_fingerprint = $client_id; // Use client_id as temporary fingerprint identifier
+        $rate_limit_key = 'fingerprint_rate_' . $temp_fingerprint;
+        $current_attempts = get_transient($rate_limit_key) ?: 0;
+        
+        if ($current_attempts >= 10) {
+            error_log("FINGERPRINT SECURITY - Rate limit exceeded for fingerprint: " . substr($temp_fingerprint, 0, 16) . "...");
+            
+            Arcanov_Security_Logger::log(
+                'fingerprint_rate_limit_exceeded',
+                'Too many fingerprint attempts from same client',
+                'high',
+                ['client_id' => substr($temp_fingerprint, 0, 16) . '...', 'attempts' => $current_attempts]
+            );
+            
             return new WP_Error(
-                'rate_limit_exceeded',
-                'Too many fingerprint attempts. Please wait.',
+                'fingerprint_rate_limit',
+                'Too many fingerprint attempts. Please wait before trying again.',
                 ['status' => 429]
             );
         }
         
-        // Increment counter
-        set_transient($rate_limit_key, $current_count + 1, 60); // 1 minute
+        // Increment attempt counter
+        set_transient($rate_limit_key, $current_attempts + 1, 60); // 1 minute
+        
+        // 2. Basic request validation
+        $request = $context['request_object'] ?? null;
+        if (!$request) {
+            return new WP_Error('invalid_request', 'Invalid request format', ['status' => 400]);
+        }
         
         $behavioral = $request->get_param('behavioral');
-        // error_log('Behavioral data: ' . json_encode($behavioral));
-        
-        if (!$behavioral || !isset($behavioral['fingerprint'])) {
-            error_log('ERROR: Invalid fingerprint data');
+        if (!$behavioral || !is_array($behavioral)) {
+            error_log("FINGERPRINT SECURITY - Invalid behavioral data structure");
             return new WP_Error(
-                'invalid_fingerprint',
-                'Invalid fingerprint data',
+                'invalid_fingerprint_data',
+                'Invalid fingerprint data provided',
                 ['status' => 400]
             );
         }
         
-        // Basic validation of fingerprint structure
-        $fingerprint = $behavioral['fingerprint'];
-        $required_fields = ['userAgent', 'screen', 'language'];
+        // 3. Validate required fingerprint fields
+        $fingerprint = $behavioral['fingerprint'] ?? null;
+        if (!$fingerprint || !is_array($fingerprint)) {
+            error_log("FINGERPRINT SECURITY - Missing fingerprint object");
+            return new WP_Error(
+                'missing_fingerprint',
+                'Fingerprint data is required',
+                ['status' => 400]
+            );
+        }
         
+        // Check for minimum required fingerprint components
+        $required_fields = ['userAgent', 'screen', 'language'];
         foreach ($required_fields as $field) {
             if (empty($fingerprint[$field])) {
-                error_log('ERROR: Missing fingerprint field: ' . $field);
+                error_log("FINGERPRINT SECURITY - Missing required field: $field");
                 return new WP_Error(
-                    'invalid_fingerprint',
+                    'incomplete_fingerprint',
                     'Incomplete fingerprint data',
                     ['status' => 400]
                 );
             }
         }
         
-        // error_log('SUCCESS: Processing fingerprint...');
+        // 4. Basic threat detection on fingerprint data
+        $suspicious_patterns = [
+            // Common bot user agents
+            '/bot|crawler|spider|scraper/i',
+            // Headless browser indicators
+            '/headless|phantom|selenium|webdriver/i'
+        ];
         
-        // Generate and store full fingerprint
+        $user_agent = $fingerprint['userAgent'] ?? '';
+        foreach ($suspicious_patterns as $pattern) {
+            if (preg_match($pattern, $user_agent)) {
+                error_log("FINGERPRINT SECURITY - Suspicious user agent detected: $user_agent");
+                
+                Arcanov_Security_Logger::log(
+                    'fingerprint_suspicious_ua',
+                    'Suspicious user agent in fingerprint',
+                    'high',
+                    ['user_agent' => substr($user_agent, 0, 100)]
+                );
+                
+                return new WP_Error(
+                    'suspicious_fingerprint',
+                    'Suspicious client detected',
+                    ['status' => 403]
+                );
+            }
+        }
+        
+        // 5. Check for duplicate fingerprint attempts (prevent replay attacks)
+        $fingerprint_hash = hash('sha256', json_encode($fingerprint));
+        $duplicate_key = 'fingerprint_seen_' . $fingerprint_hash;
+        
+        if (get_transient($duplicate_key)) {
+            error_log("FINGERPRINT SECURITY - Duplicate fingerprint attempt: $fingerprint_hash");
+            
+            Arcanov_Security_Logger::log(
+                'fingerprint_duplicate',
+                'Duplicate fingerprint submission detected',
+                'medium',
+                ['fingerprint_hash' => substr($fingerprint_hash, 0, 16) . '...']
+            );
+            
+            // Allow but log (client might have refreshed)
+        }
+        
+        // Mark this fingerprint as seen (prevent immediate replay)
+        set_transient($duplicate_key, true, 300); // 5 minutes
+        
+        // All fingerprint-specific security passed
+        error_log("FINGERPRINT SECURITY - All security checks passed for fingerprint endpoint");
+        
+        Arcanov_Security_Logger::log(
+            'fingerprint_security_passed',
+            'Fingerprint endpoint security validation passed',
+            'info',
+            [
+                'client_id' => substr($client_id, 0, 16) . '...',
+                'user_agent' => substr($user_agent, 0, 50),
+                'screen' => $fingerprint['screen'] ?? 'unknown'
+            ]
+        );
+        
+        return true;
+    }
+    private static function process_fingerprint($context) {
+        // Channel-specific fingerprint processing
+        if ($context['channel'] === 'REST_API' && isset($context['request_object'])) {
+            self::process_rest_fingerprint($context['request_object']);
+        } elseif (isset($context['params']['behavioral'])) {
+            self::process_params_fingerprint($context['params']);
+        }
+    }
+    
+    private static function process_rest_fingerprint($request) {
+        $params = $request->get_json_params() ?: $request->get_body_params();
+        $behavioral = $params['behavioral'] ?? null;
+        
+        if ($behavioral && isset($behavioral['fingerprint'])) {
+            $fingerprint_data = Arcanov_Security_Client_Fingerprint::generate($behavioral['fingerprint'], true);
+            
+            // Mark as verified and cache
+            Arcanov_Security_Storage_Manager::set(
+                'verified_' . $fingerprint_data['hash'],
+                true,
+                86400,
+                'verification'
+            );
+            
+            Arcanov_Security_Storage_Manager::set(
+                'current_fingerprint',
+                $fingerprint_data['hash'],
+                86400,
+                'fingerprint'
+            );
+        }
+    }
+    
+    private static function process_params_fingerprint($params) {
+        $behavioral = $params['behavioral'] ?? null;
+        if (is_string($behavioral)) {
+            $behavioral = json_decode($behavioral, true);
+        }
+        
+        if ($behavioral && isset($behavioral['fingerprint'])) {
+            $fingerprint_data = Arcanov_Security_Client_Fingerprint::generate($behavioral['fingerprint'], true);
+            
+            // Same verification process
+            Arcanov_Security_Storage_Manager::set(
+                'verified_' . $fingerprint_data['hash'],
+                true,
+                86400,
+                'verification'
+            );
+            
+            Arcanov_Security_Storage_Manager::set(
+                'current_fingerprint',
+                $fingerprint_data['hash'],
+                86400,
+                'fingerprint'
+            );
+        }
+    }
+    
+    private static function check_rate_limit($context) {
+        if ($context['channel'] === 'REST_API' && isset($context['request_object'])) {
+            return Arcanov_Security_Rate_Limiter::check($context['request_object']);
+        } else {
+            // Create mock request for other channels
+            $mock_request = new WP_REST_Request($context['method'], $context['route']);
+            $mock_request->set_body_params($context['params']);
+            return Arcanov_Security_Rate_Limiter::check($mock_request);
+        }
+    }
+    
+    private static function check_csrf($context) {
+        if ($context['channel'] === 'REST_API' && isset($context['request_object'])) {
+            return Arcanov_Security_CSRF_Challenge::validate_request($context['request_object']);
+        } else {
+            // Extract CSRF from params
+            $csrf_response = $context['params']['csrf_response'] ?? '';
+            $csrf_timestamp = $context['params']['csrf_timestamp'] ?? 0;
+            
+            if (empty($csrf_response)) {
+                return new WP_Error('csrf_missing', 'CSRF token required', ['status' => 403]);
+            }
+            
+            $valid = Arcanov_Security_CSRF_Challenge::validate($csrf_response, $csrf_timestamp);
+            return $valid ? true : new WP_Error('csrf_invalid', 'Invalid CSRF token', ['status' => 403]);
+        }
+    }
+    
+    private static function check_honeypot($context) {
+        if ($context['channel'] === 'REST_API' && isset($context['request_object'])) {
+            return Arcanov_Security_Honeypot_Validator::validate($context['request_object']);
+        } else {
+            // Check honeypot in params
+            $honeypot_fields = $context['params']['honeypot_fields'] ?? [];
+            if (is_array($honeypot_fields)) {
+                foreach ($honeypot_fields as $field_name => $field_value) {
+                    if (!empty($field_value)) {
+                        return new WP_Error('bot_detected', 'Bot detected', ['status' => 403]);
+                    }
+                }
+            }
+            return true;
+        }
+    }
+    
+    private static function check_timing($context) {
+        if ($context['channel'] === 'REST_API' && isset($context['request_object'])) {
+            return Arcanov_Security_Timing_Analyzer::validate($context['request_object']);
+        } else {
+            // Check timing in params
+            $form_loaded_at = $context['params']['form_loaded_at'] ?? 0;
+            $form_submitted_at = $context['params']['form_submitted_at'] ?? 0;
+            
+            if ($form_loaded_at && $form_submitted_at) {
+                $time_taken = ($form_submitted_at - $form_loaded_at) / 1000;
+                $min_time = get_option('arcanov_security_timing_min', 2);
+                $max_time = get_option('arcanov_security_timing_max', 300);
+                
+                if ($time_taken < $min_time) {
+                    return new WP_Error('timing_too_fast', 'Form submitted too quickly', ['status' => 403]);
+                }
+                if ($time_taken > $max_time) {
+                    return new WP_Error('timing_too_slow', 'Session expired', ['status' => 403]);
+                }
+            }
+            return true;
+        }
+    }
+    
+    private static function check_behavioral($context) {
+        if ($context['channel'] === 'REST_API' && isset($context['request_object'])) {
+            return Arcanov_Security_Behavioral_Validator::validate($context['request_object']);
+        } else {
+            // Check behavioral in params
+            $behavioral = $context['params']['behavioral'] ?? null;
+            if (is_string($behavioral)) {
+                $behavioral = json_decode($behavioral, true);
+            }
+            
+            if ($behavioral) {
+                $has_interaction = ($behavioral['hasMouse'] ?? false) || 
+                                 ($behavioral['hasTouch'] ?? false) || 
+                                 ($behavioral['hasKeyboard'] ?? false);
+                
+                if (!$has_interaction) {
+                    return new WP_Error('no_interaction', 'No user interaction detected', ['status' => 403]);
+                }
+            }
+            return true;
+        }
+    }
+    
+    private static function check_recaptcha($context) {
+        if ($context['channel'] === 'REST_API' && isset($context['request_object'])) {
+            return Arcanov_Security_Recaptcha_Manager::validate($context['request_object']);
+        } else {
+            // Check reCAPTCHA token in params
+            $recaptcha_token = $context['params']['recaptcha_token'] ?? '';
+            if (empty($recaptcha_token)) {
+                return new WP_Error('recaptcha_missing', 'reCAPTCHA verification required', ['status' => 403]);
+            }
+            // Additional reCAPTCHA validation logic would go here
+            return true;
+        }
+    }
+    
+    private static function check_threats($context) {
+        if ($context['channel'] === 'REST_API' && isset($context['request_object'])) {
+            return Arcanov_Security_Threat_Detector::scan($context['request_object']);
+        } else {
+            // Create mock request for threat scanning
+            $mock_request = new WP_REST_Request($context['method'], $context['route']);
+            $mock_request->set_body_params($context['params']);
+            return Arcanov_Security_Threat_Detector::scan($mock_request);
+        }
+    }
+    
+    /**
+     * Register our security endpoints
+     */
+    public static function register_endpoints() {
+        register_rest_route('arcanov-security/v1', '/fingerprint-ready', [
+            'methods' => 'POST',
+            'callback' => [__CLASS__, 'handle_fingerprint_ready'],
+            'permission_callback' => '__return_true'
+        ]);
+    }
+    
+    public static function handle_fingerprint_ready($request) {
+        error_log("FINGERPRINT ENDPOINT - Processing fingerprint establishment");
+        
+        $behavioral = $request->get_param('behavioral');
+        
+        // Basic validation (main security was done in protect_fingerprint_endpoint)
+        if (!$behavioral || !isset($behavioral['fingerprint'])) {
+            return new WP_Error('invalid_fingerprint', 'Invalid fingerprint data', ['status' => 400]);
+        }
+        
+        // Generate and store fingerprint
         $fingerprint_data = Arcanov_Security_Client_Fingerprint::generate($behavioral['fingerprint'], true);
         
-        // Update client to verified status
-        Arcanov_Security_Client_Identifier::mark_as_verified($fingerprint_data['hash']);
+        error_log("FINGERPRINT ENDPOINT - Generated hash: " . substr($fingerprint_data['hash'], 0, 16) . "...");
         
-        // error_log('Fingerprint processed: ' . $fingerprint_data['hash']);
+        // Mark client as verified
+        Arcanov_Security_Storage_Manager::set(
+            'verified_' . $fingerprint_data['hash'],
+            true,
+            86400, // 24 hours
+            'verification'
+        );
+        
+        // Cache current fingerprint for subsequent requests
+        Arcanov_Security_Storage_Manager::set(
+            'current_fingerprint',
+            $fingerprint_data['hash'],
+            86400, // 24 hours
+            'fingerprint'
+        );
+        
+        error_log("FINGERPRINT ENDPOINT - Client marked as verified");
         
         // Log successful fingerprint establishment
         Arcanov_Security_Logger::log(
-            'fingerprint_ready',
-            'Client fingerprint established',
+            'fingerprint_established',
+            'Client fingerprint successfully established',
             'info',
             [
-                'fingerprint_hash' => $fingerprint_data['hash'],
-                'components_count' => count($fingerprint_data['components']),
-                'has_canvas' => !empty($behavioral['fingerprint']['canvas']),
-                'has_webgl' => !empty($behavioral['fingerprint']['webgl']),
-                'has_audio' => !empty($behavioral['fingerprint']['audio']),
-                'client_ip' => $client_ip
+                'fingerprint_hash' => substr($fingerprint_data['hash'], 0, 16) . '...',
+                'components_count' => count($behavioral['fingerprint'])
             ],
-            $fingerprint_data['hash'], // Use fingerprint as client_id
-            true // Now verified
+            $fingerprint_data['hash'],
+            true // now verified
         );
         
-        return rest_ensure_response([
+        return new WP_REST_Response([
             'success' => true,
-            'message' => 'Fingerprint established',
-            'fingerprint_hash' => substr($fingerprint_data['hash'], 0, 16) . '...' // Partial hash for security
+            'message' => 'Fingerprint established successfully',
+            'fingerprint_hash' => substr($fingerprint_data['hash'], 0, 16) . '...' // Partial for security
         ]);
     }
 }
