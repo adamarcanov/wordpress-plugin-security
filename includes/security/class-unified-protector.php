@@ -647,17 +647,17 @@ class Arcanov_Security_Unified_Protector {
     public static function register_endpoints() {
         register_rest_route('arcanov-security/v1', '/secure-handshake', [
             'methods' => 'POST',
-            'callback' => [__CLASS__, 'handle_fingerprint_ready'],
+            'callback' => [__CLASS__, 'handle_handshake_ready'],
             'permission_callback' => '__return_true'
         ]);
     }
     
-    public static function handle_fingerprint_ready($request) {
+    public static function handle_handshake_ready($request) {
         error_log("FINGERPRINT ENDPOINT - Processing fingerprint establishment");
         
         $behavioral = $request->get_param('behavioral');
         
-        // Basic validation (main security was done in protect_fingerprint_endpoint)
+        // Basic validation (main security was done in protect_handshake_endpoint)
         if (!$behavioral || !isset($behavioral['fingerprint'])) {
             return new WP_Error('invalid_fingerprint', 'Invalid fingerprint data', ['status' => 400]);
         }
