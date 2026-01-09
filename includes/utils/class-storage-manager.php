@@ -265,48 +265,4 @@ class Arcanov_Security_Storage_Manager {
             self::$table_name = $wpdb->prefix . 'arcanov_security_storage';
         }
     }
-    
-    /**
-     * Create storage table
-     */
-    public static function create_table() {
-        global $wpdb;
-        
-        $table_name = $wpdb->prefix . 'arcanov_security_storage';
-        $charset_collate = $wpdb->get_charset_collate();
-        
-        $sql = "CREATE TABLE {$table_name} (
-            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-            storage_key VARCHAR(255) NOT NULL,
-            storage_value LONGTEXT,
-            client_id VARCHAR(64) NOT NULL,
-            scope VARCHAR(50) NOT NULL DEFAULT 'session',
-            expires_at DATETIME NULL,
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-            PRIMARY KEY (id),
-            UNIQUE KEY unique_key (storage_key),
-            INDEX idx_client_scope (client_id, scope),
-            INDEX idx_expires (expires_at)
-        ) {$charset_collate};";
-        
-        require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
-        dbDelta($sql);
-    }
-    
-    /**
-     * Reset cached client ID (when fingerprint updates)
-     */
-    public static function reset_client_id_cache() {
-        self::$cached_client_id = null;
-    }
-    
-    /**
-     * Drop storage table
-     */
-    public static function drop_table() {
-        global $wpdb;
-        
-        $table_name = $wpdb->prefix . 'arcanov_security_storage';
-        $wpdb->query("DROP TABLE IF EXISTS {$table_name}");
-    }
 }
