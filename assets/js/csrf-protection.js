@@ -53,6 +53,12 @@
         const timestamp = Date.now();
         const response = await sha256(challenge + timestamp);
         
+        console.log('CSRF DEBUG - Frontend generation:');
+        console.log('  Challenge:', challenge.substring(0, 16) + '...');
+        console.log('  Timestamp:', timestamp);
+        console.log('  Hash input:', challenge.substring(0, 8) + '...' + timestamp);
+        console.log('  Generated response:', response.substring(0, 16) + '...');
+
         return {
             csrf_response: response,
             csrf_timestamp: timestamp
