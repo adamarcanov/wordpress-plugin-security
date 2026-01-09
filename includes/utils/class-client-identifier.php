@@ -17,11 +17,21 @@ class Arcanov_Security_Client_Identifier {
     private static $is_calculating = false;
     
     /**
+     * Super cache to prevent any repetition
+     */
+    private static $super_cache_initialized = false;
+    
+    /**
      * Get client ID (fingerprint hash)
      * 
      * @return string Client ID
      */
     public static function get_client_id() {
+        // Super cache - once per request lifecycle
+        if (self::$super_cache_initialized && self::$client_id_cache) {
+            return self::$client_id_cache;
+        }
+        
         // Cache check
         if (self::$client_id_cache !== null) {
             return self::$client_id_cache;
@@ -33,6 +43,7 @@ class Arcanov_Security_Client_Identifier {
         }
         
         self::$is_calculating = true;
+        self::$super_cache_initialized = true;
         
         try {
             // Try full fingerprint first
@@ -152,6 +163,15 @@ class Arcanov_Security_Client_Identifier {
             3600,
             'verification'
         );
+    }
+    
+    /**
+     * Reset all cache for next request cycle
+     */
+    public static function reset_all_cache() {
+        self::$client_id_cache = null;
+        self::$super_cache_initialized = false;
+        self::$is_calculating = false;
     }
     
     /**

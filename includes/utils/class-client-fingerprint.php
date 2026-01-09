@@ -13,7 +13,20 @@ class Arcanov_Security_Client_Fingerprint {
      * @param bool $auto_store Automatically store in database
      * @return array Fingerprint hash and components
      */
+    /**
+     * Global cache to prevent multiple generations per request
+     */
+    private static $global_fingerprint_cache = [];
+    
     public static function generate($frontend_data = null, $auto_store = true) {
+        // Create cache key based on input data
+        $cache_key = $frontend_data ? hash('sha256', json_encode($frontend_data)) : 'php_fallback';
+        
+        // Check global cache first
+        if (isset(self::$global_fingerprint_cache[$cache_key])) {
+            return self::$global_fingerprint_cache[$cache_key];
+        }
+        
         if ($frontend_data) {
             // Use only stable frontend components
             $stable_components = [
@@ -55,15 +68,19 @@ class Arcanov_Security_Client_Fingerprint {
         // Generate hash
         $fingerprint_hash = hash('sha256', json_encode($components));
         
+        // Cache the result globally
+        $result = [
+            'hash' => $fingerprint_hash,
+            'components' => $components
+        ];
+        self::$global_fingerprint_cache[$cache_key] = $result;
+        
         // Auto-store if requested
         if ($auto_store) {
             self::store($fingerprint_hash, $components);
             
             // Cache fingerprint for this session
-            self::cache_fingerprint($fingerprint_hash, [
-                'hash' => $fingerprint_hash,
-                'components' => $components
-            ]);
+            self::cache_fingerprint($fingerprint_hash, $result);
         }
         
         return [

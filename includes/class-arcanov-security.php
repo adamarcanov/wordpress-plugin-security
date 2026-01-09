@@ -46,6 +46,9 @@ class Arcanov_Security {
         // Initialize REST API protection (priority 1)
         Arcanov_Security_REST_API_Protector::init();
         
+        // Reset cache at end of request
+        add_action('shutdown', [__CLASS__, 'cleanup_cache']);
+        
         // Enqueue frontend scripts
         add_action('wp_enqueue_scripts', [$this, 'enqueue_frontend_scripts']);
         
@@ -53,6 +56,13 @@ class Arcanov_Security {
         if (is_admin()) {
             $this->init_admin();
         }
+    }
+    
+    /**
+     * Cleanup cache at end of request
+     */
+    public static function cleanup_cache() {
+        Arcanov_Security_Client_Identifier::reset_all_cache();
     }
     
     private function init_admin() {
