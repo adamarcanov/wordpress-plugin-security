@@ -126,8 +126,10 @@ class Arcanov_Security_CSRF_Challenge {
 
         error_log('CSRF expected: ' . $expected . ' / response: ' . $response);
         
-        // Compare hashes (timing-safe)
-        $valid = hash_equals($expected, $response);
+        // Compare hashes (timing-safe) - accept either algorithm
+        $valid = hash_equals($expected_sha256, $response) || hash_equals($expected_simple, $response);
+
+        // error_log("CSRF Validation: expected_sha256=$expected_sha256, expected_simple=$expected_simple, response=$response, valid=" . ($valid ? 'true' : 'false'));
         
         if ($valid) {
             // One-time use - clear challenge after successful validation
@@ -136,6 +138,19 @@ class Arcanov_Security_CSRF_Challenge {
         }
         
         return $valid;
+    }
+    
+    /**
+     * Simple hash function (same as JS fallback)
+     */
+    private static function simple_hash($str) {
+        $hash = 0;
+        for ($i = 0; $i < strlen($str); $i++) {
+            $char = ord($str[$i]);
+            $hash = (($hash << 5) - $hash) + $char;
+            $hash = $hash & $hash; // Convert to 32bit integer
+        }
+        return dechex(abs($hash));
     }
     
     /**

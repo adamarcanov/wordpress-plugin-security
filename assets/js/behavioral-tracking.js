@@ -260,6 +260,35 @@
     }
     
     /**
+     * Simple hash function (works everywhere, no WebCrypto needed)
+     */
+    function simpleHash(str) {
+        let hash = 0;
+        for (let i = 0; i < str.length; i++) {
+            hash = ((hash << 5) - hash) + str.charCodeAt(i);
+            hash = hash & hash; // Convert to 32bit integer
+        }
+        return Math.abs(hash).toString(16);
+    }
+    
+    /**
+     * Generate CSRF response for current challenge
+     */
+    function generateCSRFResponse() {
+        if (!window.arcanovCSRF || !window.arcanovCSRF.challenge) {
+            return null;
+        }
+        
+        const timestamp = Date.now();
+        const response = simpleHash(window.arcanovCSRF.challenge + timestamp);
+        
+        return {
+            csrf_response: response,
+            csrf_timestamp: timestamp
+        };
+    }
+    
+    /**
      * Send fingerprint to server immediately
      */
     async function sendFingerprintToServer(fingerprint) {
@@ -268,15 +297,28 @@
         }
         
         try {
+            // Generate CSRF response
+            const csrfData = generateCSRFResponse();
+            
+            // Prepare behavioral data
+            const behavioralData = {
+                fingerprint: fingerprint
+            };
+            
+            // Add CSRF if available
+            if (csrfData) {
+                behavioralData.csrf_response = csrfData.csrf_response;
+                behavioralData.csrf_timestamp = csrfData.csrf_timestamp;
+                // console.log('Arcanov Security: Adding CSRF to handshake');
+            }
+            
             const response = await fetch('/wp-json/arcanov-security/v1/secure-handshake', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                 },
                 body: JSON.stringify({
-                    behavioral: {
-                        fingerprint: fingerprint
-                    }
+                    behavioral: behavioralData
                 })
             });
             
