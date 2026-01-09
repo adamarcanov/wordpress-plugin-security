@@ -806,7 +806,7 @@ class Arcanov_Security_Unified_Protector {
             'expires' => time() + (30 * DAY_IN_SECONDS), // Long lived
             'path' => COOKIEPATH,
             'domain' => COOKIE_DOMAIN,
-            'secure' => true,
+            'secure' => is_ssl(),
             'httponly' => true,
             'samesite' => 'Lax',
         ]);
