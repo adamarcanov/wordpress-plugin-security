@@ -123,6 +123,8 @@ class Arcanov_Security_CSRF_Challenge {
         
         // Calculate expected hash
         $expected = hash('sha256', $challenge . $timestamp);
+
+        error_log('CSRF expected: ' . $expected . ' / response: ' . $response);
         
         // Compare hashes (timing-safe)
         $valid = hash_equals($expected, $response);

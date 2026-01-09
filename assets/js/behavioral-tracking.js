@@ -284,6 +284,14 @@
                 fingerprintSent = true;
                 window.arcanovFingerprintReady = true;
                 const result = await response.json();
+                
+                if (result.success) {
+                    // add to global CSRF object if available
+                    if (result.csrf_token && window.arcanovCSRF) {
+                        window.arcanovCSRF.challenge = result.csrf_token;
+                        console.log('CSRF Token updated', result.csrf_token);
+                    }
+                }
                 // console.log('Arcanov Security: Fingerprint ready', result.fingerprint_hash?.substring(0, 16) + '...');
             } else {
                 console.warn('Arcanov Security: Fingerprint registration failed', response.status);

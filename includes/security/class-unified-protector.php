@@ -266,13 +266,22 @@ class Arcanov_Security_Unified_Protector {
             }
         }
         
-        // LAYER 3: CSRF (for POST/PUT/DELETE)
+        // Layer 3: CSRF Challenge
         if (get_option('arcanov_security_csrf_enabled', true) && 
             in_array($method, ['POST', 'PUT', 'DELETE', 'PATCH'])) {
-            $result = self::check_csrf($context);
-            if (is_wp_error($result)) {
-                error_log("UNIFIED SECURITY - BLOCKED by CSRF");
-                return $result;
+
+            $route = $context['route'] ?? '';
+
+            // Skip CSRF for handshake endpoints (token generation)
+            $is_handshake = strpos($route, 'secure-handshake') !== false;
+
+            if (!$is_handshake) {
+                $result = self::check_csrf($context);
+                
+                if (is_wp_error($result)) {
+                    error_log("UNIFIED SECURITY - BLOCKED by CSRF");
+                    return $result;
+                }
             }
         }
         
@@ -753,11 +762,18 @@ class Arcanov_Security_Unified_Protector {
             $full_hash,
             true // now verified
         );
-        
+
+        // Reset cache ID klienta dla pewności
+        Arcanov_Security_Storage_Manager::reset_client_id_cache();
+
+        // Generowanie tokena i automatyczny zapis do bazy
+        $new_token = Arcanov_Security_CSRF_Challenge::generate();
+
+        // Zwrócenie odpowiedzi do JS
         return new WP_REST_Response([
-            'success' => true,
-            'message' => 'Fingerprint established successfully',
-            'fingerprint_hash' => substr($full_hash, 0, 16) . '...' // Partial for security
-        ]);
+            'success'    => true,
+            'message'    => 'Fingerprint established',
+            'csrf_token' => $new_token 
+        ], 200);
     }
 }
