@@ -66,7 +66,7 @@
     }
     
     /**
-     * Intercept fetch() requests
+     * Intercept fetch() requests ONLOAD
      */
     const originalFetch = window.fetch;
     window.fetch = async function(url, options = {}) {
@@ -105,7 +105,7 @@
     };
     
     /**
-     * Intercept traditional form submissions
+     * Intercept traditional form submissions - ONSUBMIT
      */
     document.addEventListener('submit', async function(event) {
         const form = event.target;

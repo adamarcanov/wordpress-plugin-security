@@ -193,8 +193,18 @@ class Arcanov_Security_Unified_Protector {
             return $context['original_result'] ?? null;
         }
         
-        // No IP-based whitelist bypass - everything goes through fingerprint verification
-        // here is space for whitelist checks if needed in future
+        // Check whitelist first
+        if (Arcanov_Security_Client_Identifier::is_whitelisted()) {
+            Arcanov_Security_Logger::log(
+                'whitelisted_access',
+                'Whitelisted client allowed',
+                'info',
+                ['ip' => $client_ip],
+                $client_id,
+                $is_verified
+            );
+            return $result;
+        }
         
         // === LAYER 0: VERIFICATION GATEKEEPER ===
         if (!$is_verified) {
@@ -488,6 +498,7 @@ class Arcanov_Security_Unified_Protector {
         
         return true;
     }
+    
     private static function process_fingerprint($context) {
         // Channel-specific fingerprint processing
         if ($context['channel'] === 'REST_API' && isset($context['request_object'])) {
