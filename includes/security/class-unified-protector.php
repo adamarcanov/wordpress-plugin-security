@@ -191,7 +191,7 @@ class Arcanov_Security_Unified_Protector {
         }
         
         // No IP-based whitelist bypass - everything goes through fingerprint verification
-        // here is space for whitelist checks
+        // here is space for whitelist checks if needed in future
         
         // === LAYER 0: VERIFICATION GATEKEEPER ===
         if (!$is_verified) {
