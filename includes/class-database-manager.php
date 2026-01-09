@@ -122,9 +122,8 @@ class Arcanov_Security_Database_Manager {
             expires_at DATETIME NULL,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
-            UNIQUE KEY unique_key (storage_key),
-            INDEX idx_client_scope (client_id, scope),
-            INDEX idx_expires (expires_at)
+            UNIQUE KEY unique_storage_entry (storage_key, client_id, scope), 
+            INDEX idx_client_id (client_id)
         ) {$charset_collate};";
         dbDelta($sql_storage);
         
