@@ -14,19 +14,42 @@ class Arcanov_Security_Client_Fingerprint {
      * @return array Fingerprint hash and components
      */
     public static function generate($frontend_data = null, $auto_store = true) {
-        $components = [
-            // Server-side data (NO IP - changes too often)
-            'user_agent' => Arcanov_Security_Client_Identifier::get_user_agent(),
-            'accept_language' => Arcanov_Security_Client_Identifier::get_accept_language(),
-            'accept_encoding' => Arcanov_Security_Client_Identifier::get_accept_encoding(),
+        if ($frontend_data) {
+            // Use only stable frontend components
+            $stable_components = [
+                'screen' => $frontend_data['screen'] ?? '',
+                'availScreen' => $frontend_data['availScreen'] ?? '',
+                'userAgent' => $frontend_data['userAgent'] ?? '',
+                'language' => $frontend_data['language'] ?? '',
+                'platform' => $frontend_data['platform'] ?? '',
+                'hardwareConcurrency' => $frontend_data['hardwareConcurrency'] ?? 0,
+                'deviceMemory' => $frontend_data['deviceMemory'] ?? 0,
+                'canvas' => $frontend_data['canvas'] ?? '',
+                'webgl' => $frontend_data['webgl'] ?? null,
+                'audio' => $frontend_data['audio'] ?? '',
+                'fonts' => $frontend_data['fonts'] ?? '',
+                'timezone' => $frontend_data['timezone'] ?? '',
+                'timezoneOffset' => $frontend_data['timezoneOffset'] ?? 0,
+                'touchSupport' => $frontend_data['touchSupport'] ?? false,
+                'maxTouchPoints' => $frontend_data['maxTouchPoints'] ?? 0,
+                'cookieEnabled' => $frontend_data['cookieEnabled'] ?? false,
+                'localStorage' => $frontend_data['localStorage'] ?? false,
+                'sessionStorage' => $frontend_data['sessionStorage'] ?? false,
+                'indexedDB' => $frontend_data['indexedDB'] ?? false
+            ];
             
-            // Frontend fingerprint (from JS)
-            'frontend' => $frontend_data
-        ];
+            $components = $stable_components;
+        } else {
+            // Fallback: Use server-side data (PHP-only fingerprint)
+            $components = [
+                'user_agent' => Arcanov_Security_Client_Identifier::get_user_agent(),
+                'fallback' => 'php_only_fingerprint'
+            ];
+        }
         
         // Remove empty/null values before hashing
         $components = array_filter($components, function($value) {
-            return !empty($value);
+            return $value !== null && $value !== '';
         });
         
         // Generate hash
