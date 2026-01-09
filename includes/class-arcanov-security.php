@@ -21,7 +21,7 @@ class Arcanov_Security {
         require_once ARCANOV_SECURITY_PATH . 'includes/utils/class-storage-manager.php';
         
         // Security layers
-        require_once ARCANOV_SECURITY_PATH . 'includes/security/class-rest-api-protector.php';
+        require_once ARCANOV_SECURITY_PATH . 'includes/security/class-unified-protector.php';
         require_once ARCANOV_SECURITY_PATH . 'includes/security/class-ip-blocker.php';
         require_once ARCANOV_SECURITY_PATH . 'includes/security/class-rate-limiter.php';
         require_once ARCANOV_SECURITY_PATH . 'includes/security/class-csrf-challenge.php';
