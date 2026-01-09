@@ -232,8 +232,8 @@ class Arcanov_Security_REST_API_Protector {
      * @return WP_REST_Response Response
      */
     public static function handle_fingerprint_ready($request) {
-        error_log('=== FINGERPRINT ENDPOINT CALLED ===');
-        error_log('Request method: ' . $request->get_method());
+        // error_log('=== FINGERPRINT ENDPOINT CALLED ===');
+        // error_log('Request method: ' . $request->get_method());
         
         // Basic security checks
         $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
@@ -255,7 +255,7 @@ class Arcanov_Security_REST_API_Protector {
         set_transient($rate_limit_key, $current_count + 1, 60); // 1 minute
         
         $behavioral = $request->get_param('behavioral');
-        error_log('Behavioral data: ' . json_encode($behavioral));
+        // error_log('Behavioral data: ' . json_encode($behavioral));
         
         if (!$behavioral || !isset($behavioral['fingerprint'])) {
             error_log('ERROR: Invalid fingerprint data');
@@ -281,7 +281,7 @@ class Arcanov_Security_REST_API_Protector {
             }
         }
         
-        error_log('SUCCESS: Processing fingerprint...');
+        // error_log('SUCCESS: Processing fingerprint...');
         
         // Generate and store full fingerprint
         $fingerprint_data = Arcanov_Security_Client_Fingerprint::generate($behavioral['fingerprint'], true);
@@ -289,7 +289,7 @@ class Arcanov_Security_REST_API_Protector {
         // Update client to verified status
         Arcanov_Security_Client_Identifier::mark_as_verified($fingerprint_data['hash']);
         
-        error_log('Fingerprint processed: ' . $fingerprint_data['hash']);
+        // error_log('Fingerprint processed: ' . $fingerprint_data['hash']);
         
         // Log successful fingerprint establishment
         Arcanov_Security_Logger::log(
