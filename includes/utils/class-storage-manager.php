@@ -95,7 +95,7 @@ class Arcanov_Security_Storage_Manager {
         $client_id = self::get_client_id_cached();
         $full_key = $scope . ':' . $client_id . ':' . $key;
 
-        error_log("Getting storage key: " . $full_key);
+        // error_log("Getting storage key: " . $full_key);
         
         $result = $wpdb->get_var($wpdb->prepare(
             "SELECT storage_value FROM " . self::$table_name . "

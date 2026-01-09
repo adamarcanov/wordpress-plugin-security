@@ -191,13 +191,14 @@ class Arcanov_Security_Unified_Protector {
         }
         
         // No IP-based whitelist bypass - everything goes through fingerprint verification
+        // here is space for whitelist checks
         
         // === LAYER 0: VERIFICATION GATEKEEPER ===
         if (!$is_verified) {
             error_log("UNIFIED SECURITY - GATEKEEPER: Client not verified");
             
             // SPECIAL CASE: Fingerprint endpoint for initial verification
-            if ($channel === 'REST_API' && $route === '/arcanov-security/v1/fingerprint-ready') {
+            if ($channel === 'REST_API' && $route === '/arcanov-security/v1/secure-handshake') {
                 error_log("UNIFIED SECURITY - Processing fingerprint endpoint with special security");
                 
                 // Apply LIMITED security for fingerprint endpoint (prevent abuse)
@@ -644,7 +645,7 @@ class Arcanov_Security_Unified_Protector {
      * Register our security endpoints
      */
     public static function register_endpoints() {
-        register_rest_route('arcanov-security/v1', '/fingerprint-ready', [
+        register_rest_route('arcanov-security/v1', '/secure-handshake', [
             'methods' => 'POST',
             'callback' => [__CLASS__, 'handle_fingerprint_ready'],
             'permission_callback' => '__return_true'
@@ -663,12 +664,34 @@ class Arcanov_Security_Unified_Protector {
         
         // Generate and store fingerprint
         $fingerprint_data = Arcanov_Security_Client_Fingerprint::generate($behavioral['fingerprint'], true);
+
+        // transcient recognizing full hash by cookie
+        $full_hash = $fingerprint_data['hash'];
+
+        // 1. Set or refresh the Browser ID cookie
+        $browser_id = $_COOKIE['arc_bid'] ?? bin2hex(random_bytes(16));
+        setcookie('arc_bid', $browser_id, [
+            'expires' => time() + (30 * DAY_IN_SECONDS), // Long lived
+            'path' => COOKIEPATH,
+            'domain' => COOKIE_DOMAIN,
+            'secure' => true,
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+
+        // 2. Link this specific browser/cookie to the Full Hash in Transients
+        $ip = Arcanov_Security_Client_Identifier::get_client_ip();
+        $ua = Arcanov_Security_Client_Identifier::get_user_agent();
+        $context_key = 'arc_fp_' . md5($ip . $ua . $browser_id);
+
+        set_transient($context_key, $full_hash, 12 * HOUR_IN_SECONDS);
         
-        error_log("FINGERPRINT ENDPOINT - Generated hash: " . substr($fingerprint_data['hash'], 0, 16) . "...");
+        
+        error_log("FINGERPRINT ENDPOINT - Generated hash: " . substr($full_hash, 0, 16) . "...");
         
         // Mark client as verified
         Arcanov_Security_Storage_Manager::set(
-            'verified_' . $fingerprint_data['hash'],
+            'verified_' . $full_hash,
             true,
             86400, // 24 hours
             'verification'
@@ -677,7 +700,7 @@ class Arcanov_Security_Unified_Protector {
         // Cache current fingerprint for subsequent requests
         Arcanov_Security_Storage_Manager::set(
             'current_fingerprint',
-            $fingerprint_data['hash'],
+            $full_hash,
             86400, // 24 hours
             'fingerprint'
         );
@@ -690,17 +713,17 @@ class Arcanov_Security_Unified_Protector {
             'Client fingerprint successfully established',
             'info',
             [
-                'fingerprint_hash' => substr($fingerprint_data['hash'], 0, 16) . '...',
+                'fingerprint_hash' => substr($full_hash, 0, 16) . '...',
                 'components_count' => count($behavioral['fingerprint'])
             ],
-            $fingerprint_data['hash'],
+            $full_hash,
             true // now verified
         );
         
         return new WP_REST_Response([
             'success' => true,
             'message' => 'Fingerprint established successfully',
-            'fingerprint_hash' => substr($fingerprint_data['hash'], 0, 16) . '...' // Partial for security
+            'fingerprint_hash' => substr($full_hash, 0, 16) . '...' // Partial for security
         ]);
     }
 }

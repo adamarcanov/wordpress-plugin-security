@@ -5,66 +5,54 @@
  * Client identification using fingerprint instead of IP+UserAgent
  */
 class Arcanov_Security_Client_Identifier {
-    
-    /**
-     * Static cache for client_id per PHP execution
-     */
-    private static $client_id_cache = null;
-    
     /**
      * Flag to prevent infinite recursion
      */
     private static $is_calculating = false;
-    
+
     /**
-     * Super cache to prevent any repetition
-     */
-    private static $super_cache_initialized = false;
-    
-    /**
-     * Get client ID (fingerprint hash)
-     * 
-     * @return string Client ID
+     * Get client ID with Cookie-based Transient persistence
      */
     public static function get_client_id() {
-        // Super cache - once per request lifecycle
-        if (self::$super_cache_initialized && self::$client_id_cache) {
-            return self::$client_id_cache;
-        }
-        
-        // Cache check
-        if (self::$client_id_cache !== null) {
-            return self::$client_id_cache;
-        }
-        
-        // Recursion protection
         if (self::$is_calculating) {
             return self::generate_emergency_fallback_id();
         }
-        
+
         self::$is_calculating = true;
-        self::$super_cache_initialized = true;
-        
+
         try {
-            // Try full fingerprint first
-            $full_fingerprint = self::get_full_fingerprint_from_request();
-            
-            if ($full_fingerprint) {
-                error_log('Using full fingerprint: ' . $full_fingerprint);
+            // 1. Get browser ID from cookie (the anchor)
+            $browser_id = $_COOKIE['arc_bid'] ?? 'no_cookie';
+            $ip = self::get_client_ip();
+            $ua = self::get_user_agent();
 
-                self::mark_as_verified_internal($full_fingerprint);
-                self::$client_id_cache = $full_fingerprint;
-                return $full_fingerprint;
+            // error_log("Calculating client ID for IP: $ip, UA: $ua, Browser ID: $browser_id");
+            
+            // 2. Create context key (IP + UA + Cookie)
+            $context_key = 'arc_fp_' . md5($ip . $ua . $browser_id);
+
+            // error_log("Context Key: $context_key");
+            
+            // 3. Check if this specific browser session has a full hash in memory
+            $stored_id = get_transient($context_key);
+            if ($stored_id) {
+                // error_log("Stored ID from transient: " . ($stored_id ? $stored_id : 'none'));
+                return $stored_id;
             }
-            
-            // Fallback to PHP-only
-            $php_fingerprint = self::get_php_only_fingerprint();
-            self::mark_as_unverified($php_fingerprint);
-            self::$client_id_cache = $php_fingerprint;
 
-            error_log('Using PHP-only fingerprint: ' . $php_fingerprint);
-            return $php_fingerprint;
-            
+            // 4. If no transient, check current request for JS data
+            $full_id = self::get_full_fingerprint_from_request();
+            if ($full_id) {
+                // error_log("Full ID from request: $full_id");
+                set_transient($context_key, $full_id, 12 * HOUR_IN_SECONDS);
+                return $full_id;
+            }
+
+            // 5. Fallback: PHP-only hash
+            $php_id = self::get_php_only_fingerprint();
+            // error_log("PHP-only ID: $php_id");
+            return $php_id;
+
         } finally {
             self::$is_calculating = false;
         }
@@ -118,14 +106,6 @@ class Arcanov_Security_Client_Identifier {
     }
     
     /**
-     * Force update client ID (when fingerprint changes)
-     */
-    public static function force_update_client_id($new_client_id) {
-        self::$client_id_cache = $new_client_id;
-        Arcanov_Security_Storage_Manager::reset_client_id_cache();
-    }
-    
-    /**
      * Mark client as verified (public)
      */
     public static function mark_as_verified($client_id) {
@@ -173,8 +153,6 @@ class Arcanov_Security_Client_Identifier {
      * Reset all cache for next request cycle
      */
     public static function reset_all_cache() {
-        self::$client_id_cache = null;
-        self::$super_cache_initialized = false;
         self::$is_calculating = false;
     }
     

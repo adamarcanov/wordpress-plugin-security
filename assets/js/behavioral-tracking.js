@@ -268,7 +268,7 @@
         }
         
         try {
-            const response = await fetch('/wp-json/arcanov-security/v1/fingerprint-ready', {
+            const response = await fetch('/wp-json/arcanov-security/v1/secure-handshake', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

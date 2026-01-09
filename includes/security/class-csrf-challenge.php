@@ -21,6 +21,7 @@ class Arcanov_Security_CSRF_Challenge {
         
         // Generuj nowy challenge tylko jeśli nie ma
         $challenge = bin2hex(random_bytes(32));
+        $time = time();
         
         // Store in storage system
         Arcanov_Security_Storage_Manager::set(
@@ -32,7 +33,7 @@ class Arcanov_Security_CSRF_Challenge {
         
         Arcanov_Security_Storage_Manager::set(
             'csrf_generated_at', 
-            time(), 
+            $time, 
             3600,
             'csrf'
         );
