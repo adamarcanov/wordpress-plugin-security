@@ -75,15 +75,18 @@ class Arcanov_Security_Unified_Protector {
      */
     public static function protect_direct_posts() {
         // Only for POST requests to WordPress (not admin, not REST, not AJAX)
+        $request_uri = $_SERVER['REQUEST_URI'] ?? '/';
+        
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && 
             !is_admin() && 
             !defined('REST_REQUEST') && 
-            !defined('DOING_AJAX')) {
+            !defined('DOING_AJAX') &&
+            strpos($request_uri, '/wp-json/') === false) { // EXCLUDE /wp-json/ requests - those are REST API
             
             $result = self::run_unified_security([
                 'channel' => 'DIRECT_POST',
                 'method' => 'POST',
-                'route' => $_SERVER['REQUEST_URI'] ?? '/',
+                'route' => $request_uri,
                 'params' => $_POST
             ]);
             
@@ -361,13 +364,33 @@ class Arcanov_Security_Unified_Protector {
         // Increment attempt counter
         set_transient($rate_limit_key, $current_attempts + 1, 60); // 1 minute
         
-        // 2. Basic request validation
+        // 2. Basic request validation - get request data from context
         $request = $context['request_object'] ?? null;
-        if (!$request) {
-            return new WP_Error('invalid_request', 'Invalid request format', ['status' => 400]);
+        $params = $context['params'] ?? [];
+        
+        // Try to get behavioral data from different sources
+        $behavioral = null;
+        
+        if ($request && method_exists($request, 'get_param')) {
+            // REST API request
+            $behavioral = $request->get_param('behavioral');
+        } elseif (isset($params['behavioral'])) {
+            // Direct POST or other
+            $behavioral = $params['behavioral'];
+            if (is_string($behavioral)) {
+                $behavioral = json_decode($behavioral, true);
+            }
+        } else {
+            // Try to get from raw input
+            $raw_input = file_get_contents('php://input');
+            if ($raw_input) {
+                $json_data = json_decode($raw_input, true);
+                if ($json_data && isset($json_data['behavioral'])) {
+                    $behavioral = $json_data['behavioral'];
+                }
+            }
         }
         
-        $behavioral = $request->get_param('behavioral');
         if (!$behavioral || !is_array($behavioral)) {
             error_log("FINGERPRINT SECURITY - Invalid behavioral data structure");
             return new WP_Error(
