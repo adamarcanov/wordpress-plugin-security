@@ -802,6 +802,10 @@ class Arcanov_Security_Unified_Protector {
 
         // 1. Set or refresh the Browser ID cookie
         $browser_id = $_COOKIE['arc_bid'] ?? bin2hex(random_bytes(16));
+
+        $is_secure = is_ssl(); 
+        $samesite_mode = $is_secure ? 'None' : 'Lax';
+
         setcookie('arc_bid', $browser_id, [
             'expires' => time() + (30 * DAY_IN_SECONDS), // Long lived
             'path' => COOKIEPATH,

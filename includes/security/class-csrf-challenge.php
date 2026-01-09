@@ -95,6 +95,8 @@ class Arcanov_Security_CSRF_Challenge {
         // Check if challenge exists
         $challenge = Arcanov_Security_Storage_Manager::get('csrf_challenge', null, 'csrf');
         $generated_at = Arcanov_Security_Storage_Manager::get('csrf_generated_at', 0, 'csrf');
+
+        error_log('CSRF validate: ' . $challenge . ' / ' . $generated_at);
         
         if (!$challenge) {
             return false;
@@ -120,6 +122,10 @@ class Arcanov_Security_CSRF_Challenge {
         // Calculate expected hash - try both algorithms
         $expected_sha256 = hash('sha256', $challenge . $timestamp);
         $expected_simple = self::simple_hash($challenge . $timestamp);
+
+        error_log('CSRF expected: ' . $expected_sha256);
+        error_log('CSRF expected simple: ' . $expected_simple);
+        error_log('response: ' . $response);
         
         // Compare hashes (timing-safe) - accept either algorithm
         $valid = hash_equals($expected_sha256, $response) || hash_equals($expected_simple, $response);
