@@ -265,4 +265,11 @@ class Arcanov_Security_Storage_Manager {
             self::$table_name = $wpdb->prefix . 'arcanov_security_storage';
         }
     }
+    
+    /**
+     * Reset cached client ID (when fingerprint updates)
+     */
+    public static function reset_client_id_cache() {
+        self::$cached_client_id = null;
+    }
 }
