@@ -763,13 +763,13 @@ class Arcanov_Security_Unified_Protector {
             true // now verified
         );
 
-        // Reset cache ID klienta dla pewności
+        // 1. Reset Client ID Cache
         Arcanov_Security_Storage_Manager::reset_client_id_cache();
 
-        // Generowanie tokena i automatyczny zapis do bazy
+        // 2. Generate and store token
         $new_token = Arcanov_Security_CSRF_Challenge::generate();
 
-        // Zwrócenie odpowiedzi do JS
+        // 3. Return response
         return new WP_REST_Response([
             'success'    => true,
             'message'    => 'Fingerprint established',
