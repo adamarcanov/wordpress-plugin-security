@@ -28,7 +28,7 @@
      */
     function loadStats() {
         $.ajax({
-            url: ajaxurl,
+            url: arcanovAdmin.ajaxurl,
             method: 'POST',
             data: {
                 action: 'arcanov_security_get_stats',
@@ -77,7 +77,7 @@
             }
             
             $.ajax({
-                url: ajaxurl,
+                url: arcanovAdmin.ajaxurl,
                 method: 'POST',
                 data: {
                     action: 'arcanov_security_unban_ip',
@@ -103,7 +103,7 @@
             }
             
             $.ajax({
-                url: ajaxurl,
+                url: arcanovAdmin.ajaxurl,
                 method: 'POST',
                 data: {
                     action: 'arcanov_security_clear_logs',

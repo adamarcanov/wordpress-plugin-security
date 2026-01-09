@@ -40,3 +40,15 @@ function arcanov_security_init() {
     $plugin->run();
 }
 add_action('plugins_loaded', 'arcanov_security_init');
+
+// multiple plugin hit logger (for testing purposes only)
+// $reason = 'NORMAL';
+// if (defined('DOING_AJAX') && DOING_AJAX) $reason = 'AJAX';
+// if (defined('DOING_CRON') && DOING_CRON) $reason = 'CRON';
+// if (strpos($_SERVER['REQUEST_URI'], 'favicon') !== false) $reason = '404-FAVICON';
+
+// file_put_contents(
+//     ABSPATH . 'plugin-hits.log', 
+//     "[" . date('H:i:s') . "] Type: $reason | URL: " . $_SERVER['REQUEST_URI'] . "\n", 
+//     FILE_APPEND
+// );
