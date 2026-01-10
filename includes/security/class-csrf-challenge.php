@@ -121,15 +121,14 @@ class Arcanov_Security_CSRF_Challenge {
             return false;
         }
         
-        // Calculate expected hash
-        $expected = hash('sha256', $challenge . $timestamp);
-
-        error_log('CSRF expected: ' . $expected . ' / response: ' . $response);
+        // Calculate expected hash - try both algorithms
+        $expected_sha256 = hash('sha256', $challenge . $timestamp);
+        $expected_simple = self::simple_hash($challenge . $timestamp);
         
         // Compare hashes (timing-safe) - accept either algorithm
         $valid = hash_equals($expected_sha256, $response) || hash_equals($expected_simple, $response);
 
-        // error_log("CSRF Validation: expected_sha256=$expected_sha256, expected_simple=$expected_simple, response=$response, valid=" . ($valid ? 'true' : 'false'));
+        error_log("CSRF Validation: expected_sha256=$expected_sha256, expected_simple=$expected_simple, response=$response, valid=" . ($valid ? 'true' : 'false'));
         
         if ($valid) {
             // One-time use - clear challenge after successful validation
