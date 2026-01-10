@@ -84,8 +84,9 @@ class Arcanov_Security {
         );
         
         wp_localize_script('arcanov-csrf-protection', 'arcanovCSRF', [
-            'challenge' => Arcanov_Security_CSRF_Challenge::generate(),
-            'fingerprintingEnabled' => get_option('arcanov_security_fingerprinting_enabled', true)
+            'challenge' => null, // Challenge will be fetched dynamically
+            'fingerprintingEnabled' => get_option('arcanov_security_fingerprinting_enabled', true),
+            'restUrl' => esc_url_raw(rest_url())
         ]);
         
         // Behavioral tracking + Fingerprinting (UPDATED)

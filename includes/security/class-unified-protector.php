@@ -193,8 +193,18 @@ class Arcanov_Security_Unified_Protector {
             return $context['original_result'] ?? null;
         }
         
-        // No IP-based whitelist bypass - everything goes through fingerprint verification
-        // here is space for whitelist checks if needed in future
+        // Check whitelist first
+        if (Arcanov_Security_Client_Identifier::is_whitelisted()) {
+            Arcanov_Security_Logger::log(
+                'whitelisted_access',
+                'Whitelisted client allowed',
+                'info',
+                ['ip' => $client_ip],
+                $client_id,
+                $is_verified
+            );
+            return $result;
+        }
         
         // === LAYER 0: VERIFICATION GATEKEEPER ===
         if (!$is_verified) {
@@ -268,14 +278,22 @@ class Arcanov_Security_Unified_Protector {
             }
         }
         
-        // LAYER 3: CSRF (for POST/PUT/DELETE) - SKIP for handshake endpoint (already validated)
+        // Layer 3: CSRF Challenge
         if (get_option('arcanov_security_csrf_enabled', true) && 
-            in_array($method, ['POST', 'PUT', 'DELETE', 'PATCH']) &&
-            !$is_handshake_endpoint) {
-            $result = self::check_csrf($context);
-            if (is_wp_error($result)) {
-                error_log("UNIFIED SECURITY - BLOCKED by CSRF");
-                return $result;
+            in_array($method, ['POST', 'PUT', 'DELETE', 'PATCH'])) {
+
+            $route = $context['route'] ?? '';
+
+            // Skip CSRF for handshake endpoints (token generation)
+            $is_handshake = strpos($route, 'secure-handshake') !== false;
+
+            if (!$is_handshake) {
+                $result = self::check_csrf($context);
+                
+                if (is_wp_error($result)) {
+                    error_log("UNIFIED SECURITY - BLOCKED by CSRF");
+                    return $result;
+                }
             }
         } elseif ($is_handshake_endpoint) {
             error_log("UNIFIED SECURITY - CSRF SKIPPED for handshake endpoint (already validated in protect_fingerprint_endpoint)");
@@ -541,60 +559,6 @@ class Arcanov_Security_Unified_Protector {
         return true;
     }
     
-    /**
-     * Validate simple CSRF (same algorithm as JS)
-     * 
-     * @param string $response CSRF response hash
-     * @param int $timestamp Timestamp from client
-     * @return bool Valid or not
-     */
-    private static function validate_simple_csrf($response, $timestamp) {
-        // Get current challenge
-        $challenge = Arcanov_Security_Storage_Manager::get('csrf_challenge', null, 'csrf');
-        
-        if (!$challenge) {
-            error_log("CSRF VALIDATION - No challenge found in storage");
-            return false;
-        }
-        
-        // Check timestamp age (should be recent, within 5 minutes)
-        $timestamp_diff = abs(time() - ($timestamp / 1000)); // JS timestamp is in milliseconds
-        
-        if ($timestamp_diff > 300) { // 5 minutes
-            error_log("CSRF VALIDATION - Timestamp too old: $timestamp_diff seconds");
-            return false;
-        }
-        
-        // Calculate expected hash using simple algorithm (same as JS)
-        $expected = self::simple_hash($challenge . $timestamp);
-        
-        // Compare hashes (timing-safe)
-        $valid = hash_equals($expected, $response);
-        
-        if ($valid) {
-            error_log("CSRF VALIDATION - Success");
-        } else {
-            error_log("CSRF VALIDATION - Hash mismatch. Expected: $expected, Got: $response");
-        }
-        
-        return $valid;
-    }
-    
-    /**
-     * Simple hash function (same as JS)
-     * 
-     * @param string $str Input string
-     * @return string Hash
-     */
-    private static function simple_hash($str) {
-        $hash = 0;
-        for ($i = 0; $i < strlen($str); $i++) {
-            $char = ord($str[$i]);
-            $hash = (($hash << 5) - $hash) + $char;
-            $hash = $hash & $hash; // Convert to 32bit integer
-        }
-        return dechex(abs($hash));
-    }
     private static function process_fingerprint($context) {
         // Channel-specific fingerprint processing
         if ($context['channel'] === 'REST_API' && isset($context['request_object'])) {
@@ -810,9 +774,9 @@ class Arcanov_Security_Unified_Protector {
             'expires' => time() + (30 * DAY_IN_SECONDS), // Long lived
             'path' => COOKIEPATH,
             'domain' => COOKIE_DOMAIN,
-            'secure' => is_ssl(),
+            'secure' => $is_secure,
             'httponly' => true,
-            'samesite' => 'Lax',
+            'samesite' => $samesite_mode,
         ]);
 
         // 2. Link this specific browser/cookie to the Full Hash in Transients
@@ -855,11 +819,18 @@ class Arcanov_Security_Unified_Protector {
             $full_hash,
             true // now verified
         );
-        
+
+        // 1. Reset Client ID Cache
+        Arcanov_Security_Storage_Manager::reset_client_id_cache();
+
+        // 2. Generate and store token
+        $new_token = Arcanov_Security_CSRF_Challenge::generate();
+
+        // 3. Return response
         return new WP_REST_Response([
-            'success' => true,
-            'message' => 'Fingerprint established successfully',
-            'fingerprint_hash' => substr($full_hash, 0, 16) . '...' // Partial for security
-        ]);
+            'success'    => true,
+            'message'    => 'Fingerprint established',
+            'csrf_token' => $new_token 
+        ], 200);
     }
 }

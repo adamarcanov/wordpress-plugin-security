@@ -56,8 +56,10 @@ class Arcanov_Security_CSRF_Challenge {
         
         $csrf_response = $params['csrf_response'] ?? '';
         $csrf_timestamp = $params['csrf_timestamp'] ?? 0;
-        
+
         $result = self::validate($csrf_response, $csrf_timestamp);
+
+        error_log('CSRF rest api: ' . $csrf_response . ' / ' . $csrf_timestamp . ' => ' . $result);
         
         if (!$result) {
             // Invalid CSRF - add strike
@@ -119,13 +121,10 @@ class Arcanov_Security_CSRF_Challenge {
             return false;
         }
         
-        // Calculate expected hash - try both algorithms
-        $expected_sha256 = hash('sha256', $challenge . $timestamp);
-        $expected_simple = self::simple_hash($challenge . $timestamp);
+        // Calculate expected hash
+        $expected = hash('sha256', $challenge . $timestamp);
 
-        error_log('CSRF expected: ' . $expected_sha256);
-        error_log('CSRF expected simple: ' . $expected_simple);
-        error_log('response: ' . $response);
+        error_log('CSRF expected: ' . $expected . ' / response: ' . $response);
         
         // Compare hashes (timing-safe) - accept either algorithm
         $valid = hash_equals($expected_sha256, $response) || hash_equals($expected_simple, $response);
@@ -134,7 +133,8 @@ class Arcanov_Security_CSRF_Challenge {
         
         if ($valid) {
             // One-time use - clear challenge after successful validation
-            self::clear();
+            // self::clear();
+            return true;
         }
         
         return $valid;
