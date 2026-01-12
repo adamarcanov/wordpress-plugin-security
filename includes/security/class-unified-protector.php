@@ -189,7 +189,14 @@ class Arcanov_Security_Unified_Protector {
         
         // Bypass 1: GET requests are generally safe (reading)
         if ($method === 'GET') {
-            error_log("UNIFIED SECURITY - GET request, allowing");
+            // Pozwól na GET, ale sprawdź czy klient nie jest zbanowany
+            $ban_check = Arcanov_Security_IP_Blocker::check($client_id);
+            if (is_wp_error($ban_check)) {
+                // Client is banned - block even GET
+                return $ban_check;
+            }
+            
+            // GET allowed for clean clients
             return $context['original_result'] ?? null;
         }
         
@@ -279,8 +286,7 @@ class Arcanov_Security_Unified_Protector {
         }
         
         // Layer 3: CSRF Challenge
-        if (get_option('arcanov_security_csrf_enabled', true) && 
-            in_array($method, ['POST', 'PUT', 'DELETE', 'PATCH'])) {
+        if (get_option('arcanov_security_csrf_enabled', true)) {
 
             $route = $context['route'] ?? '';
 

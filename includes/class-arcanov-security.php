@@ -51,6 +51,7 @@ class Arcanov_Security {
         
         // Enqueue frontend scripts
         add_action('wp_enqueue_scripts', [$this, 'enqueue_frontend_scripts']);
+        add_action('login_enqueue_scripts', [$this, 'enqueue_frontend_scripts']);
         
         // Initialize admin panel
         if (is_admin()) {
@@ -105,6 +106,14 @@ class Arcanov_Security {
             [],
             $this->version,
             true
+        );
+
+        // Frontend CSS
+        wp_enqueue_style(
+            'arcanov-frontend',
+            ARCANOV_SECURITY_URL . 'assets/css/frontend.css',
+            [],
+            $this->version
         );
     }
     

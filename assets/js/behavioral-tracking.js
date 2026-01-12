@@ -370,10 +370,7 @@
      */
     const originalFetch = window.fetch;
     window.fetch = async function(url, options = {}) {
-        const method = (options.method || 'GET').toUpperCase();
-        
-        if (['POST', 'PUT', 'DELETE', 'PATCH'].includes(method)) {
-            const behavioral = getBehavioralData();
+        const behavioral = getBehavioralData();
             
             if (options.body && typeof options.body === 'string') {
                 try {
@@ -384,7 +381,6 @@
                     // Not JSON, skip
                 }
             }
-        }
         
         return originalFetch(url, options);
     };

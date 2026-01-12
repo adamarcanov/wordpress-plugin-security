@@ -26,7 +26,7 @@
     // Inject honeypot into forms
     function injectHoneypot(form) {
         // Skip if already has honeypot
-        if (form.querySelector('[data-arcanov-honeypot]')) {
+        if (form.querySelector('[data-required-fields]')) {
             return;
         }
         
@@ -34,8 +34,8 @@
         
         // Create container
         const container = document.createElement('div');
-        container.setAttribute('data-arcanov-honeypot', 'true');
-        container.style.cssText = 'position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;';
+        container.setAttribute('data-required-fields', 'true');
+        container.className = 'fields-required-21u90fjda';
         
         // Create text field
         const textField = document.createElement('input');
@@ -44,6 +44,7 @@
         textField.value = '';
         textField.tabIndex = -1;
         textField.autocomplete = 'off';
+        // textField.required = true;
         textField.setAttribute('aria-hidden', 'true');
         container.appendChild(textField);
         
@@ -54,6 +55,7 @@
         emailField.value = '';
         emailField.tabIndex = -1;
         emailField.autocomplete = 'off';
+        // emailField.required = true;
         emailField.setAttribute('aria-hidden', 'true');
         container.appendChild(emailField);
         
@@ -64,55 +66,56 @@
         urlField.value = '';
         urlField.tabIndex = -1;
         urlField.autocomplete = 'off';
+        // urlField.required = true;
         urlField.setAttribute('aria-hidden', 'true');
         container.appendChild(urlField);
         
-        // Add to form
-        form.appendChild(container);
+        // Add to form before submit
+        if (form.firstChild) {
+            form.insertBefore(container, form.firstChild);
+        } else {
+            form.appendChild(container);
+        }
         
         // Store field names in form data attribute
-        form.setAttribute('data-honeypot-fields', JSON.stringify(fields));
+        form.setAttribute('data-required-fields', JSON.stringify(fields));
     }
     
     // Add honeypot data to fetch requests
     const originalFetch = window.fetch;
     window.fetch = async function(url, options = {}) {
-        const method = (options.method || 'GET').toUpperCase();
+        // Find associated form (if any)
+        const forms = document.querySelectorAll('form[data-required-fields]');
         
-        if (['POST', 'PUT', 'DELETE', 'PATCH'].includes(method)) {
-            // Find associated form (if any)
-            const forms = document.querySelectorAll('form[data-honeypot-fields]');
+        if (forms.length > 0) {
+            const form = forms[0]; // Use first form (can be improved)
+            const fieldsJson = form.getAttribute('data-required-fields');
             
-            if (forms.length > 0) {
-                const form = forms[0]; // Use first form (can be improved)
-                const fieldsJson = form.getAttribute('data-honeypot-fields');
-                
-                if (fieldsJson) {
-                    try {
-                        const fields = JSON.parse(fieldsJson);
-                        
-                        // Get honeypot values
-                        const honeypotFields = {};
-                        for (const [key, fieldName] of Object.entries(fields)) {
-                            const input = form.querySelector(`[name="${fieldName}"]`);
-                            honeypotFields[fieldName] = input ? input.value : '';
-                        }
-                        
-                        // Add to request body
-                        if (options.body && typeof options.body === 'string') {
-                            try {
-                                const bodyData = JSON.parse(options.body);
-                                bodyData.honeypot_fields = honeypotFields;
-                                bodyData.form_loaded_at = window.arcanovFormLoadedAt || Date.now();
-                                bodyData.form_submitted_at = Date.now();
-                                options.body = JSON.stringify(bodyData);
-                            } catch (e) {
-                                // Not JSON
-                            }
-                        }
-                    } catch (e) {
-                        console.error('Arcanov Security: Honeypot error', e);
+            if (fieldsJson) {
+                try {
+                    const fields = JSON.parse(fieldsJson);
+                    
+                    // Get honeypot values
+                    const honeypotFields = {};
+                    for (const [key, fieldName] of Object.entries(fields)) {
+                        const input = form.querySelector(`[name="${fieldName}"]`);
+                        honeypotFields[fieldName] = input ? input.value : '';
                     }
+                    
+                    // Add to request body
+                    if (options.body && typeof options.body === 'string') {
+                        try {
+                            const bodyData = JSON.parse(options.body);
+                            bodyData.honeypot_fields = honeypotFields;
+                            bodyData.form_loaded_at = window.arcanovFormLoadedAt || Date.now();
+                            bodyData.form_submitted_at = Date.now();
+                            options.body = JSON.stringify(bodyData);
+                        } catch (e) {
+                            // Not JSON
+                        }
+                    }
+                } catch (e) {
+                    console.error('Arcanov Security: Honeypot error', e);
                 }
             }
         }
@@ -127,23 +130,22 @@
         
         // Inject honeypot into existing forms
         const forms = document.querySelectorAll('form');
-        forms.forEach(form => {
-            // Skip WordPress admin forms
-            const action = form.getAttribute('action') || '';
-            if (action.includes('wp-json') || action.includes('admin-ajax.php')) {
-                injectHoneypot(form);
-            }
-        });
+        forms.forEach(form => injectHoneypot(form));
         
         // Watch for dynamically added forms
         const observer = new MutationObserver(mutations => {
             mutations.forEach(mutation => {
                 mutation.addedNodes.forEach(node => {
+                    // Check if the added node itself is a form
                     if (node.nodeName === 'FORM') {
-                        const action = node.getAttribute('action') || '';
-                        if (action.includes('wp-json') || action.includes('admin-ajax.php')) {
-                            injectHoneypot(node);
-                        }
+                        injectHoneypot(node);
+                    }
+                    // Check if the added node contains forms (like popups with forms inside)
+                    else if (node.querySelectorAll) {
+                        const formsInside = node.querySelectorAll('form');
+                        formsInside.forEach(form => {
+                            injectHoneypot(form);
+                        });
                     }
                 });
             });
@@ -152,6 +154,17 @@
         observer.observe(document.body, {
             childList: true,
             subtree: true
+        });
+
+        document.addEventListener('submit', function(event) {
+            const form = event.target;
+            const honeypotContainer = form.querySelector('[data-required-fields]');
+            if (honeypotContainer) {
+                const requiredFields = honeypotContainer.querySelectorAll('input[required]');
+                requiredFields.forEach(field => {
+                    field.required = false;
+                });
+            }
         });
     }
     

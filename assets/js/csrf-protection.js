@@ -156,13 +156,10 @@
      */
     const originalFetch = window.fetch;
     window.fetch = async function(url, options = {}) {
-        // Only add CSRF to POST/PUT/DELETE/PATCH requests
-        const method = (options.method || 'GET').toUpperCase();
-        
+        // all requests        
         // check if challenge (token) is available
         // if not, skip adding CSRF
         if (
-            ['POST', 'PUT', 'DELETE', 'PATCH'].includes(method) && 
             window.arcanovCSRF && 
             window.arcanovCSRF.challenge
         ) {  
@@ -205,17 +202,6 @@
         // Skip if already has CSRF
         if (form.querySelector('[name="csrf_response"]')) {
             return;
-        }
-        
-        // Skip GET forms
-        if (form.method.toLowerCase() === 'get') {
-            return;
-        }
-        
-        // Check if this is a WordPress form (has wp-admin in action)
-        const action = form.getAttribute('action') || '';
-        if (!action.includes('wp-json') && !action.includes('wp-admin/admin-ajax.php')) {
-            return; // Skip non-WordPress forms
         }
         
         // Prevent default submit
