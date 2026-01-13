@@ -88,7 +88,7 @@ class Arcanov_Security_Threat_Detector {
                     [
                         'threat_type' => $threat['type'],
                         'parameter' => $key,
-                        'value' => substr($value, 0, 100), // First 100 chars
+                        'value' => is_string($value) ? substr($value, 0, 100) : var_export($value, true),
                         'pattern' => $threat['pattern']
                     ]
                 );

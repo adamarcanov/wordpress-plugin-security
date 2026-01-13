@@ -71,13 +71,13 @@ $recent_threats = Arcanov_Security_Dashboard_Stats::get_recent_threats(5);
         <div class="arcanov-panel">
             <div class="panel-header">
                 <h2>Recent Threats</h2>
-                <a href="<?php echo admin_url('admin.php?page=arcanov-security-logs&severity=high'); ?>" class="button button-small">
+                <a href="<?php echo esc_url(admin_url('admin.php?page=arcanov-security-logs&severity=high')); ?>" class="button button-small">
                     View All
                 </a>
             </div>
             <div class="panel-content">
                 <?php if (empty($recent_threats)) : ?>
-                    <p class="no-data">No recent threats detected. Your site is secure! 🎉</p>
+                    <p class="no-data">No recent threats detected. Your site is secure! ðŸŽ‰</p>
                 <?php else : ?>
                     <table class="wp-list-table widefat fixed striped">
                         <thead>
@@ -156,7 +156,7 @@ $recent_threats = Arcanov_Security_Dashboard_Stats::get_recent_threats(5);
                 </ul>
                 
                 <div style="margin-top: 20px; text-align: center;">
-                    <a href="<?php echo admin_url('admin.php?page=arcanov-security-settings'); ?>" class="button button-primary">
+                    <a href="<?php echo esc_url(admin_url('admin.php?page=arcanov-security-settings')); ?>" class="button button-primary">
                         Configure Settings
                     </a>
                 </div>

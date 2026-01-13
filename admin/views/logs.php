@@ -65,7 +65,7 @@ $total_pages = ceil($total_logs / $per_page);
             <button type="submit" class="button">Filter</button>
             
             <?php if ($severity_filter || $event_type_filter) : ?>
-                <a href="<?php echo admin_url('admin.php?page=arcanov-security-logs'); ?>" class="button">Clear Filters</a>
+                <a href="<?php echo esc_url(admin_url('admin.php?page=arcanov-security-logs')); ?>" class="button">Clear Filters</a>
             <?php endif; ?>
             
             <button type="button" class="button button-secondary clear-logs" style="float: right;">

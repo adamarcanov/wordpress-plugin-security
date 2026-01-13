@@ -138,6 +138,11 @@ class Arcanov_Security_Unified_Protector {
             return;
         }
         
+        // Skip for administrators (optional - can be made stricter)
+        if (current_user_can('administrator')) {
+            return;
+        }
+        
         $result = self::run_unified_security([
             'channel' => 'ADMIN_PANEL',
             'method' => $_SERVER['REQUEST_METHOD'] ?? 'GET',
@@ -186,7 +191,7 @@ class Arcanov_Security_Unified_Protector {
         if ($method === 'GET') {
             // Check if client is banned
             $ban_check = Arcanov_Security_IP_Blocker::check($client_id);
-            if (!is_admin() && is_wp_error($ban_check)) {
+            if (is_wp_error($ban_check)) {
                 // Client is banned - block even GET
                 error_log("UNIFIED SECURITY - Banned client blocked from GET: " . $client_id);
                 return $ban_check;
@@ -211,6 +216,42 @@ class Arcanov_Security_Unified_Protector {
                 $client_id,
                 $is_verified
             );
+            return $context['original_result'] ?? null;
+        }
+        
+        // === ADMIN BYPASS - Minimal Security ===
+        if (is_admin() && is_user_logged_in()) {
+            error_log("UNIFIED SECURITY - ADMIN mode: minimal security");
+            
+            // LAYER 1: Fingerprinting (identification only, no strikes/bans)
+            self::process_fingerprint($context);
+            
+            // LAYER 3: CSRF (prevent cross-site attacks)  
+            if (get_option('arcanov_security_csrf_enabled', true) && 
+                in_array($method, ['POST', 'PUT', 'DELETE', 'PATCH'])) {
+                
+                $route = $context['route'] ?? '';
+                $is_handshake = strpos($route, 'secure-handshake') !== false;
+                
+                if (!$is_handshake) {
+                    $result = self::check_csrf($context);
+                    if (is_wp_error($result)) {
+                        error_log("UNIFIED SECURITY - ADMIN CSRF failed");
+                        return $result;
+                    }
+                }
+            }
+            
+            // Skip all other layers in admin
+            Arcanov_Security_Logger::log(
+                'admin_minimal_security',
+                'Admin request processed with minimal security',
+                'info',
+                ['channel' => $channel, 'route' => $route],
+                $client_id,
+                $is_verified
+            );
+            
             return $context['original_result'] ?? null;
         }
         
@@ -797,10 +838,44 @@ class Arcanov_Security_Unified_Protector {
         
         $behavioral = $request->get_param('behavioral');
         
-        // Basic validation (main security was done in protect_handshake_endpoint)
-        if (!$behavioral || !isset($behavioral['fingerprint'])) {
+        // Input validation and sanitization
+        if (!is_array($behavioral) || !isset($behavioral['fingerprint'])) {
             return new WP_Error('invalid_fingerprint', 'Invalid fingerprint data', ['status' => 400]);
         }
+        
+        // Sanitize fingerprint components
+        $fingerprint = $behavioral['fingerprint'];
+        if (!is_array($fingerprint)) {
+            return new WP_Error('invalid_fingerprint', 'Invalid fingerprint structure', ['status' => 400]);
+        }
+        
+        // Sanitize each component
+        $sanitized_fingerprint = [];
+        $allowed_fields = [
+            'screen', 'availScreen', 'userAgent', 'language', 'platform', 
+            'hardwareConcurrency', 'deviceMemory', 'canvas', 'webgl', 'audio', 
+            'fonts', 'timezone', 'timezoneOffset', 'touchSupport', 'maxTouchPoints',
+            'cookieEnabled', 'localStorage', 'sessionStorage', 'indexedDB'
+        ];
+        
+        foreach ($allowed_fields as $field) {
+            if (isset($fingerprint[$field])) {
+                if (is_string($fingerprint[$field])) {
+                    $sanitized_fingerprint[$field] = sanitize_text_field($fingerprint[$field]);
+                } elseif (is_numeric($fingerprint[$field])) {
+                    $sanitized_fingerprint[$field] = (is_int($fingerprint[$field])) ? 
+                        absint($fingerprint[$field]) : floatval($fingerprint[$field]);
+                } elseif (is_bool($fingerprint[$field])) {
+                    $sanitized_fingerprint[$field] = (bool) $fingerprint[$field];
+                } elseif (is_array($fingerprint[$field]) && $field === 'webgl') {
+                    // Special handling for webgl object
+                    $sanitized_fingerprint[$field] = array_map('sanitize_text_field', $fingerprint[$field]);
+                }
+            }
+        }
+        
+        // Update behavioral data with sanitized fingerprint
+        $behavioral['fingerprint'] = $sanitized_fingerprint;
         
         // Generate and store fingerprint
         $fingerprint_data = Arcanov_Security_Client_Fingerprint::generate($behavioral['fingerprint'], true);

@@ -210,7 +210,7 @@ $settings = Arcanov_Security_Settings_Manager::get_all();
                                            min="1" max="10" style="width: 80px;">
                                     seconds
                                 </label>
-                                <span style="margin: 0 10px;">â€”</span>
+                                <span style="margin: 0 10px;">&</span>
                                 <label>
                                     Max time: 
                                     <input type="number" name="timing_max" value="<?php echo esc_attr($settings['timing_max']); ?>" 
