@@ -72,6 +72,7 @@ class Arcanov_Security {
         
         // Enqueue admin scripts
         add_action('admin_enqueue_scripts', [$this, 'enqueue_admin_scripts']);
+        add_action('admin_enqueue_scripts', [$this, 'enqueue_frontend_scripts']);
     }
 
     private function enqueue_CSRF_scripts() {
@@ -89,7 +90,11 @@ class Arcanov_Security {
             'fingerprintingEnabled' => get_option('arcanov_security_fingerprinting_enabled', true),
             'restUrl' => esc_url_raw(rest_url())
         ]);
-
+    }
+    
+    public function enqueue_frontend_scripts() {
+        $this->enqueue_CSRF_scripts();
+        
         // Behavioral tracking + Fingerprinting (UPDATED)
         wp_enqueue_script(
             'arcanov-behavioral-tracking',
@@ -107,10 +112,6 @@ class Arcanov_Security {
             $this->version,
             true
         );
-    }
-    
-    public function enqueue_frontend_scripts() {
-        $this->enqueue_CSRF_scripts();
 
         // Frontend CSS
         wp_enqueue_style(
@@ -122,8 +123,6 @@ class Arcanov_Security {
     }
     
     public function enqueue_admin_scripts($hook) {
-        $this->enqueue_CSRF_scripts();
-
         // Only load on plugin pages
         if (strpos($hook, 'arcanov-security') === false) {
             return;
