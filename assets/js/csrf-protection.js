@@ -1,54 +1,16 @@
 /**
- * CSRF Protection - Auto-intercept
+ * Arcanov Security - CSRF Protection with Cached Tokens
  * 
- * Automatically adds CSRF challenge-response to all POST requests
+ * Uses working window.arcanovCSRF.challenge with caching
  */
 (function() {
     'use strict';
     
-    // /**
-    //  * Check if crypto.subtle is available
-    //  */
-    // function isCryptoAvailable() {
-    //     return window.crypto && window.crypto.subtle && typeof window.crypto.subtle.digest === 'function';
-    // }
-
-    // /**
-    //  * Simple hash function fallback for older browsers
-    //  */
-    // function simpleHash(str) {
-    //     let hash = 0;
-    //     for (let i = 0; i < str.length; i++) {
-    //         const char = str.charCodeAt(i);
-    //         hash = ((hash << 5) - hash) + char;
-    //         hash = hash & hash; // Convert to 32bit integer
-    //     }
-    //     return Math.abs(hash).toString(16);
-    // }
-    
-    // /**
-    //  * SHA-256 hash function with fallback
-    //  */
-    // async function sha256(message) {
-    //     if (!isCryptoAvailable()) {
-    //         console.warn('Arcanov Security: Using fallback hash (crypto.subtle not available)');
-    //         return simpleHash(message);
-    //     }
-        
-    //     try {
-    //         const msgBuffer = new TextEncoder().encode(message);
-    //         const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
-    //         const hashArray = Array.from(new Uint8Array(hashBuffer));
-    //         return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-    //     } catch (error) {
-    //         console.warn('Arcanov Security: Crypto error, using fallback:', error);
-    //         return simpleHash(message);
-    //     }
-    // }
+    // Cached CSRF token
+    let CACHED_CSRF = null;
     
     /**
-     * Pure JS SHA-256 implementation (Fallback for HTTP/Non-Secure contexts)
-     * Replaces the weak simpleHash function
+     * Pure JS SHA-256 implementation (fallback)
      */
     async function fallbackSha256(ascii) {
         function rightRotate(value, amount) {
@@ -76,7 +38,7 @@
         while (ascii[lengthProperty] % 64 - 56) ascii += '\x00';
         for (i = 0; i < ascii[lengthProperty]; i++) {
             j = ascii.charCodeAt(i);
-            if (j >> 8) return; // Only supports ASCII/UTF-8 single byte
+            if (j >> 8) return;
             words[i >> 2] |= j << ((3 - i) % 4) * 8;
         }
         words[words[lengthProperty]] = ((asciiBitLength / maxWord) | 0);
@@ -112,10 +74,10 @@
     }
 
     /**
-     * Main SHA-256 wrapper
+     * SHA-256 wrapper with fallback
      */
     async function sha256(message) {
-        // Try Native Crypto API first (Works on HTTPS/Localhost)
+        // Try native crypto first
         if (window.crypto && window.crypto.subtle && typeof window.crypto.subtle.digest === 'function') {
             try {
                 const msgBuffer = new TextEncoder().encode(message);
@@ -123,28 +85,21 @@
                 const hashArray = Array.from(new Uint8Array(hashBuffer));
                 return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
             } catch (e) {
-                console.warn('Arcanov Security: Native crypto failed, using fallback.');
+                console.warn('Arcanov Security: Native crypto failed, using fallback');
             }
         }
         
-        // Fallback to pure JS implementation (Works on HTTP)
-        console.warn('Arcanov Security: Using fallback SHA-256 (Non-Secure Context)');
+        // Fallback implementation
         return fallbackSha256(message);
     }
     
     /**
-     * Generate CSRF response
+     * Generate CSRF response (original working function)
      */
     async function generateCSRFResponse(challenge) {
         const timestamp = Date.now();
         const response = await sha256(challenge + timestamp);
         
-        // console.log('CSRF DEBUG - Frontend generation:');
-        // console.log('  Challenge:', challenge.substring(0, 16) + '...');
-        // console.log('  Timestamp:', timestamp);
-        // console.log('  Hash input:', challenge.substring(0, 8) + '...' + timestamp);
-        // console.log('  Generated response:', response.substring(0, 16) + '...');
-
         return {
             csrf_response: response,
             csrf_timestamp: timestamp
@@ -152,89 +107,178 @@
     }
     
     /**
-     * Intercept fetch() requests ONLOAD
+     * Refresh CSRF cache using working challenge source
      */
-    const originalFetch = window.fetch;
-    window.fetch = async function(url, options = {}) {
-        // all requests        
-        // check if challenge (token) is available
-        // if not, skip adding CSRF
-        if (
-            window.arcanovCSRF && 
-            window.arcanovCSRF.challenge
-        ) {  
-            try {
-                const csrf = await generateCSRFResponse(window.arcanovCSRF.challenge);
+    async function refreshCSRFCache() {
+        CACHED_CSRF = await generateCSRFResponse(window.arcanovCSRF.challenge);
+    }
+    
+    /**
+     * Setup Fetch API interceptor
+     */
+    function setupFetchInterceptor() {
+        const originalFetch = window.fetch;
+        window.fetch = async function(url, options = {}) {
+            const method = (options.method || 'GET').toUpperCase();
+            
+            if (method !== 'GET' && CACHED_CSRF) {
+                // Add to headers
+                if (!options.headers) options.headers = {};
+                
+                if (options.headers instanceof Headers) {
+                    options.headers.set('X-CSRF-Response', CACHED_CSRF.csrf_response);
+                    options.headers.set('X-CSRF-Timestamp', CACHED_CSRF.csrf_timestamp);
+                } else {
+                    options.headers['X-CSRF-Response'] = CACHED_CSRF.csrf_response;
+                    options.headers['X-CSRF-Timestamp'] = CACHED_CSRF.csrf_timestamp;
+                }
                 
                 // Add to body
                 if (options.body) {
-                    let bodyData;
-                    
-                    // Handle JSON body
                     if (typeof options.body === 'string') {
                         try {
-                            bodyData = JSON.parse(options.body);
-                            bodyData.csrf_response = csrf.csrf_response;
-                            bodyData.csrf_timestamp = csrf.csrf_timestamp;
+                            const bodyData = JSON.parse(options.body);
+                            bodyData.csrf_response = CACHED_CSRF.csrf_response;
+                            bodyData.csrf_timestamp = CACHED_CSRF.csrf_timestamp;
                             options.body = JSON.stringify(bodyData);
                         } catch (e) {
-                            // Not JSON, skip CSRF
+                            // Not JSON, skip body modification
                         }
                     } else if (options.body instanceof FormData) {
-                        options.body.append('csrf_response', csrf.csrf_response);
-                        options.body.append('csrf_timestamp', csrf.csrf_timestamp);
+                        options.body.append('csrf_response', CACHED_CSRF.csrf_response);
+                        options.body.append('csrf_timestamp', CACHED_CSRF.csrf_timestamp);
+                    } else if (options.body instanceof URLSearchParams) {
+                        options.body.append('csrf_response', CACHED_CSRF.csrf_response);
+                        options.body.append('csrf_timestamp', CACHED_CSRF.csrf_timestamp);
                     }
                 }
-            } catch (error) {
-                console.error('Arcanov Security: CSRF generation failed', error);
+                
+                // console.log('Arcanov Security: CSRF added to fetch request');
             }
-        }
-        
-        return originalFetch(url, options);
-    };
+            
+            return originalFetch(url, options);
+        };
+    }
     
     /**
-     * Intercept traditional form submissions - ONSUBMIT
+     * Setup XMLHttpRequest interceptor
      */
-    document.addEventListener('submit', async function(event) {
-        const form = event.target;
+    function setupXHRInterceptor() {
+        const originalXHROpen = XMLHttpRequest.prototype.open;
+        const originalXHRSend = XMLHttpRequest.prototype.send;
+        
+        XMLHttpRequest.prototype.open = function(method, url) {
+            this._arcanovMethod = method;
+            return originalXHROpen.apply(this, arguments);
+        };
+        
+        XMLHttpRequest.prototype.send = function(data) {
+            if (this._arcanovMethod && 
+                this._arcanovMethod.toUpperCase() !== 'GET' &&
+                CACHED_CSRF) {
+                
+                this.setRequestHeader('X-CSRF-Response', CACHED_CSRF.csrf_response);
+                this.setRequestHeader('X-CSRF-Timestamp', CACHED_CSRF.csrf_timestamp);
+                // console.log('Arcanov Security: CSRF added to XHR request');
+            }
+            
+            return originalXHRSend.call(this, data);
+        };
+    }
+    
+    /**
+     * Setup form.submit() interceptor
+     */
+    function setupFormSubmitInterceptor() {
+        const originalFormSubmit = HTMLFormElement.prototype.submit;
+        HTMLFormElement.prototype.submit = function() {
+            // console.log('Arcanov Security: Programmatic form.submit() detected');
+            addCSRFToForm(this);
+            return originalFormSubmit.call(this);
+        };
+    }
+    
+    /**
+     * Add CSRF to traditional form
+     */
+    function addCSRFToForm(form) {
+        // console.log('Arcanov Security: Adding CSRF to traditional form');
         
         // Skip if already has CSRF
         if (form.querySelector('[name="csrf_response"]')) {
             return;
         }
         
-        // Prevent default submit
-        event.preventDefault();
-        
-        try {
-            // Generate CSRF
-            const csrf = await generateCSRFResponse(window.arcanovCSRF.challenge);
-            
-            // Add hidden fields
+        if (CACHED_CSRF) {
+            // Create hidden inputs
             const csrfResponseInput = document.createElement('input');
             csrfResponseInput.type = 'hidden';
             csrfResponseInput.name = 'csrf_response';
-            csrfResponseInput.value = csrf.csrf_response;
+            csrfResponseInput.value = CACHED_CSRF.csrf_response;
             form.appendChild(csrfResponseInput);
             
             const csrfTimestampInput = document.createElement('input');
             csrfTimestampInput.type = 'hidden';
             csrfTimestampInput.name = 'csrf_timestamp';
-            csrfTimestampInput.value = csrf.csrf_timestamp;
+            csrfTimestampInput.value = CACHED_CSRF.csrf_timestamp;
             form.appendChild(csrfTimestampInput);
-
-            console.log( form )
-            console.log( 'csrfResponseInput', csrfResponseInput )
-            console.log( 'csrfTimestampInput', csrfTimestampInput )
             
-            // Submit form
-            form.submit();
-        } catch (error) {
-            console.error('Arcanov Security: CSRF generation failed', error);
-            // Submit anyway (will fail on server but won't block user)
-            form.submit();
+            // console.log('Arcanov Security: CSRF tokens added to form');
+        } else {
+            console.warn('Arcanov Security: No cached CSRF available for form');
         }
-    }, true); // Use capture phase
+    }
+    
+    /**
+     * Setup submit handler with defaultPrevented detection
+     */
+    function setupSubmitHandler() {
+        document.addEventListener('submit', function(event) {
+            const form = event.target;
+            
+            // console.log('Arcanov Security: Form submission detected');
+            // console.log('Arcanov Security: defaultPrevented =', event.defaultPrevented);
+            
+            if (event.defaultPrevented) {
+                // AJAX framework took control
+                // console.log('Arcanov Security: AJAX form detected via defaultPrevented');
+                // Interceptors will handle CSRF
+            } else {
+                // Traditional form submission
+                // console.log('Arcanov Security: Traditional form detected');
+                addCSRFToForm(form);
+            }
+            
+        }, false); // Use bubbling phase (after AJAX frameworks)
+    }
+    
+    /**
+     * Initialize CSRF protection system
+     */
+    async function initialize() {
+        // 1. Setup interceptors
+        setupFetchInterceptor();
+        setupXHRInterceptor();
+        setupFormSubmitInterceptor();
+        
+        // 2. Setup submit handler
+        setupSubmitHandler();
+        
+        // 3. Initial CSRF cache
+        await refreshCSRFCache();
+
+        // 4. Setup cache refresh (5 minutes)
+        setInterval(refreshCSRFCache, 5 * 60 * 1000);
+    }
+
+    function waitForCSRF() {
+        if (window.arcanovCSRF?.challenge) {
+            initialize();
+        } else {
+            setTimeout(waitForCSRF, 500);
+        }
+    }
+    
+    waitForCSRF();
     
 })();

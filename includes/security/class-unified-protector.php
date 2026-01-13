@@ -186,7 +186,7 @@ class Arcanov_Security_Unified_Protector {
         if ($method === 'GET') {
             // Check if client is banned
             $ban_check = Arcanov_Security_IP_Blocker::check($client_id);
-            if (is_wp_error($ban_check)) {
+            if (!is_admin() && is_wp_error($ban_check)) {
                 // Client is banned - block even GET
                 error_log("UNIFIED SECURITY - Banned client blocked from GET: " . $client_id);
                 return $ban_check;

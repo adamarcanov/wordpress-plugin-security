@@ -2,11 +2,21 @@
  * Arcanov Security - Admin Panel Styles
  */
 
+.fields-required-21u90fjda {
+    position: absolute !important;
+    left: -9999px !important;
+    width: 1px !important;
+    height: 1px !important;
+    overflow: hidden !important;
+    clip: rect(0,0,0,0) !important;
+    white-space: nowrap !important;
+}
+
 /* ============================================
    GENERAL ADMIN STYLES
    ============================================ */
 
-   .arcanov-security-admin {
+.arcanov-security-admin {
     margin-right: 20px;
 }
 

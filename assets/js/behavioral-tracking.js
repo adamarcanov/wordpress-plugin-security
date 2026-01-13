@@ -207,7 +207,7 @@
             webgl: getWebGLFingerprint(),
             
             // Audio
-            audio: getAudioFingerprint(),
+            // audio: getAudioFingerprint(),
             
             // Fonts
             fonts: detectFonts().join(','),
