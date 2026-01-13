@@ -776,7 +776,7 @@ class Arcanov_Security_Unified_Protector {
             
             if ($form_loaded_at && $form_submitted_at) {
                 $time_taken = ($form_submitted_at - $form_loaded_at) / 1000;
-                $min_time = get_option('arcanov_security_timing_min', 2);
+                $min_time = get_option('arcanov_security_timing_min', 5);
                 $max_time = get_option('arcanov_security_timing_max', 300);
                 
                 if ($time_taken < $min_time) {
