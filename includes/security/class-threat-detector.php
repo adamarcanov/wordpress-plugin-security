@@ -21,7 +21,8 @@ class Arcanov_Security_Threat_Detector {
         '/(\/\*.*\*\/)/i',
         '/(\bOR\b.*=.*)/i',
         '/(\bAND\b.*=.*)/i',
-        // '/(0x[0-9a-f]+)/i'
+        // More specific hex pattern - avoid screen resolution false positives
+        '/(?<![\dx])(0x[0-9a-f]{2,})/i' // Negative lookbehind to avoid "x0x..." patterns
     ];
     
     /**
@@ -53,10 +54,12 @@ class Arcanov_Security_Threat_Detector {
      * Command injection patterns
      */
     const COMMAND_INJECTION_PATTERNS = [
-        // '/(;.*\w+)/i',
-        '/(\|.*\w+)/i',
-        '/(`.*`)/i',
-        '/(\$\(.*\))/i'
+        // More specific patterns to avoid User Agent false positives
+        '/(?:^|[;&|])\s*[\w\/]+\s*;/i', // Commands starting with ; or at beginning
+        '/\|[\s]*(?:rm|ls|cat|wget|curl|nc|sh|bash|cmd|powershell)/i', // Pipe to dangerous commands
+        '/(`[^`]*`)/i', // Backticks
+        '/(\$\([^)]*\))/i', // Command substitution
+        '/;\s*(?:rm|ls|cat|wget|curl|nc|sh|bash|cmd|powershell|echo|mkdir|rmdir)/i' // Semicolon followed by shell commands
     ];
     
     /**
@@ -108,6 +111,47 @@ class Arcanov_Security_Threat_Detector {
     }
     
     /**
+     * Check if value is in known good patterns (whitelist)
+     * 
+     * @param string $key Parameter key
+     * @param string $value Parameter value
+     * @return bool True if whitelisted (safe)
+     */
+    private static function is_whitelisted_value($key, $value) {
+        // Screen resolution patterns
+        if (preg_match('/^(screen|availScreen)$/i', $key) && 
+            preg_match('/^\d+x\d+(?:x\d+)?$/', $value)) {
+            return true;
+        }
+        
+        // User Agent patterns
+        if (preg_match('/user.?agent/i', $key) && 
+            preg_match('/Mozilla\/[\d\.]+ \([^)]+\)/i', $value)) {
+            return true;
+        }
+        
+        // Canvas fingerprint (base64 data)
+        if ($key === 'canvas' && 
+            preg_match('/^data:image\/png;base64,/', $value)) {
+            return true;
+        }
+        
+        // Common font names
+        if ($key === 'fonts' && 
+            preg_match('/^[a-zA-Z0-9\s,\-\']+$/', $value)) {
+            return true;
+        }
+        
+        // Timezone names
+        if ($key === 'timezone' && 
+            preg_match('/^[A-Za-z_]+\/[A-Za-z_]+$/', $value)) {
+            return true;
+        }
+        
+        return false;
+    }
+    
+    /**
      * Scan a single value for threats
      * 
      * @param string $key Parameter name
@@ -129,14 +173,17 @@ class Arcanov_Security_Threat_Detector {
             return false;
         }
         
+        // Check if value is whitelisted (known good)
+        if (self::is_whitelisted_value($key, $value)) {
+            return false; // Skip threat scanning for whitelisted values
+        }
+        
         // SQL Injection
         foreach (self::SQL_PATTERNS as $pattern) {
             if (preg_match($pattern, $value, $matches)) {
-
-                error_log('SQL Injection pattern: ' . $pattern);
-                error_log('SQL Injection value: ' . $value);
-                error_log('SQL Injection pattern matched: ' . $matches[0]);
-
+                error_log("SQL Injection pattern: $pattern");
+                error_log("SQL Injection value: $value");
+                error_log("SQL Injection pattern matched: " . $matches[0]);
                 return [
                     'type' => 'sql_injection',
                     'pattern' => $pattern,
@@ -148,6 +195,9 @@ class Arcanov_Security_Threat_Detector {
         // XSS
         foreach (self::XSS_PATTERNS as $pattern) {
             if (preg_match($pattern, $value, $matches)) {
+                error_log("XSS pattern: $pattern");
+                error_log("XSS value: $value");
+                error_log("XSS pattern matched: " . $matches[0]);
                 return [
                     'type' => 'xss_attempt',
                     'pattern' => $pattern,
@@ -159,6 +209,9 @@ class Arcanov_Security_Threat_Detector {
         // Path Traversal
         foreach (self::PATH_TRAVERSAL_PATTERNS as $pattern) {
             if (preg_match($pattern, $value, $matches)) {
+                error_log("Path Traversal pattern: $pattern");
+                error_log("Path Traversal value: $value");
+                error_log("Path Traversal pattern matched: " . $matches[0]);
                 return [
                     'type' => 'path_traversal',
                     'pattern' => $pattern,
@@ -170,11 +223,9 @@ class Arcanov_Security_Threat_Detector {
         // Command Injection
         foreach (self::COMMAND_INJECTION_PATTERNS as $pattern) {
             if (preg_match($pattern, $value, $matches)) {
-
-                error_log('command Injection pattern: ' . $pattern);
-                error_log('command Injection value: ' . $value);
-                error_log('command Injection pattern matched: ' . $matches[0]);
-
+                error_log("command Injection pattern: $pattern");
+                error_log("command Injection value: $value");
+                error_log("command Injection pattern matched: " . $matches[0]);
                 return [
                     'type' => 'command_injection',
                     'pattern' => $pattern,
