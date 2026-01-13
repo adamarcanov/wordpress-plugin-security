@@ -10,7 +10,7 @@ class Arcanov_Security_IP_Blocker {
      * Ban ladder configuration (level => duration in seconds)
      */
     const BAN_LADDER = [
-        1 => 600,      // 10 minutes (for testing)
+        1 => 120,      // 2 minutes
         2 => 300,      // 5 minutes
         3 => 900,      // 15 minutes
         4 => 10800,    // 3 hours
@@ -64,13 +64,17 @@ class Arcanov_Security_IP_Blocker {
     public static function get_active_ban($client_id) {
         global $wpdb;
         
+        // Use WordPress current time for consistent timezone handling
+        $current_wp_mysql_time = current_time('mysql');
+        
         $ban = $wpdb->get_row($wpdb->prepare(
             "SELECT * FROM {$wpdb->prefix}arcanov_security_bans 
              WHERE client_id = %s 
-             AND (expires_at IS NULL OR expires_at > NOW())
+             AND (expires_at IS NULL OR expires_at > %s)
              ORDER BY created_at DESC 
              LIMIT 1",
-            $client_id
+            $client_id,
+            $current_wp_mysql_time
         ));
         
         return $ban;
@@ -112,15 +116,23 @@ class Arcanov_Security_IP_Blocker {
         }
         
         // Get last ban within 1 hour, BUT ignore bans from last 60 seconds (cooldown period)
+        // Use WordPress time for consistency
         error_log("STRIKE: Querying for last ban...");
+        
+        $current_wp_mysql_time = current_time('mysql');
+        $one_hour_ago = date('Y-m-d H:i:s', current_time('timestamp') - 3600);
+        $sixty_seconds_ago = date('Y-m-d H:i:s', current_time('timestamp') - 60);
+        
         $last_ban = $wpdb->get_row($wpdb->prepare(
             "SELECT * FROM {$wpdb->prefix}arcanov_security_bans 
              WHERE client_id = %s 
-             AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)
-             AND created_at < DATE_SUB(NOW(), INTERVAL 60 SECOND)
+             AND created_at > %s
+             AND created_at < %s
              ORDER BY created_at DESC 
              LIMIT 1",
-            $client_id
+            $client_id,
+            $one_hour_ago,
+            $sixty_seconds_ago
         ));
         
         error_log("STRIKE: Last ban query completed");
@@ -157,7 +169,9 @@ class Arcanov_Security_IP_Blocker {
             $ban_type = 'permanent';
             $expires_at = null;
         } else {
-            $expires_at = date('Y-m-d H:i:s', time() + $duration);
+            // Use WordPress timezone-aware time
+            $current_wp_timestamp = current_time('timestamp');
+            $expires_at = date('Y-m-d H:i:s', $current_wp_timestamp + $duration);
         }
         
         // Insert new ban
@@ -227,10 +241,14 @@ class Arcanov_Security_IP_Blocker {
     public static function get_all_active_bans() {
         global $wpdb;
         
-        return $wpdb->get_results(
+        // Use WordPress current time for consistent timezone handling
+        $current_wp_mysql_time = current_time('mysql');
+        
+        return $wpdb->get_results($wpdb->prepare(
             "SELECT * FROM {$wpdb->prefix}arcanov_security_bans 
-             WHERE (expires_at IS NULL OR expires_at > NOW())
-             ORDER BY created_at DESC"
-        );
+             WHERE (expires_at IS NULL OR expires_at > %s)
+             ORDER BY created_at DESC",
+            $current_wp_mysql_time
+        ));
     }
 }
