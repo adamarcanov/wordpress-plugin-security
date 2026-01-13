@@ -30,7 +30,8 @@ class Arcanov_Security_Settings_Manager {
         
         // Rate Limiting
         'rate_limit_enabled' => true,
-        'rate_limit_max' => 10,
+        'rate_limit_grace_period' => 100,
+        'rate_limit_max' => 20,
         'rate_limit_window' => 60,
         
         // CSRF
@@ -174,6 +175,7 @@ class Arcanov_Security_Settings_Manager {
                     $sanitized[$key] = (bool) $value;
                     break;
                 
+                case 'rate_limit_grace_period':
                 case 'rate_limit_max':
                 case 'rate_limit_window':
                 case 'csrf_max_age':

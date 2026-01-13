@@ -11,6 +11,7 @@ if (isset($_POST['arcanov_security_save_settings']) && check_admin_referer('arca
     $settings['enabled'] = isset($_POST['enabled']);
     $settings['ip_blocker_enabled'] = isset($_POST['ip_blocker_enabled']);
     $settings['rate_limit_enabled'] = isset($_POST['rate_limit_enabled']);
+    $settings['rate_limit_grace_period'] = absint($_POST['rate_limit_grace_period'] ?? 100);
     $settings['rate_limit_max'] = absint($_POST['rate_limit_max'] ?? 10);
     $settings['rate_limit_window'] = absint($_POST['rate_limit_window'] ?? 60);
     $settings['csrf_enabled'] = isset($_POST['csrf_enabled']);
@@ -118,6 +119,15 @@ $settings = Arcanov_Security_Settings_Manager::get_all();
                             </label>
                             
                             <div style="margin-top: 15px;">
+                                <label style="display: block; margin-bottom: 10px;">
+                                    Initial grace period: 
+                                    <input type="number" name="rate_limit_grace_period" 
+                                           value="<?php echo esc_attr($settings['rate_limit_grace_period']); ?>" 
+                                           min="10" max="10000" style="width: 100px;">
+                                    requests
+                                    <span class="description" style="margin-left: 10px;">(new clients can make this many requests before normal rate limiting applies)</span>
+                                </label>
+                                
                                 <label>
                                     Max requests: 
                                     <input type="number" name="rate_limit_max" value="<?php echo esc_attr($settings['rate_limit_max']); ?>" 
@@ -200,7 +210,7 @@ $settings = Arcanov_Security_Settings_Manager::get_all();
                                            min="1" max="10" style="width: 80px;">
                                     seconds
                                 </label>
-                                <span style="margin: 0 10px;">—</span>
+                                <span style="margin: 0 10px;">â€”</span>
                                 <label>
                                     Max time: 
                                     <input type="number" name="timing_max" value="<?php echo esc_attr($settings['timing_max']); ?>" 

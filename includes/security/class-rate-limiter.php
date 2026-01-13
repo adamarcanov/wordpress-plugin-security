@@ -16,13 +16,24 @@ class Arcanov_Security_Rate_Limiter {
         $client_id = Arcanov_Security_Client_Identifier::get_client_id();
         
         // Get settings
+        $grace_period = (int) get_option('arcanov_security_rate_limit_grace_period', 100);
         $max_requests = (int) get_option('arcanov_security_rate_limit_max', 10);
         $window_seconds = (int) get_option('arcanov_security_rate_limit_window', 60);
         
         // Determine action type
         $action_type = $request->get_method() . '_' . sanitize_key($request->get_route());
         
-        // Check limit
+        // Get lifetime requests for this client
+        $lifetime_requests = self::get_lifetime_requests($client_id);
+        
+        // Check if still in grace period
+        if ($lifetime_requests < $grace_period) {
+            // Still in grace period - allow request
+            self::increment_count($client_id, $action_type, $window_seconds);
+            return true;
+        }
+        
+        // Grace period exceeded - apply normal rate limiting
         $current_count = self::get_current_count($client_id, $action_type, $window_seconds);
         
         if ($current_count >= $max_requests) {
@@ -88,6 +99,25 @@ class Arcanov_Security_Rate_Limiter {
     }
     
     /**
+     * Get lifetime requests count for client
+     * 
+     * @param string $client_id Client ID
+     * @return int Lifetime requests count
+     */
+    private static function get_lifetime_requests($client_id) {
+        global $wpdb;
+        
+        // Sum all lifetime requests across all action types for this client
+        $total = $wpdb->get_var($wpdb->prepare(
+            "SELECT SUM(total_requests_lifetime) FROM {$wpdb->prefix}arcanov_security_rate_limits
+             WHERE client_id = %s",
+            $client_id
+        ));
+        
+        return (int) $total;
+    }
+    
+    /**
      * Increment request count
      * 
      * @param string $client_id Client ID
@@ -113,6 +143,7 @@ class Arcanov_Security_Rate_Limiter {
         $updated = $wpdb->query($wpdb->prepare(
             "UPDATE {$wpdb->prefix}arcanov_security_rate_limits 
              SET request_count = request_count + 1,
+                 total_requests_lifetime = total_requests_lifetime + 1,
                  last_request = NOW()
              WHERE client_id = %s 
              AND action_type = %s
@@ -131,9 +162,10 @@ class Arcanov_Security_Rate_Limiter {
                     'fingerprint_hash' => $fingerprint_hash,
                     'action_type' => $action_type,
                     'request_count' => 1,
+                    'total_requests_lifetime' => 1,
                     'window_start' => $window_start
                 ],
-                ['%s', '%s', '%s', '%d', '%s']
+                ['%s', '%s', '%s', '%d', '%d', '%s']
             );
         }
     }

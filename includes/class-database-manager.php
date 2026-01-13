@@ -68,6 +68,7 @@ class Arcanov_Security_Database_Manager {
             action_type VARCHAR(50) NOT NULL,
             endpoint VARCHAR(255),
             request_count INT UNSIGNED DEFAULT 1,
+            total_requests_lifetime INT UNSIGNED DEFAULT 1,
             window_start DATETIME NOT NULL,
             last_request DATETIME DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (id),

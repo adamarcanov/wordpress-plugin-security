@@ -138,11 +138,6 @@ class Arcanov_Security_Unified_Protector {
             return;
         }
         
-        // Skip for administrators (optional - can be made stricter)
-        if (current_user_can('administrator')) {
-            return;
-        }
-        
         $result = self::run_unified_security([
             'channel' => 'ADMIN_PANEL',
             'method' => $_SERVER['REQUEST_METHOD'] ?? 'GET',
@@ -187,30 +182,36 @@ class Arcanov_Security_Unified_Protector {
         
         // === UNIVERSAL BYPASSES ===
         
-        // Bypass 1: GET requests are generally safe (reading)
+        // Smart GET handling: Allow GET but block banned clients
         if ($method === 'GET') {
-            // Pozwól na GET, ale sprawdź czy klient nie jest zbanowany
+            // Check if client is banned
             $ban_check = Arcanov_Security_IP_Blocker::check($client_id);
             if (is_wp_error($ban_check)) {
                 // Client is banned - block even GET
+                error_log("UNIFIED SECURITY - Banned client blocked from GET: " . $client_id);
                 return $ban_check;
             }
             
             // GET allowed for clean clients
+            error_log("UNIFIED SECURITY - GET request allowed for clean client");
             return $context['original_result'] ?? null;
         }
         
-        // Check whitelist first
-        if (Arcanov_Security_Client_Identifier::is_whitelisted()) {
+        // Check whitelist and search engine bots
+        if (Arcanov_Security_Client_Identifier::is_whitelisted() || 
+            self::is_search_engine_bot($client_ip)) {
+            
+            $bypass_reason = Arcanov_Security_Client_Identifier::is_whitelisted() ? 'whitelisted' : 'search_engine_bot';
+            
             Arcanov_Security_Logger::log(
-                'whitelisted_access',
-                'Whitelisted client allowed',
+                $bypass_reason . '_access',
+                ucfirst(str_replace('_', ' ', $bypass_reason)) . ' allowed',
                 'info',
                 ['ip' => $client_ip],
                 $client_id,
                 $is_verified
             );
-            return $result;
+            return $context['original_result'] ?? null;
         }
         
         // === LAYER 0: VERIFICATION GATEKEEPER ===
@@ -287,7 +288,6 @@ class Arcanov_Security_Unified_Protector {
         
         // Layer 3: CSRF Challenge
         if (get_option('arcanov_security_csrf_enabled', true)) {
-
             $route = $context['route'] ?? '';
 
             // Skip CSRF for handshake endpoints (token generation)
@@ -363,6 +363,44 @@ class Arcanov_Security_Unified_Protector {
         );
         
         return $context['original_result'] ?? null;
+    }
+    
+    /**
+     * Check if client is a verified search engine bot
+     * 
+     * @param string $ip Client IP address
+     * @return bool True if verified search engine bot
+     */
+    private static function is_search_engine_bot($ip) {
+        // Get reverse DNS
+        $host = gethostbyaddr($ip);
+        
+        if ($host === $ip) {
+            return false; // No reverse DNS found
+        }
+        
+        // Check for known search engine domains
+        $search_engine_domains = [
+            'googlebot.com',
+            'google.com',
+            'bingbot.com', 
+            'search.msn.com',
+            'yandex.ru',
+            'baidu.com',
+            'yahoo.net'
+        ];
+        
+        foreach ($search_engine_domains as $domain) {
+            if (strpos($host, $domain) !== false) {
+                // Verify with forward DNS lookup
+                $verified_ip = gethostbyname($host);
+                if ($verified_ip === $ip) {
+                    return true;
+                }
+            }
+        }
+        
+        return false;
     }
     
     /**
