@@ -21,7 +21,7 @@ class Arcanov_Security_Threat_Detector {
         '/(\/\*.*\*\/)/i',
         '/(\bOR\b.*=.*)/i',
         '/(\bAND\b.*=.*)/i',
-        '/(0x[0-9a-f]+)/i'
+        // '/(0x[0-9a-f]+)/i'
     ];
     
     /**
@@ -53,7 +53,7 @@ class Arcanov_Security_Threat_Detector {
      * Command injection patterns
      */
     const COMMAND_INJECTION_PATTERNS = [
-        '/(;.*\w+)/i',
+        // '/(;.*\w+)/i',
         '/(\|.*\w+)/i',
         '/(`.*`)/i',
         '/(\$\(.*\))/i'
@@ -132,6 +132,11 @@ class Arcanov_Security_Threat_Detector {
         // SQL Injection
         foreach (self::SQL_PATTERNS as $pattern) {
             if (preg_match($pattern, $value, $matches)) {
+
+                error_log('SQL Injection pattern: ' . $pattern);
+                error_log('SQL Injection value: ' . $value);
+                error_log('SQL Injection pattern matched: ' . $matches[0]);
+
                 return [
                     'type' => 'sql_injection',
                     'pattern' => $pattern,
@@ -165,6 +170,11 @@ class Arcanov_Security_Threat_Detector {
         // Command Injection
         foreach (self::COMMAND_INJECTION_PATTERNS as $pattern) {
             if (preg_match($pattern, $value, $matches)) {
+
+                error_log('command Injection pattern: ' . $pattern);
+                error_log('command Injection value: ' . $value);
+                error_log('command Injection pattern matched: ' . $matches[0]);
+
                 return [
                     'type' => 'command_injection',
                     'pattern' => $pattern,

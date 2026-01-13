@@ -345,24 +345,24 @@
     /**
      * Get behavioral data for submission
      */
-    // function getBehavioralData() {
-    //     const now = Date.now();
-    //     const firstInteraction = behavioralData.interactions[0];
-    //     const lastInteraction = behavioralData.interactions[behavioralData.interactions.length - 1];
+    function getBehavioralData() {
+        const now = Date.now();
+        const firstInteraction = behavioralData.interactions[0];
+        const lastInteraction = behavioralData.interactions[behavioralData.interactions.length - 1];
         
-    //     const timespan = firstInteraction && lastInteraction 
-    //         ? lastInteraction.time - firstInteraction.time 
-    //         : 0;
+        const timespan = firstInteraction && lastInteraction 
+            ? lastInteraction.time - firstInteraction.time 
+            : 0;
         
-    //     return {
-    //         hasMouse: behavioralData.hasMouse,
-    //         hasTouch: behavioralData.hasTouch,
-    //         hasKeyboard: behavioralData.hasKeyboard,
-    //         interactionCount: behavioralData.interactions.length,
-    //         timespan: timespan,
-    //         fingerprint: fingerprintData
-    //     };
-    // }
+        return {
+            hasMouse: behavioralData.hasMouse,
+            hasTouch: behavioralData.hasTouch,
+            hasKeyboard: behavioralData.hasKeyboard,
+            interactionCount: behavioralData.interactions.length,
+            timespan: timespan,
+            fingerprint: fingerprintData
+        };
+    }
     
     /**
      * Intercept fetch to add behavioral data
