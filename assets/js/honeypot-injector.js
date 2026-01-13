@@ -124,7 +124,7 @@
     };
     
     // Initialize
-    function init() {
+    function initialize() {
         // Store page load time
         window.arcanovFormLoadedAt = Date.now();
         
@@ -167,12 +167,15 @@
             }
         });
     }
-    
-    // Initialize when DOM is ready
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', init);
-    } else {
-        init();
+
+    function waitForCSRF() {
+        if (window.arcanovCSRF && window.arcanovCSRF.fingerprintingEnabled !== false) {
+            initialize();
+        } else {
+            setTimeout(waitForCSRF, 500);
+        }
     }
+
+    waitForCSRF();
     
 })();

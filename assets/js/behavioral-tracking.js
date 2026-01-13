@@ -234,7 +234,7 @@
     /**
      * Initialize tracking
      */
-    async function init() {
+    async function initialize() {
         // Check if touch is supported
         if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
             document.addEventListener('touchstart', trackTouch, { passive: true });
@@ -248,14 +248,12 @@
         document.addEventListener('keydown', trackKeyboard, { passive: true });
         
         // Generate fingerprint immediately and send to server
-        if (window.arcanovCSRF && window.arcanovCSRF.fingerprintingEnabled !== false) {
-            try {
-                fingerprintData = await generateFingerprint();
-                await sendFingerprintToServer(fingerprintData);
-                // console.log('Arcanov Security: Fingerprint established');
-            } catch (error) {
-                console.error('Arcanov Security: Fingerprint generation failed', error);
-            }
+        try {
+            fingerprintData = await generateFingerprint();
+            await sendFingerprintToServer(fingerprintData);
+            // console.log('Arcanov Security: Fingerprint established');
+        } catch (error) {
+            console.error('Arcanov Security: Fingerprint generation failed', error);
         }
     }
     
@@ -347,24 +345,24 @@
     /**
      * Get behavioral data for submission
      */
-    function getBehavioralData() {
-        const now = Date.now();
-        const firstInteraction = behavioralData.interactions[0];
-        const lastInteraction = behavioralData.interactions[behavioralData.interactions.length - 1];
+    // function getBehavioralData() {
+    //     const now = Date.now();
+    //     const firstInteraction = behavioralData.interactions[0];
+    //     const lastInteraction = behavioralData.interactions[behavioralData.interactions.length - 1];
         
-        const timespan = firstInteraction && lastInteraction 
-            ? lastInteraction.time - firstInteraction.time 
-            : 0;
+    //     const timespan = firstInteraction && lastInteraction 
+    //         ? lastInteraction.time - firstInteraction.time 
+    //         : 0;
         
-        return {
-            hasMouse: behavioralData.hasMouse,
-            hasTouch: behavioralData.hasTouch,
-            hasKeyboard: behavioralData.hasKeyboard,
-            interactionCount: behavioralData.interactions.length,
-            timespan: timespan,
-            fingerprint: fingerprintData
-        };
-    }
+    //     return {
+    //         hasMouse: behavioralData.hasMouse,
+    //         hasTouch: behavioralData.hasTouch,
+    //         hasKeyboard: behavioralData.hasKeyboard,
+    //         interactionCount: behavioralData.interactions.length,
+    //         timespan: timespan,
+    //         fingerprint: fingerprintData
+    //     };
+    // }
     
     /**
      * Intercept fetch to add behavioral data
@@ -385,18 +383,20 @@
         
         return originalFetch(url, options);
     };
-    
-    // Initialize when DOM is ready
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', init);
-    } else {
-        // Initialize immediately, but give a small delay to ensure scripts are loaded
-        setTimeout(init, 100);
+
+    function waitForCSRF() {
+        if (window.arcanovCSRF && window.arcanovCSRF.fingerprintingEnabled !== false) {
+            initialize();
+        } else {
+            setTimeout(waitForCSRF, 500);
+        }
     }
+
+    waitForCSRF();
     
     // Expose for manual access if needed
-    window.arcanovBehavioral = {
-        getData: getBehavioralData
-    };
+    // window.arcanovBehavioral = {
+    //     getData: getBehavioralData
+    // };
     
 })();
