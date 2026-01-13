@@ -15,6 +15,8 @@ class Arcanov_Security_Rate_Limiter {
     public static function check($request) {
         $client_id = Arcanov_Security_Client_Identifier::get_client_id();
         
+        error_log("RATE LIMIT DEBUG - Client ID: " . substr($client_id, 0, 16) . "...");
+        
         // Get settings
         $grace_period = (int) get_option('arcanov_security_rate_limit_grace_period', 100);
         $max_requests = (int) get_option('arcanov_security_rate_limit_max', 10);
@@ -37,8 +39,14 @@ class Arcanov_Security_Rate_Limiter {
         $current_count = self::get_current_count($client_id, $action_type, $window_seconds);
         
         if ($current_count >= $max_requests) {
+            // DEBUG: Log rate limit details
+            error_log("RATE LIMIT EXCEEDED - Count: $current_count/$max_requests, Action: $action_type");
+            error_log("RATE LIMIT EXCEEDED - Lifetime requests: $lifetime_requests, Grace: $grace_period");
+            error_log("RATE LIMITER: About to call add_strike('rate_limit_exceeded')");
+            
             // Exceeded - add strike
-            Arcanov_Security_IP_Blocker::add_strike('rate_limit_exceeded');
+            $strike_level = Arcanov_Security_IP_Blocker::add_strike('rate_limit_exceeded');
+            error_log("RATE LIMITER: Strike added, new level: $strike_level");
             
             // Log
             Arcanov_Security_Logger::log(
@@ -49,7 +57,9 @@ class Arcanov_Security_Rate_Limiter {
                     'action_type' => $action_type,
                     'count' => $current_count,
                     'max' => $max_requests,
-                    'window' => $window_seconds
+                    'window' => $window_seconds,
+                    'lifetime_requests' => $lifetime_requests,
+                    'grace_period' => $grace_period
                 ],
                 $client_id
             );

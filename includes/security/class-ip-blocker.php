@@ -10,7 +10,7 @@ class Arcanov_Security_IP_Blocker {
      * Ban ladder configuration (level => duration in seconds)
      */
     const BAN_LADDER = [
-        1 => 120,      // 2 minutes
+        1 => 600,      // 10 minutes (for testing)
         2 => 300,      // 5 minutes
         3 => 900,      // 15 minutes
         4 => 10800,    // 3 hours
@@ -86,28 +86,56 @@ class Arcanov_Security_IP_Blocker {
     public static function add_strike($reason, $client_id = null) {
         global $wpdb;
         
+        // FORCE DEBUG - zawsze loguj
+        error_log("=== STRIKE DEBUG START ===");
+        error_log("STRIKE: Reason = $reason");
+        
         if (!$client_id) {
             $client_id = Arcanov_Security_Client_Identifier::get_client_id();
         }
         
+        error_log("STRIKE: Client ID = " . substr($client_id, 0, 16) . "...");
+        
         $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
+        error_log("STRIKE: Client IP = $client_ip");
+        error_log("STRIKE: About to get fingerprint...");
         
         // Get fingerprint if available
+        error_log("STRIKE: Getting fingerprint...");
         $fingerprint_hash = null;
         $cached_fingerprint = Arcanov_Security_Client_Fingerprint::get_cached_fingerprint($client_id);
         if ($cached_fingerprint) {
             $fingerprint_hash = $cached_fingerprint['hash'];
+            error_log("STRIKE: Got fingerprint hash = " . substr($fingerprint_hash, 0, 16) . "...");
+        } else {
+            error_log("STRIKE: No cached fingerprint found");
         }
         
-        // Get last ban within 7 days
+        // Get last ban within 1 hour, BUT ignore bans from last 60 seconds (cooldown period)
+        error_log("STRIKE: Querying for last ban...");
         $last_ban = $wpdb->get_row($wpdb->prepare(
             "SELECT * FROM {$wpdb->prefix}arcanov_security_bans 
              WHERE client_id = %s 
-             AND created_at > DATE_SUB(NOW(), INTERVAL 7 DAY)
+             AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)
+             AND created_at < DATE_SUB(NOW(), INTERVAL 60 SECOND)
              ORDER BY created_at DESC 
              LIMIT 1",
             $client_id
         ));
+        
+        error_log("STRIKE: Last ban query completed");
+        error_log("STRIKE DEBUG - Cooldown active: ignoring bans from last 60 seconds");
+        
+        // DEBUG: Log ban escalation logic
+        error_log("STRIKE DEBUG - Client ID: " . substr($client_id, 0, 16) . "...");
+        error_log("STRIKE DEBUG - Last ban found: " . ($last_ban ? 'YES' : 'NO'));
+        if ($last_ban) {
+            error_log("STRIKE DEBUG - Last ban level: " . $last_ban->ban_level);
+            error_log("STRIKE DEBUG - Last ban reason: " . $last_ban->reason);
+            error_log("STRIKE DEBUG - Last ban created: " . $last_ban->created_at);
+        } else {
+            error_log("STRIKE DEBUG - No qualifying ban found (either no bans or within 60s cooldown)");
+        }
         
         // Calculate new ban level
         if ($last_ban) {
@@ -115,6 +143,9 @@ class Arcanov_Security_IP_Blocker {
         } else {
             $new_level = 1; // First strike
         }
+        
+        error_log("STRIKE DEBUG - New ban level: $new_level");
+        error_log("STRIKE DEBUG - Ban duration: " . self::BAN_LADDER[$new_level] . " seconds");
         
         // Calculate expiry
         $duration = self::BAN_LADDER[$new_level];

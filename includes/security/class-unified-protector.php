@@ -238,14 +238,24 @@ class Arcanov_Security_Unified_Protector {
         
         // === UNIVERSAL BYPASSES ===
         
-        // Smart GET handling: Allow GET but block banned clients
+        // Smart GET handling: Progressive blocking based on ban level
         if ($method === 'GET') {
             // Check if client is banned
             $ban_check = Arcanov_Security_IP_Blocker::check($client_id);
             if (is_wp_error($ban_check)) {
-                // Client is banned - block even GET
-                error_log("UNIFIED SECURITY - Banned client blocked from GET: " . $client_id);
-                return $ban_check;
+                $ban_data = $ban_check->get_error_data();
+                $ban_level = $ban_data['ban_level'] ?? 0;
+                
+                // Progressive GET blocking:
+                // Level 1-2: Allow GET (light violations)
+                // Level 3+: Block GET (aggressive scraping/abuse)
+                if ($ban_level >= 3) {
+                    error_log("UNIFIED SECURITY - Banned client blocked from GET (Level $ban_level): " . $client_id);
+                    return $ban_check;
+                } else {
+                    error_log("UNIFIED SECURITY - GET allowed despite Level $ban_level ban (light violation)");
+                    return $context['original_result'] ?? null;
+                }
             }
             
             // GET allowed for clean clients
@@ -270,8 +280,6 @@ class Arcanov_Security_Unified_Protector {
             return $context['original_result'] ?? null;
         }
         
-        error_log("UNIFIED SECURITY - " . self::is_admin_request($context));
-
         // === ADMIN BYPASS - Minimal Security ===
         if (self::is_admin_request($context)) {
             error_log("UNIFIED SECURITY - ADMIN mode: minimal security");
