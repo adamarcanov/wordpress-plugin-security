@@ -38,7 +38,7 @@ class Arcanov_Security_Timing_Analyzer {
         $time_taken = ($form_submitted_at - $form_loaded_at) / 1000; // Convert ms to seconds
         
         // Get thresholds
-        $min_time = (int) get_option('arcanov_security_timing_min', 5); // 5 seconds
+        $min_time = (int) get_option('arcanov_security_timing_min', 3); // 3 seconds
         $max_time = (int) get_option('arcanov_security_timing_max', 300); // 5 minutes
         
         // Check if too fast
