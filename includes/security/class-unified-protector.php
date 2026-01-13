@@ -157,6 +157,57 @@ class Arcanov_Security_Unified_Protector {
     }
     
     /**
+     * Check if request comes from admin context
+     * Works for both traditional admin pages and REST API calls from admin
+     */
+    private static function is_admin_request($context) {
+        // 1. Traditional admin check
+        if (is_admin() && is_user_logged_in()) {
+            return true;
+        }
+        
+        // 2. REST API with valid WordPress nonce (admin context)
+        if ($context['channel'] === 'REST_API' && isset($context['request_object'])) {
+            $request = $context['request_object'];
+            
+            // Check for X-WP-Nonce header
+            $nonce = $request->get_header('X-WP-Nonce');
+            if ($nonce && wp_verify_nonce($nonce, 'wp_rest')) {
+                // Valid nonce means request from authenticated admin/editor
+                $current_user = wp_get_current_user();
+                if ($current_user && $current_user->ID > 0) {
+                    return true;
+                }
+            }
+        }
+        
+        // 3. AJAX with valid nonce (admin context)
+        if ($context['channel'] === 'AJAX') {
+            $nonce = $context['params']['_wpnonce'] ?? '';
+            $action = $context['params']['action'] ?? '';
+            
+            if ($nonce && wp_verify_nonce($nonce, $action)) {
+                $current_user = wp_get_current_user();
+                if ($current_user && $current_user->ID > 0) {
+                    return true;
+                }
+            }
+        }
+        
+        // 4. Check referer for admin URLs
+        $referer = wp_get_referer();
+        if ($referer && strpos($referer, admin_url()) === 0) {
+            // Request came from admin page
+            $current_user = wp_get_current_user();
+            if ($current_user && $current_user->ID > 0) {
+                return true;
+            }
+        }
+        
+        return false;
+    }
+    
+    /**
      * UNIFIED SECURITY ENGINE
      * 
      * Core security logic that works for ALL channels
@@ -219,8 +270,10 @@ class Arcanov_Security_Unified_Protector {
             return $context['original_result'] ?? null;
         }
         
+        error_log("UNIFIED SECURITY - " . self::is_admin_request($context));
+
         // === ADMIN BYPASS - Minimal Security ===
-        if (is_admin() && is_user_logged_in()) {
+        if (self::is_admin_request($context)) {
             error_log("UNIFIED SECURITY - ADMIN mode: minimal security");
             
             // LAYER 1: Fingerprinting (identification only, no strikes/bans)
@@ -589,43 +642,6 @@ class Arcanov_Security_Unified_Protector {
         
         // Mark this fingerprint as seen (prevent immediate replay)
         set_transient($duplicate_key, true, 300); // 5 minutes
-        
-        // 6. CSRF validation (if enabled and data present)
-        if (get_option('arcanov_security_csrf_enabled', true)) {
-            $csrf_response = $behavioral['csrf_response'] ?? '';
-            $csrf_timestamp = $behavioral['csrf_timestamp'] ?? 0;
-            
-            if (!empty($csrf_response) && !empty($csrf_timestamp)) {
-                error_log("FINGERPRINT SECURITY - Validating CSRF response");
-                
-                // Validate CSRF using simple hash (same as JS)
-                $csrf_valid = self::validate_simple_csrf($csrf_response, $csrf_timestamp);
-                
-                if (!$csrf_valid) {
-                    error_log("FINGERPRINT SECURITY - CSRF validation failed");
-                    
-                    Arcanov_Security_Logger::log(
-                        'fingerprint_csrf_failed',
-                        'CSRF validation failed in fingerprint handshake',
-                        'medium',
-                        [
-                            'has_response' => !empty($csrf_response),
-                            'has_timestamp' => !empty($csrf_timestamp)
-                        ]
-                    );
-                    
-                    return new WP_Error(
-                        'fingerprint_csrf_invalid',
-                        'Security token validation failed',
-                        ['status' => 403]
-                    );
-                }
-                
-                error_log("FINGERPRINT SECURITY - CSRF validation passed");
-            } else {
-                error_log("FINGERPRINT SECURITY - No CSRF data provided (optional for handshake)");
-            }
-        }
         
         // All fingerprint-specific security passed
         error_log("FINGERPRINT SECURITY - All security checks passed for fingerprint endpoint");

@@ -69,7 +69,7 @@
             ctx.fillStyle = '#f60';
             ctx.fillRect(125, 1, 62, 20);
             ctx.fillStyle = '#069';
-            ctx.fillText('Arcanov Security 🔒', 2, 15);
+            ctx.fillText('Arcanov Security', 2, 15);
             ctx.fillStyle = 'rgba(102, 204, 0, 0.7)';
             ctx.fillText('Fingerprint', 4, 17);
             
@@ -316,6 +316,7 @@
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
+                    ...(window.arcanovCSRF?.nonce ? { 'X-WP-Nonce': window.arcanovCSRF.nonce } : {})
                 },
                 body: JSON.stringify({
                     behavioral: behavioralData

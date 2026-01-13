@@ -128,9 +128,19 @@
                 if (options.headers instanceof Headers) {
                     options.headers.set('X-CSRF-Response', CACHED_CSRF.csrf_response);
                     options.headers.set('X-CSRF-Timestamp', CACHED_CSRF.csrf_timestamp);
+                    
+                    // Add WordPress nonce if available (admin context)
+                    if (window.arcanovCSRF?.nonce) {
+                        options.headers.set('X-WP-Nonce', window.arcanovCSRF.nonce);
+                    }
                 } else {
                     options.headers['X-CSRF-Response'] = CACHED_CSRF.csrf_response;
                     options.headers['X-CSRF-Timestamp'] = CACHED_CSRF.csrf_timestamp;
+                    
+                    // Add WordPress nonce if available (admin context)
+                    if (window.arcanovCSRF?.nonce) {
+                        options.headers['X-WP-Nonce'] = window.arcanovCSRF.nonce;
+                    }
                 }
                 
                 // Add to body
@@ -179,6 +189,12 @@
                 
                 this.setRequestHeader('X-CSRF-Response', CACHED_CSRF.csrf_response);
                 this.setRequestHeader('X-CSRF-Timestamp', CACHED_CSRF.csrf_timestamp);
+                
+                // Add WordPress nonce if available (admin context)
+                if (window.arcanovCSRF?.nonce) {
+                    this.setRequestHeader('X-WP-Nonce', window.arcanovCSRF.nonce);
+                }
+                
                 // console.log('Arcanov Security: CSRF added to XHR request');
             }
             
