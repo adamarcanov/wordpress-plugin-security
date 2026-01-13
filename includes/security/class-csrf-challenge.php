@@ -147,7 +147,7 @@ class Arcanov_Security_CSRF_Challenge {
         for ($i = 0; $i < strlen($str); $i++) {
             $char = ord($str[$i]);
             $hash = (($hash << 5) - $hash) + $char;
-            $hash = $hash & $hash; // Convert to 32bit integer
+            $hash = intval($hash); // Force to integer, handles overflow
         }
         return dechex(abs($hash));
     }
