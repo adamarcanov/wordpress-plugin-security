@@ -132,8 +132,42 @@ class Arcanov_Security_Database_Manager {
         ) {$charset_collate};";
         dbDelta($sql_storage);
         
+        // Add optimized indexes for performance
+        self::add_performance_indexes();
+        
         // Update version
         update_option('arcanov_security_db_version', ARCANOV_SECURITY_VERSION);
+    }
+    
+    /**
+     * Add performance indexes for optimized queries
+     */
+    private static function add_performance_indexes() {
+        global $wpdb;
+        
+        // Performance indexes for 60-day rolling window queries
+        $indexes = [
+            // Logs table - optimized for client analytics
+            "CREATE INDEX IF NOT EXISTS idx_log_client_date ON {$wpdb->prefix}arcanov_security_log(client_id, created_at)",
+            "CREATE INDEX IF NOT EXISTS idx_log_date_severity ON {$wpdb->prefix}arcanov_security_log(created_at, severity)",
+            
+            // Fingerprints table - optimized for last_seen queries  
+            "CREATE INDEX IF NOT EXISTS idx_fingerprint_last_seen ON {$wpdb->prefix}arcanov_security_fingerprints(last_seen)",
+            
+            // Bans table - optimized for active ban lookups
+            "CREATE INDEX IF NOT EXISTS idx_ban_client_expires ON {$wpdb->prefix}arcanov_security_bans(client_id, expires_at)",
+            "CREATE INDEX IF NOT EXISTS idx_ban_created ON {$wpdb->prefix}arcanov_security_bans(created_at)",
+            
+            // Rate limits table - optimized for window queries
+            "CREATE INDEX IF NOT EXISTS idx_rate_client_window ON {$wpdb->prefix}arcanov_security_rate_limits(client_id, window_start)",
+            
+            // Storage table - optimized for cleanup
+            "CREATE INDEX IF NOT EXISTS idx_storage_expires ON {$wpdb->prefix}arcanov_security_storage(expires_at)"
+        ];
+        
+        foreach ($indexes as $index_sql) {
+            $wpdb->query($index_sql);
+        }
     }
     
     /**
@@ -159,43 +193,67 @@ class Arcanov_Security_Database_Manager {
     }
     
     /**
-     * Clean up old records (called by cron)
+     * Clean up old records - 90 day retention policy
      */
     public static function cleanup_old_records() {
         global $wpdb;
         
-        // Delete logs older than 30 days
-        $wpdb->query($wpdb->prepare(
+        $retention_days = 90; // 3 months retention
+        
+        // Delete logs older than 90 days
+        $deleted_logs = $wpdb->query($wpdb->prepare(
             "DELETE FROM {$wpdb->prefix}arcanov_security_log 
              WHERE created_at < DATE_SUB(NOW(), INTERVAL %d DAY)",
-            30
+            $retention_days
         ));
         
-        // Delete expired bans
-        $wpdb->query(
+        // Delete expired temporary bans (keep active and recent expired ones)
+        $deleted_bans = $wpdb->query($wpdb->prepare(
             "DELETE FROM {$wpdb->prefix}arcanov_security_bans 
              WHERE ban_type = 'temporary' 
              AND expires_at IS NOT NULL 
-             AND expires_at < NOW()"
-        );
-        
-        // Delete old rate limit records (older than 1 hour)
-        $wpdb->query($wpdb->prepare(
-            "DELETE FROM {$wpdb->prefix}arcanov_security_rate_limits 
-             WHERE window_start < DATE_SUB(NOW(), INTERVAL %d SECOND)",
-            3600
+             AND expires_at < DATE_SUB(NOW(), INTERVAL %d DAY)",
+            $retention_days
         ));
         
-        // Delete expired storage entries (force cleanup regardless of time check)
+        // Delete old rate limit records (older than 7 days)
+        $deleted_rates = $wpdb->query($wpdb->prepare(
+            "DELETE FROM {$wpdb->prefix}arcanov_security_rate_limits 
+             WHERE window_start < DATE_SUB(NOW(), INTERVAL %d DAY)",
+            7
+        ));
+        
+        // Delete expired storage entries
         $deleted_storage = $wpdb->query(
             "DELETE FROM {$wpdb->prefix}arcanov_security_storage 
              WHERE expires_at IS NOT NULL 
              AND expires_at < NOW()"
         );
         
-        // Update storage cleanup time since we just did it
+        // Update cleanup time
         update_option('arcanov_security_storage_last_cleanup', time());
         
-        return $deleted_storage;
+        // Log cleanup results
+        if (class_exists('Arcanov_Security_Logger')) {
+            Arcanov_Security_Logger::log(
+                'database_cleanup',
+                'Automatic database cleanup completed',
+                'info',
+                [
+                    'logs_deleted' => $deleted_logs,
+                    'bans_deleted' => $deleted_bans, 
+                    'rates_deleted' => $deleted_rates,
+                    'storage_deleted' => $deleted_storage,
+                    'retention_days' => $retention_days
+                ]
+            );
+        }
+        
+        return [
+            'logs' => $deleted_logs,
+            'bans' => $deleted_bans,
+            'rates' => $deleted_rates, 
+            'storage' => $deleted_storage
+        ];
     }
 }

@@ -215,7 +215,8 @@ $stats = [
                         <th style="width: 120px;">IP Address</th>
                         <th style="width: 100px;">Status</th>
                         <th style="width: 100px;">Verification</th>
-                        <th style="width: 100px;">Activity</th>
+                        <th style="width: 140px;">Activity</th>
+                        <th style="width: 130px;">Time to Decay</th>
                         <th style="width: 150px;">Last Seen</th>
                         <th style="width: 200px;">Actions</th>
                     </tr>
@@ -223,7 +224,7 @@ $stats = [
                 <tbody>
                     <?php if (empty($clients)) : ?>
                         <tr>
-                            <td colspan="7" class="no-clients">
+                            <td colspan="8" class="no-clients">
                                 <span class="dashicons dashicons-search"></span>
                                 <p>No clients found matching your filters.</p>
                             </td>
@@ -233,8 +234,12 @@ $stats = [
                             <?php
                             // Determine status
                             $is_banned = !empty($client->ban_level);
-                            $is_whitelisted = !empty($client->is_whitelisted) || !empty($client->is_fingerprint_whitelisted);
+                            $is_whitelisted = !empty($client->is_whitelisted);
                             $is_verified = ($client->request_count >= 5);
+                            
+                            // NEW: Calculate additional stats
+                            $client->max_hits_per_minute = calculate_max_hits_per_minute($client->client_id);  
+                            $client->time_to_decay = $is_banned ? calculate_time_to_decay($client) : null;
                             
                             // Ban status
                             if ($is_banned) {
@@ -292,10 +297,54 @@ $stats = [
                                 
                                 <td class="client-activity">
                                     <div class="activity-summary">
-                                        <strong><?php echo number_format($client->request_count); ?></strong> requests
-                                        <br>
-                                        <small><?php echo number_format($client->recent_events); ?> recent events</small>
+                                        <div class="activity-row">
+                                            <strong><?php echo number_format($client->request_count); ?></strong> total requests
+                                        </div>
+                                        <div class="activity-row">
+                                            <small><?php echo number_format($client->recent_events); ?> recent events</small>
+                                        </div>
+                                        <div class="activity-row max-hits">
+                                            <small title="Maximum requests per minute (all time)">
+                                                <strong><?php echo $client->max_hits_per_minute; ?></strong> / min
+                                            </small>
+                                        </div>
                                     </div>
+                                </td>
+                                
+                                <td class="client-decay">
+                                    <?php if ($is_banned && $client->time_to_decay !== null) : ?>
+                                        <div class="decay-timer">
+                                            <?php if ($client->time_to_decay > 0) : ?>
+                                                <?php
+                                                $decay_time = $client->time_to_decay;
+                                                if ($decay_time < 3600) {
+                                                    // Less than 1 hour - show minutes
+                                                    $minutes = ceil($decay_time / 60);
+                                                    echo '<span class="decay-countdown">' . $minutes . 'm</span>';
+                                                    echo '<small> to Level ' . max(1, $client->ban_level - 1) . '</small>';
+                                                } elseif ($decay_time < 86400) {
+                                                    // Less than 24 hours - show hours  
+                                                    $hours = ceil($decay_time / 3600);
+                                                    echo '<span class="decay-countdown">' . $hours . 'h</span>';
+                                                    echo '<small> to Level ' . max(1, $client->ban_level - 1) . '</small>';
+                                                } else {
+                                                    // 24+ hours - show days
+                                                    $days = ceil($decay_time / 86400);
+                                                    echo '<span class="decay-countdown">' . $days . 'd</span>';
+                                                    echo '<small> to Level ' . max(1, $client->ban_level - 1) . '</small>';
+                                                }
+                                                ?>
+                                            <?php else : ?>
+                                                <span class="decay-ready">Ready to decay!</span>
+                                                <small>to Level <?php echo max(1, $client->ban_level - 1); ?></small>
+                                            <?php endif; ?>
+                                        </div>
+                                    <?php elseif ($client->ban_level >= 7) : ?>
+                                        <span class="no-decay">No decay</span>
+                                        <small>Permanent</small>
+                                    <?php else : ?>
+                                        <span class="no-ban">No ban</span>
+                                    <?php endif; ?>
                                 </td>
                                 
                                 <td class="client-last-seen">
@@ -496,6 +545,40 @@ $stats = [
     font-weight: 600;
 }
 
+/* NEW STYLES FOR ENHANCED FEATURES */
+.activity-row {
+    margin: 2px 0;
+    line-height: 1.2;
+}
+
+/* .activity-row.max-hits strong {
+    color: #d63638;
+} */
+
+.decay-timer {
+    /* text-align: center; */
+}
+
+.decay-countdown {
+    font-weight: bold;
+    /* color: #ffb900; */
+}
+
+.decay-ready {
+    font-weight: bold;
+    color: #46b450;
+}
+
+.no-decay {
+    color: #999;
+    font-style: italic;
+}
+
+.no-ban {
+    color: #999;
+    font-style: italic;
+}
+
 .no-clients {
     text-align: center;
     padding: 60px 20px;
@@ -545,4 +628,67 @@ jQuery(document).ready(function($) {
         // TODO: Open client details modal
     });
 });
+
+<?php
+/**
+ * NOWE FUNKCJE - Calculate 60-day stats and time to decay
+ */
+
+/**
+ * Calculate max hits per minute (ALL TIME)
+ */
+function calculate_max_hits_per_minute($client_id) {
+    global $wpdb;
+    
+    $hits_per_minute = $wpdb->get_results($wpdb->prepare("
+        SELECT COUNT(*) as hits
+        FROM {$wpdb->prefix}arcanov_security_log 
+        WHERE client_id = %s 
+        GROUP BY DATE_FORMAT(created_at, '%%Y-%%m-%%d %%H:%%i:00')
+        ORDER BY hits DESC
+        LIMIT 1
+    ", $client_id));
+    
+    return !empty($hits_per_minute) ? (int) $hits_per_minute[0]->hits : 0;
+}
+
+/**
+ * Calculate time until ban level decays
+ */
+function calculate_time_to_decay($client) {
+    if (!$client->ban_level || !$client->ban_created_at) {
+        return null;
+    }
+    
+    $ban_ladder = [
+        1 => 120,      // 2 minutes
+        2 => 300,      // 5 minutes
+        3 => 900,      // 15 minutes
+        4 => 10800,    // 3 hours
+        5 => 86400,    // 24 hours
+        6 => 2592000,  // 30 days
+        7 => null      // Permanent
+    ];
+    
+    $ban_level = (int) $client->ban_level;
+    $ban_reason = $client->ban_reason;
+    $ban_created = strtotime($client->ban_created_at);
+    $current_time = current_time('timestamp');
+    $time_since_ban = $current_time - $ban_created;
+    
+    // Security threats = 24h decay, others = 2x ban duration
+    $security_threats = ['sql_injection', 'xss_attempt', 'path_traversal', 'command_injection', 'threat_detected'];
+    
+    if (in_array($ban_reason, $security_threats)) {
+        $decay_time = 86400; // 24 hours
+    } else {
+        $ban_duration = $ban_ladder[$ban_level] ?? 120;
+        $decay_time = $ban_duration * 2;
+    }
+    
+    $time_remaining = $decay_time - $time_since_ban;
+    return max(0, $time_remaining);
+}
+?>
+
 </script>

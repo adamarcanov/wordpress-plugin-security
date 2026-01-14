@@ -18,8 +18,8 @@ class Arcanov_Security_Rate_Limiter {
         error_log("RATE LIMIT DEBUG - Client ID: " . substr($client_id, 0, 16) . "...");
         
         // Get settings
-        $grace_period = (int) get_option('arcanov_security_rate_limit_grace_period', 100);
-        $max_requests = (int) get_option('arcanov_security_rate_limit_max', 10);
+        $grace_period = (int) get_option('arcanov_security_rate_limit_grace_period', 60);
+        $max_requests = (int) get_option('arcanov_security_rate_limit_max', 30);
         $window_seconds = (int) get_option('arcanov_security_rate_limit_window', 60);
         
         // Determine action type

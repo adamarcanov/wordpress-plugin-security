@@ -19,6 +19,7 @@ class Arcanov_Security {
         require_once ARCANOV_SECURITY_PATH . 'includes/utils/class-client-identifier.php';
         require_once ARCANOV_SECURITY_PATH . 'includes/utils/class-client-fingerprint.php';
         require_once ARCANOV_SECURITY_PATH . 'includes/utils/class-storage-manager.php';
+        require_once ARCANOV_SECURITY_PATH . 'includes/class-whitelist-manager.php';
         
         // Security layers
         require_once ARCANOV_SECURITY_PATH . 'includes/security/class-unified-protector.php';
@@ -57,6 +58,24 @@ class Arcanov_Security {
         if (is_admin()) {
             $this->init_admin();
         }
+        
+        // Run cleanup check on each request (throttled to once per 24h)
+        add_action('init', [__CLASS__, 'maybe_run_cleanup']);
+    }
+    
+    /**
+     * Run cleanup only once per 24 hours
+     */
+    public static function maybe_run_cleanup() {
+        $last_cleanup = get_option('arcanov_security_last_cleanup', 0);
+        $now = time();
+        
+        // Run only if 24+ hours have passed (86400 seconds)
+        if (($now - $last_cleanup) > 86400) {
+            require_once ARCANOV_SECURITY_PATH . 'includes/class-database-manager.php';
+            Arcanov_Security_Database_Manager::cleanup_old_records();
+            update_option('arcanov_security_last_cleanup', $now);
+        }
     }
     
     /**
@@ -86,7 +105,7 @@ class Arcanov_Security {
         );
         
         wp_localize_script('arcanov-csrf-protection', 'arcanovCSRF', [
-            'challenge' => null, // Challenge will be fetched dynamically
+            'challenge' => null, // No challenge until fingerprint is established
             'fingerprintingEnabled' => get_option('arcanov_security_fingerprinting_enabled', true),
             'restUrl' => esc_url_raw(rest_url()),
             'nonce' => is_admin() ? wp_create_nonce('wp_rest') : ''

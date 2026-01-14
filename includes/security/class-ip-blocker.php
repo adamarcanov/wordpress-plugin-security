@@ -10,12 +10,13 @@ class Arcanov_Security_IP_Blocker {
      * Ban ladder configuration (level => duration in seconds)
      */
     const BAN_LADDER = [
-        1 => 120,      // 2 minutes
-        2 => 300,      // 5 minutes
-        3 => 900,      // 15 minutes
-        4 => 10800,    // 3 hours
-        5 => 86400,    // 24 hours
-        6 => 2592000   // 30 days (permanent)
+        1 => 120,        // 2 minutes
+        2 => 300,        // 5 minutes
+        3 => 900,        // 15 minutes
+        4 => 10800,      // 3 hours
+        5 => 86400,      // 24 hours
+        6 => 2592000,    // 30 days (1 month)
+        7 => 'permanent' // BLACKLIST - Permanent ban
     ];
     
     /**
@@ -40,11 +41,11 @@ class Arcanov_Security_IP_Blocker {
         'honeypot_filled' => 2,          // Bots
         'no_user_interaction' => 2,      // Headless browsers
         
-        // Security threats start at Level 3 (aggressive!)
-        'sql_injection' => 3,            // Serious attack
-        'xss_attempt' => 3,              // Serious attack
-        'path_traversal' => 3,           // Serious attack  
-        'command_injection' => 4,        // Very serious attack
+        // Security threats start at Level 3-5 (aggressive!)
+        'sql_injection' => 3,            // Serious attack → 15 minutes
+        'xss_attempt' => 3,              // Serious attack → 15 minutes
+        'path_traversal' => 4,           // Very serious → 3 hours
+        'command_injection' => 5,        // Extremely serious → 24 hours
         'threat_detected' => 3,          // Generic security threat
         
         // Default
@@ -290,14 +291,23 @@ class Arcanov_Security_IP_Blocker {
         
         // Calculate expiry with safety check
         $duration = self::BAN_LADDER[$new_level] ?? self::BAN_LADDER[$max_level]; // Fallback to max level duration
+        
+        // Handle permanent bans (Level 7)
+        if ($new_level >= $max_level) {
+            $duration = 'permanent';
+            error_log("STRIKE DEBUG - Level {$new_level} - PERMANENT BAN (Blacklist)");
+        } else {
+            error_log("STRIKE DEBUG - Ban duration: {$duration} seconds");
+        }
         $expires_at = null;
         $ban_type = 'temporary';
         
         if ($new_level >= self::get_max_level()) {
-            // Permanent ban
+            // Level 7 - Permanent blacklist ban
             $ban_type = 'permanent';
             $expires_at = null;
         } else {
+            // Levels 1-6 - Temporary bans with durations
             // Use WordPress timezone-aware time
             $current_wp_timestamp = current_time('timestamp');
             $expires_at = date('Y-m-d H:i:s', $current_wp_timestamp + $duration);

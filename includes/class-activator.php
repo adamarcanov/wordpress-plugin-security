@@ -11,6 +11,11 @@ class Arcanov_Security_Activator {
         // Create database tables (new structure)
         Arcanov_Security_Database_Manager::create_tables();
         
+        // Initialize cleanup timestamp  
+        if (!get_option('arcanov_security_last_cleanup')) {
+            add_option('arcanov_security_last_cleanup', time());
+        }
+        
         // Install default search engine domains
         $search_engines = Arcanov_Security_Whitelist_Manager::install_default_search_engines();
         
@@ -35,9 +40,9 @@ class Arcanov_Security_Activator {
             'arcanov_security_version' => ARCANOV_SECURITY_VERSION,
             'arcanov_security_enabled' => true,
             'arcanov_security_rate_limit_enabled' => true,
-            'arcanov_security_rate_limit_grace_period' => 100,
-            'arcanov_security_rate_limit_max' => 20,
-            'arcanov_security_rate_limit_window' => 60,
+            'arcanov_security_rate_limit_grace_period' => 60,
+            'arcanov_security_rate_limit_max' => 30,
+            'arcanov_security_rate_limit_window' => 60, // 60 seconds
             'arcanov_security_csrf_enabled' => true,
             'arcanov_security_honeypot_enabled' => true,
             'arcanov_security_timing_enabled' => true,
