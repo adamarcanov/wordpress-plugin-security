@@ -19,6 +19,56 @@ class Arcanov_Security_IP_Blocker {
     ];
     
     /**
+     * Starting ban levels per threat type (for first offense)
+     */
+    const STARTING_LEVELS = [
+        // Minor violations start at Level 1
+        'rate_limit_exceeded' => 1,
+        'csrf_validation_failed' => 1,
+        'form_too_fast' => 1,
+        'timing_suspicious' => 1,
+        'recaptcha_low_score' => 1,
+        
+        // Moderate violations start at Level 2
+        'honeypot_filled' => 2,          // Bots
+        'no_user_interaction' => 2,      // Headless browsers
+        
+        // Security threats start at Level 3 (aggressive!)
+        'sql_injection' => 3,            // Serious attack
+        'xss_attempt' => 3,              // Serious attack
+        'path_traversal' => 3,           // Serious attack  
+        'command_injection' => 4,        // Very serious attack
+        'threat_detected' => 3,          // Generic security threat
+        
+        // Default
+        'default' => 1
+    ];
+    
+    /**
+     * Decay timeouts per threat type (how long to wait before reducing ban level)
+     */
+    const DECAY_TIMEOUTS = [
+        // Performance/behavior violations - short decay
+        'rate_limit_exceeded' => 120,      // 2 minutes
+        'csrf_validation_failed' => 300,   // 5 minutes  
+        'honeypot_filled' => 600,          // 10 minutes
+        'form_too_fast' => 300,            // 5 minutes
+        'no_user_interaction' => 600,      // 10 minutes
+        'timing_suspicious' => 300,        // 5 minutes
+        'recaptcha_low_score' => 600,      // 10 minutes
+        
+        // Security threats - long decay (24 hours)
+        'sql_injection' => 86400,          // 24 hours
+        'xss_attempt' => 86400,            // 24 hours  
+        'path_traversal' => 86400,         // 24 hours
+        'command_injection' => 86400,      // 24 hours
+        'threat_detected' => 86400,        // 24 hours (catchall)
+        
+        // Default for unknown threats
+        'default' => 3600                  // 1 hour
+    ];
+    
+    /**
      * Check if client is blocked
      * 
      * @param string $client_id Client ID
@@ -170,35 +220,47 @@ class Arcanov_Security_IP_Blocker {
         error_log("STRIKE DEBUG - Client ID: " . substr($client_id, 0, 16) . "...");
         error_log("STRIKE DEBUG - Last ban found: " . ($last_ban ? 'YES' : 'NO'));
         
-        $new_level = 1; // Default to Level 1
+        // Get starting level for this threat type
+        $starting_level = self::STARTING_LEVELS[$reason] ?? self::STARTING_LEVELS['default'];
+        $new_level = $starting_level; // Default to starting level for this threat
         
         if ($last_ban) {
             $ban_created_timestamp = strtotime($last_ban->created_at);
             $time_since_last_ban = $current_wp_timestamp - $ban_created_timestamp;
             $last_ban_duration = self::BAN_LADDER[$last_ban->ban_level] ?? 0;
             
+            // Get decay timeout for this specific threat type
+            $decay_timeout = self::DECAY_TIMEOUTS[$reason] ?? self::DECAY_TIMEOUTS['default'];
+            
             error_log("STRIKE DEBUG - Last ban level: " . $last_ban->ban_level);
             error_log("STRIKE DEBUG - Last ban reason: " . $last_ban->reason);
+            error_log("STRIKE DEBUG - Current threat: " . $reason);
+            error_log("STRIKE DEBUG - Starting level for '{$reason}': {$starting_level}");
             error_log("STRIKE DEBUG - Last ban created: " . $last_ban->created_at);
             error_log("STRIKE DEBUG - Last ban duration: {$last_ban_duration}s");
+            error_log("STRIKE DEBUG - Decay timeout for '{$reason}': {$decay_timeout}s");
             error_log("STRIKE DEBUG - Time since last ban: {$time_since_last_ban}s");
             
-            // Progressive Decay Logic
+            // Progressive Decay Logic with threat-specific timeouts
             if ($time_since_last_ban < 60) {
                 // Cooldown period - no escalation, same level as last ban
                 $new_level = $last_ban->ban_level;
                 error_log("STRIKE DEBUG - Within 60s cooldown, keeping level: {$new_level}");
-            } elseif ($time_since_last_ban >= $last_ban_duration) {
-                // Waited long enough - decay one level down (minimum 1)
-                $new_level = max(1, $last_ban->ban_level - 1);
-                error_log("STRIKE DEBUG - Decay applied: {$last_ban->ban_level} → {$new_level} (waited {$time_since_last_ban}s >= {$last_ban_duration}s)");
+            } elseif ($time_since_last_ban >= $decay_timeout) {
+                // Waited long enough for THIS threat type - decay one level down
+                $decayed_level = max($starting_level, $last_ban->ban_level - 1);
+                error_log("STRIKE DEBUG - Decay applied: {$last_ban->ban_level} → {$decayed_level} (waited {$time_since_last_ban}s >= {$decay_timeout}s for '{$reason}')");
+                
+                // Then escalate for new violation - but use starting level as minimum
+                $new_level = max($starting_level, min($decayed_level + 1, 6));
+                error_log("STRIKE DEBUG - After decay, escalation applied: {$decayed_level} → {$new_level} (min starting level: {$starting_level})");
             } else {
-                // Not waited long enough - escalate one level up
+                // Not waited long enough for this threat type - escalate directly from last level
                 $new_level = min($last_ban->ban_level + 1, 6); // Max level 6
-                error_log("STRIKE DEBUG - Escalation: {$last_ban->ban_level} → {$new_level} (waited only {$time_since_last_ban}s < {$last_ban_duration}s)");
+                error_log("STRIKE DEBUG - Direct escalation: {$last_ban->ban_level} → {$new_level} (waited only {$time_since_last_ban}s < {$decay_timeout}s for '{$reason}')");
             }
         } else {
-            error_log("STRIKE DEBUG - No previous bans found, starting at Level 1");
+            error_log("STRIKE DEBUG - No previous bans found, starting at Level {$starting_level} for '{$reason}'");
         }
         
         error_log("STRIKE DEBUG - New ban level: $new_level");
