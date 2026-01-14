@@ -29,6 +29,36 @@ class Arcanov_Security_IP_Blocker {
         
         if ($ban) {
             // Client is banned
+            
+            // Calculate remaining time for user-friendly message
+            $remaining_time = '';
+            $remaining_seconds = 0;
+            
+            if ($ban->expires_at) {
+                $expires = strtotime($ban->expires_at);
+                $now = current_time('timestamp');
+                $remaining_seconds = max(0, $expires - $now);
+                
+                if ($remaining_seconds > 0) {
+                    if ($remaining_seconds < 60) {
+                        $remaining_time = $remaining_seconds . ' seconds';
+                    } elseif ($remaining_seconds < 3600) {
+                        $minutes = ceil($remaining_seconds / 60);
+                        $remaining_time = $minutes . ' minutes';
+                    } else {
+                        $hours = ceil($remaining_seconds / 3600);
+                        $remaining_time = $hours . ' hours';
+                    }
+                } else {
+                    $remaining_time = 'expired (cleaning up...)';
+                }
+            } else {
+                $remaining_time = 'permanent';
+            }
+            
+            // Create user-friendly message based on ban reason and level
+            $user_message = self::generate_ban_message($ban, $remaining_time);
+            
             Arcanov_Security_Logger::log(
                 'ip_blocked',
                 'Blocked IP attempted access',
@@ -36,18 +66,21 @@ class Arcanov_Security_IP_Blocker {
                 [
                     'ban_level' => $ban->ban_level,
                     'reason' => $ban->reason,
-                    'expires_at' => $ban->expires_at
+                    'expires_at' => $ban->expires_at,
+                    'remaining_seconds' => $remaining_seconds
                 ],
                 $client_id
             );
             
             return new WP_Error(
                 'access_denied',
-                'Access denied',
+                $user_message,
                 [
                     'status' => 403,
                     'ban_level' => $ban->ban_level,
-                    'expires_at' => $ban->expires_at
+                    'expires_at' => $ban->expires_at,
+                    'remaining_time' => $remaining_time,
+                    'remaining_seconds' => $remaining_seconds
                 ]
             );
         }
@@ -231,6 +264,79 @@ class Arcanov_Security_IP_Blocker {
         }
         
         return $result !== false;
+    }
+    
+    /**
+     * Generate user-friendly ban message
+     * 
+     * @param object $ban Ban object
+     * @param string $remaining_time Remaining time string
+     * @return string User-friendly message
+     */
+    private static function generate_ban_message($ban, $remaining_time) {
+        $reason_messages = [
+            'rate_limit_exceeded' => [
+                1 => "Too many requests detected. Please slow down and try again in {$remaining_time}.",
+                2 => "Multiple rapid requests blocked. Access suspended for {$remaining_time}.",
+                3 => "Repeated rate limit violations. Access blocked for {$remaining_time}.",
+                'default' => "Excessive request frequency detected. Access denied for {$remaining_time}."
+            ],
+            'csrf_validation_failed' => [
+                1 => "Security token expired. Please refresh the page and try again in {$remaining_time}.",
+                2 => "Multiple security violations detected. Access suspended for {$remaining_time}.",
+                'default' => "Security validation failed. Access denied for {$remaining_time}."
+            ],
+            'honeypot_filled' => [
+                1 => "Suspicious activity detected. Please wait {$remaining_time} before trying again.",
+                'default' => "Bot activity detected. Access denied for {$remaining_time}."
+            ],
+            'no_user_interaction' => [
+                1 => "Browser verification required. Please enable JavaScript and wait {$remaining_time}.",
+                'default' => "Automated access detected. Access denied for {$remaining_time}."
+            ],
+            'form_too_fast' => [
+                1 => "Form submitted too quickly. Please wait {$remaining_time} before trying again.",
+                'default' => "Suspicious form submission speed. Access denied for {$remaining_time}."
+            ],
+            'threat_detected' => [
+                'default' => "Security threat detected. Access permanently denied."
+            ],
+            'sql_injection' => [
+                'default' => "Malicious request blocked. Access permanently denied."
+            ],
+            'xss_attempt' => [
+                'default' => "Cross-site scripting attempt blocked. Access permanently denied."
+            ],
+            'recaptcha_low_score' => [
+                1 => "Security verification failed. Please try again in {$remaining_time}.",
+                'default' => "Bot behavior detected. Access denied for {$remaining_time}."
+            ]
+        ];
+        
+        $reason = $ban->reason;
+        $level = (int) $ban->ban_level;
+        
+        // Get message template for this reason and level
+        if (isset($reason_messages[$reason])) {
+            $templates = $reason_messages[$reason];
+            
+            if (isset($templates[$level])) {
+                $message = $templates[$level];
+            } elseif (isset($templates['default'])) {
+                $message = $templates['default'];
+            } else {
+                $message = "Access temporarily restricted. Please try again in {$remaining_time}.";
+            }
+        } else {
+            // Generic fallback message
+            if ($remaining_time === 'permanent') {
+                $message = "Access permanently denied due to security violations.";
+            } else {
+                $message = "Access temporarily restricted. Please try again in {$remaining_time}.";
+            }
+        }
+        
+        return $message;
     }
     
     /**
