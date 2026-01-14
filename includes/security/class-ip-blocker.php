@@ -10,13 +10,20 @@ class Arcanov_Security_IP_Blocker {
      * Ban ladder configuration (level => duration in seconds)
      */
     const BAN_LADDER = [
-        1 => 120,      // 2 minutes
-        2 => 300,      // 5 minutes
-        3 => 900,      // 15 minutes
-        4 => 10800,    // 3 hours
-        5 => 86400,    // 24 hours
-        6 => 2592000   // 30 days (permanent)
+        1 => 60,      // 2 minutes
+        2 => 120,      // 5 minutes
+        3 => 180,      // 15 minutes
+        4 => 240,    // 3 hours
+        5 => 300,    // 24 hours
+        6 => 360   // 30 days (permanent)
     ];
+    
+    /**
+     * Get maximum ban level from BAN_LADDER
+     */
+    private static function get_max_level() {
+        return max(array_keys(self::BAN_LADDER));
+    }
     
     /**
      * Starting ban levels per threat type (for first offense)
@@ -234,10 +241,14 @@ class Arcanov_Security_IP_Blocker {
             
             // STEP 1: Calculate current level (with decay applied)
             $current_level = $last_ban->ban_level;
+            $max_level = self::get_max_level();
+            
             if ($time_since_last_ban >= $total_decay_time) {
                 $current_level = max(1, $last_ban->ban_level - 1); // Absolute minimum is 1
+                $current_level = min($current_level, $max_level); // Safety: max is dynamic
                 error_log("STRIKE DEBUG - Decay applied to current level: {$last_ban->ban_level} → {$current_level} (waited {$time_since_last_ban}s >= {$total_decay_time}s)");
             } else {
+                $current_level = min($current_level, $max_level); // Safety check
                 error_log("STRIKE DEBUG - No decay applied: {$current_level} (waited only {$time_since_last_ban}s < {$total_decay_time}s)");
             }
             
@@ -248,29 +259,41 @@ class Arcanov_Security_IP_Blocker {
                 error_log("STRIKE DEBUG - Within 60s cooldown, keeping current level: {$new_level}");
             } else {
                 // Different escalation based on threat type
+                $max_level = self::get_max_level();
+                
                 if ($starting_level > 1) {
                     // Security threats: add the starting level (aggressive boost!)
-                    $new_level = min($current_level + $starting_level, 6);
-                    error_log("STRIKE DEBUG - Security threat escalation: {$current_level} + {$starting_level} = {$new_level} (max 6)");
+                    $new_level = min($current_level + $starting_level, $max_level);
+                    error_log("STRIKE DEBUG - Security threat escalation: {$current_level} + {$starting_level} = {$new_level} (capped at {$max_level})");
                 } else {
                     // Normal threats: add 1 level
-                    $new_level = min($current_level + 1, 6);
-                    error_log("STRIKE DEBUG - Normal escalation: {$current_level} + 1 = {$new_level}");
+                    $new_level = min($current_level + 1, $max_level);
+                    error_log("STRIKE DEBUG - Normal escalation: {$current_level} + 1 = {$new_level} (capped at {$max_level})");
+                }
+                
+                // Extra safety: ensure we never exceed max level
+                if ($new_level > $max_level) {
+                    error_log("STRIKE DEBUG - WARNING: Level {$new_level} exceeded maximum! Capping at {$max_level}.");
+                    $new_level = $max_level;
                 }
             }
         } else {
             error_log("STRIKE DEBUG - No previous bans found, starting at Level {$starting_level} for '{$reason}'");
         }
         
-        error_log("STRIKE DEBUG - New ban level: $new_level");
-        error_log("STRIKE DEBUG - Ban duration: " . self::BAN_LADDER[$new_level] . " seconds");
+        // Final safety check - ensure level is within bounds
+        $max_level = self::get_max_level();
+        $new_level = max(1, min($new_level, $max_level)); // Force between 1 and max
         
-        // Calculate expiry
-        $duration = self::BAN_LADDER[$new_level];
+        error_log("STRIKE DEBUG - Final ban level (safety checked): $new_level");
+        error_log("STRIKE DEBUG - Ban duration: " . (self::BAN_LADDER[$new_level] ?? 'undefined!') . " seconds");
+        
+        // Calculate expiry with safety check
+        $duration = self::BAN_LADDER[$new_level] ?? self::BAN_LADDER[$max_level]; // Fallback to max level duration
         $expires_at = null;
         $ban_type = 'temporary';
         
-        if ($new_level >= 6) {
+        if ($new_level >= self::get_max_level()) {
             // Permanent ban
             $ban_type = 'permanent';
             $expires_at = null;
