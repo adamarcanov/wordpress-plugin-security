@@ -670,56 +670,283 @@ function calculate_time_to_decay($client) {
         flex-direction: column;
     }
 }
+</style>
 
-/* CLIENT DETAILS MODAL */
-.client-details-modal {
-    max-width: 900px !important;
-    width: 95% !important;
-    max-height: 90vh !important;
+<style>
+/* MODAL OVERLAY & CONTAINER */
+#client-details-modal {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 100000;
+    animation: fadeIn 0.2s ease-out;
 }
 
-.client-details-modal .modal-body {
-    max-height: 70vh;
-    overflow-y: auto;
+#client-details-modal.show {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
 }
 
-.client-info-section, .ip-history-section, .security-timeline-section {
-    margin-bottom: 30px;
-    padding-bottom: 20px;
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes fadeOut {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}
+
+@keyframes slideIn {
+    from { 
+        opacity: 0;
+        transform: translate(-50%, -48%) scale(0.95);
+    }
+    to { 
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1);
+    }
+}
+
+#client-details-modal.closing {
+    animation: fadeOut 0.2s ease-out forwards;
+}
+
+#client-details-modal.closing .modal-content {
+    animation: slideOut 0.2s ease-out forwards;
+}
+
+@keyframes slideOut {
+    from { 
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1);
+    }
+    to { 
+        opacity: 0;
+        transform: translate(-50%, -48%) scale(0.95);
+    }
+}
+
+/* BACKDROP */
+.modal-backdrop {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(4px);
+    z-index: 100001;
+    cursor: pointer;
+}
+
+/* MODAL CONTENT */
+.modal-content {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    z-index: 100002;
+    max-width: 900px;
+    width: 90%;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    animation: slideIn 0.3s ease-out;
+}
+
+/* MODAL HEADER */
+.modal-header {
+    padding: 24px 30px;
     border-bottom: 1px solid #e5e5e5;
+    background: #f9fafb;
+    border-radius: 12px 12px 0 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
 }
 
-.client-info-section:last-child, .ip-history-section:last-child, .security-timeline-section:last-child {
-    border-bottom: none;
-}
-
-.client-info-section h3, .ip-history-section h3, .security-timeline-section h3 {
-    margin: 0 0 15px 0;
-    font-size: 18px;
+.modal-header h2 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
     color: #1d2327;
     display: flex;
     align-items: center;
     gap: 10px;
 }
 
-.client-info-section h3::before { content: "👤"; }
-.ip-history-section h3::before { content: "🌐"; }
-.security-timeline-section h3::before { content: "🛡️"; }
+.modal-header h2::before {
+    content: "📊";
+    font-size: 24px;
+}
 
+/* CLOSE BUTTON */
+.close-modal {
+    background: transparent;
+    border: none;
+    font-size: 28px;
+    line-height: 1;
+    color: #666;
+    cursor: pointer;
+    padding: 0;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+}
+/* 
+.close-modal:hover {
+    background: #f0f0f0;
+    color: #000;
+    transform: rotate(90deg);
+} */
+
+.close-modal:active {
+    transform: rotate(90deg) scale(0.95);
+}
+
+/* MODAL BODY */
+.modal-body {
+    padding: 30px;
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
+}
+
+/* Custom scrollbar for modal body */
+.modal-body::-webkit-scrollbar {
+    width: 8px;
+}
+
+.modal-body::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 4px;
+}
+
+.modal-body::-webkit-scrollbar-thumb {
+    background: #c1c1c1;
+    border-radius: 4px;
+}
+
+/* .modal-body::-webkit-scrollbar-thumb:hover {
+    background: #a8a8a8;
+} */
+
+/* LOADING STATE */
+.modal-loading {
+    text-align: center;
+    padding: 60px 20px;
+}
+
+.modal-loading .spinner {
+    border: 4px solid #f3f3f3;
+    border-top: 4px solid #2271b1;
+    border-radius: 50%;
+    width: 50px;
+    height: 50px;
+    animation: spin 1s linear infinite;
+    margin: 0 auto 20px;
+}
+
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+.modal-loading p {
+    color: #666;
+    font-size: 16px;
+    margin: 0;
+}
+
+/* CLIENT INFO SECTIONS */
+.client-info-section, 
+.ip-history-section, 
+.security-timeline-section {
+    margin-bottom: 30px;
+    padding-bottom: 25px;
+    border-bottom: 2px solid #e5e5e5;
+}
+
+.client-info-section:last-child, 
+.ip-history-section:last-child, 
+.security-timeline-section:last-child {
+    border-bottom: none;
+    margin-bottom: 0;
+    padding-bottom: 0;
+}
+
+.client-info-section h3, 
+.ip-history-section h3, 
+.security-timeline-section h3 {
+    margin: 0 0 20px 0;
+    font-size: 18px;
+    font-weight: 600;
+    color: #1d2327;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #e5e5e5;
+}
+
+.client-info-section h3::before { content: "👤"; font-size: 20px; }
+.ip-history-section h3::before { content: "🌐"; font-size: 20px; }
+.security-timeline-section h3::before { content: "🛡️"; font-size: 20px; }
+
+/* INFO GRID */
 .info-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
     gap: 15px;
 }
 
-.info-grid > div {
-    padding: 10px;
-    background: #f8f9fa;
-    border-radius: 4px;
+.client-info-section__fingerprint {
+    margin-bottom: 15px;
 }
 
+.client-info-section__fingerprint,
+.info-grid > div {
+    padding: 15px;
+    background: #f8f9fa;
+    border-radius: 8px;
+    border-left: 3px solid #2271b1;
+}
+
+.info-grid strong {
+    display: block;
+    margin-bottom: 5px;
+    color: #1d2327;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.info-grid code {
+    background: #fff;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 13px;
+    color: #d63638;
+    border: 1px solid #e5e5e5;
+}
+
+/* IP HISTORY */
 .ip-history-list {
-    max-height: 200px;
+    max-height: 250px;
     overflow-y: auto;
 }
 
@@ -727,76 +954,129 @@ function calculate_time_to_decay($client) {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 8px 12px;
-    margin-bottom: 5px;
+    padding: 12px 15px;
+    margin-bottom: 8px;
     background: #f8f9fa;
-    border-radius: 4px;
+    border-radius: 8px;
+    border-left: 3px solid #00a0d2;
+    transition: all 0.2s ease;
+}
+
+/* .ip-entry:hover {
+    background: #e7f2fa;
+    transform: translateX(5px);
+} */
+
+.ip-entry code {
+    font-weight: 600;
+    font-size: 14px;
+    color: #1d2327;
 }
 
 .ip-dates {
     font-size: 12px;
     color: #666;
+    font-family: 'Courier New', monospace;
 }
 
+/* TIMELINE */
 .timeline-container {
     max-height: 500px;
     overflow-y: auto;
+    padding-right: 5px;
 }
 
 .timeline-event {
     background: #fff;
     border: 1px solid #e5e5e5;
-    border-radius: 6px;
+    border-radius: 8px;
     margin-bottom: 15px;
     overflow: hidden;
+    transition: all 0.2s ease;
 }
 
-.timeline-event.critical { border-left: 4px solid #dc3232; }
-.timeline-event.high { border-left: 4px solid #ff8800; }
-.timeline-event.medium { border-left: 4px solid #ffb900; }
-.timeline-event.low { border-left: 4px solid #00a0d2; }
-.timeline-event.info { border-left: 4px solid #46b450; }
+/* .timeline-event:hover {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    transform: translateY(-2px);
+} */
+
+.timeline-event.critical { border-left: 5px solid #dc3232; }
+.timeline-event.high { border-left: 5px solid #ff8800; }
+.timeline-event.medium { border-left: 5px solid #ffb900; }
+.timeline-event.low { border-left: 5px solid #00a0d2; }
+.timeline-event.info { border-left: 5px solid #46b450; }
 
 .event-header {
-    padding: 15px;
+    padding: 15px 20px;
     background: #f8f9fa;
     display: flex;
     align-items: center;
-    gap: 15px;
+    justify-content: space-between;
     flex-wrap: wrap;
+    gap: 10px;
 }
 
 .event-type {
     font-weight: 600;
     color: #1d2327;
+    font-size: 14px;
 }
 
 .event-time {
     font-size: 12px;
     color: #666;
-    font-family: monospace;
+    font-family: 'Courier New', monospace;
+    background: #fff;
+    padding: 4px 8px;
+    border-radius: 4px;
 }
 
+.severity-badge {
+    padding: 4px 12px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.severity-badge.severity-critical { background: #fdeaea; color: #dc3232; }
+.severity-badge.severity-high { background: #fff3e0; color: #ff8800; }
+.severity-badge.severity-medium { background: #fffbea; color: #ffb900; }
+.severity-badge.severity-low { background: #e7f2fa; color: #00a0d2; }
+.severity-badge.severity-info { background: #e7f5e7; color: #46b450; }
+
 .event-message {
-    padding: 15px;
+    padding: 15px 20px;
     color: #333;
+    line-height: 1.6;
 }
 
 .threat-details {
-    padding: 15px;
+    padding: 20px;
     background: #f9f9f9;
     border-top: 1px solid #e5e5e5;
 }
 
 .threat-details h4 {
-    margin: 0 0 10px 0;
+    margin: 0 0 15px 0;
     font-size: 16px;
     color: #dc3232;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.threat-details h4::before {
+    content: "⚠️";
 }
 
 .threat-info {
     margin-bottom: 15px;
-    line-height: 1.6;
+    line-height: 1.8;
+    padding: 12px;
+    background: #fff;
+    border-radius: 6px;
+    border-left: 3px solid #dc3232;
 }
 
 .payload-section, .headers-section {
@@ -804,45 +1084,74 @@ function calculate_time_to_decay($client) {
 }
 
 .payload-section h5, .headers-section h5 {
-    margin: 0 0 8px 0;
+    margin: 0 0 10px 0;
     font-size: 14px;
     font-weight: 600;
     color: #1d2327;
+    display: flex;
+    align-items: center;
+    gap: 6px;
 }
+
+.payload-section h5::before { content: "📦"; }
+.headers-section h5::before { content: "📋"; }
 
 .payload-content, .headers-content {
     background: #2d2d2d;
     color: #f8f8f2;
     padding: 15px;
-    border-radius: 4px;
+    border-radius: 6px;
     overflow: auto;
-    max-height: 200px;
+    max-height: 250px;
     font-size: 12px;
-    line-height: 1.4;
+    line-height: 1.5;
     margin: 0;
     word-break: break-all;
+    font-family: 'Courier New', monospace;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.2);
 }
 
 .no-events {
     text-align: center;
-    padding: 40px;
+    padding: 60px 20px;
     color: #666;
-    font-style: italic;
 }
 
-.spinner {
-    border: 4px solid #f3f3f3;
-    border-top: 4px solid #2271b1;
-    border-radius: 50%;
-    width: 40px;
-    height: 40px;
-    animation: spin 1s linear infinite;
-    margin: 0 auto;
+.no-events::before {
+    content: "🔍";
+    display: block;
+    font-size: 48px;
+    margin-bottom: 15px;
+    opacity: 0.5;
 }
 
-@keyframes spin {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
+/* RESPONSIVE */
+@media (max-width: 768px) {
+    .modal-content {
+        width: 95%;
+        max-height: 95vh;
+    }
+    
+    .modal-header {
+        padding: 20px;
+    }
+    
+    .modal-header h2 {
+        font-size: 18px;
+    }
+    
+    .modal-body {
+        padding: 20px;
+    }
+    
+    .info-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Prevent body scroll when modal is open */
+body.modal-open {
+    overflow: hidden;
 }
 </style>
 
@@ -860,30 +1169,56 @@ jQuery(document).ready(function($) {
         openClientDetailsModal(clientId);
     });
     
-    // Close modal functionality
-    $(document).on('click', '.close-modal, .modal-backdrop', function() {
-        $('#client-details-modal').remove();
+    // Close modal on X button click
+    $(document).on('click', '.close-modal', function(e) {
+        e.stopPropagation();
+        closeModal();
+    });
+    
+    // Close modal on backdrop click
+    $(document).on('click', '.modal-backdrop', function() {
+        closeModal();
+    });
+    
+    // Prevent closing when clicking inside modal content
+    $(document).on('click', '.modal-content', function(e) {
+        e.stopPropagation();
     });
     
     // ESC key to close modal
     $(document).on('keyup', function(e) {
         if (e.key === 'Escape') {
-            $('#client-details-modal').remove();
+            closeModal();
         }
     });
 
+    function closeModal() {
+        const $modal = $('#client-details-modal');
+        if ($modal.length) {
+            $modal.addClass('closing');
+            $('body').removeClass('modal-open');
+            
+            setTimeout(function() {
+                $modal.remove();
+            }, 200); // Match animation duration
+        }
+    }
+
     function openClientDetailsModal(clientId) {
+        // Prevent body scroll
+        $('body').addClass('modal-open');
+        
         // Show loading modal first
         const loadingModal = `
-            <div id="client-details-modal" style="display: block;">
+            <div id="client-details-modal" class="show">
                 <div class="modal-backdrop"></div>
                 <div class="modal-content">
                     <div class="modal-header">
                         <h2>Client Details</h2>
-                        <button type="button" class="close-modal">&times;</button>
+                        <button type="button" class="close-modal" aria-label="Close">&times;</button>
                     </div>
                     <div class="modal-body">
-                        <div style="text-align: center; padding: 40px;">
+                        <div class="modal-loading">
                             <div class="spinner"></div>
                             <p>Loading client details...</p>
                         </div>
@@ -909,7 +1244,7 @@ jQuery(document).ready(function($) {
                     showError('Failed to load client details: ' + response.data);
                 }
             },
-            error: function() {
+            error: function(xhr, status, error) {
                 showError('Network error occurred while loading client details.');
             }
         });
@@ -917,38 +1252,57 @@ jQuery(document).ready(function($) {
     
     function showClientDetailsModal(data) {
         let modalContent = `
-            <div id="client-details-modal" style="display: block;">
+            <div id="client-details-modal" class="show">
                 <div class="modal-backdrop"></div>
-                <div class="modal-content client-details-modal">
+                <div class="modal-content">
                     <div class="modal-header">
-                        <h2>Client Details - ${data.fingerprint_hash.substring(0, 16)}...</h2>
-                        <button type="button" class="close-modal">&times;</button>
+                        <h2>Client Details</h2>
+                        <button type="button" class="close-modal" aria-label="Close">&times;</button>
                     </div>
                     <div class="modal-body">
                         <!-- Client Info Section -->
                         <div class="client-info-section">
                             <h3>Client Information</h3>
+                            <div class="client-info-section__fingerprint">
+                                <strong>Fingerprint Hash</strong>
+                                <code>${data.fingerprint_hash}</code>
+                            </div>
                             <div class="info-grid">
-                                <div><strong>Fingerprint:</strong> <code>${data.fingerprint_hash}</code></div>
-                                <div><strong>Current IP:</strong> <code>${data.current_ip}</code></div>
-                                <div><strong>First Seen:</strong> ${data.first_seen}</div>
-                                <div><strong>Last Seen:</strong> ${data.last_seen}</div>
-                                <div><strong>Total Requests:</strong> ${data.request_count}</div>
+                                <div>
+                                    <strong>Current IP Address</strong>
+                                    <code>${data.current_ip}</code>
+                                </div>
+                                <div>
+                                    <strong>First Seen</strong>
+                                    ${data.first_seen}
+                                </div>
+                                <div>
+                                    <strong>Last Seen</strong>
+                                    ${data.last_seen}
+                                </div>
+                                <div>
+                                    <strong>Total Requests</strong>
+                                    ${Number(data.request_count).toLocaleString()}
+                                </div>
                             </div>
                         </div>
                         
                         <!-- IP History Section -->
                         <div class="ip-history-section">
-                            <h3>IP History</h3>
+                            <h3>IP Address History</h3>
                             <div class="ip-history-list">`;
         
-        data.ip_history.forEach(ip => {
-            modalContent += `
+        if (data.ip_history.length === 0) {
+            modalContent += '<p class="no-events">No IP history found.</p>';
+        } else {
+            data.ip_history.forEach(ip => {
+                modalContent += `
                                 <div class="ip-entry">
                                     <code>${ip.ip}</code> 
-                                    <span class="ip-dates">${ip.first_seen} - ${ip.last_seen}</span>
+                                    <span class="ip-dates">${ip.first_seen} → ${ip.last_seen}</span>
                                 </div>`;
-        });
+            });
+        }
         
         modalContent += `
                             </div>
@@ -979,15 +1333,15 @@ jQuery(document).ready(function($) {
                                         <div class="threat-info">
                                             <strong>Parameter:</strong> <code>${event.threat_details.parameter_name}</code><br>
                                             <strong>Method:</strong> ${event.threat_details.request_method}<br>
-                                            <strong>Pattern:</strong> <code>${event.threat_details.matched_patterns.pattern}</code>
+                                            <strong>Pattern:</strong> <code>${event.threat_details.matched_patterns.pattern || 'N/A'}</code>
                                         </div>
                                         <div class="payload-section">
-                                            <h5>Full Payload:</h5>
-                                            <pre class="payload-content">${event.threat_details.full_payload}</pre>
+                                            <h5>Full Payload</h5>
+                                            <pre class="payload-content">${escapeHtml(event.threat_details.full_payload)}</pre>
                                         </div>
                                         <div class="headers-section">
-                                            <h5>Request Headers:</h5>
-                                            <pre class="headers-content">${JSON.stringify(event.threat_details.request_headers, null, 2)}</pre>
+                                            <h5>Request Headers</h5>
+                                            <pre class="headers-content">${escapeHtml(JSON.stringify(event.threat_details.request_headers, null, 2))}</pre>
                                         </div>
                                     </div>`;
                 }
@@ -1010,12 +1364,37 @@ jQuery(document).ready(function($) {
     }
     
     function showError(message) {
-        $('#client-details-modal .modal-body').html(`
-            <div style="text-align: center; padding: 40px;">
-                <span class="dashicons dashicons-warning" style="font-size: 48px; color: #dc3232;"></span>
-                <p style="color: #dc3232; margin-top: 10px;">${message}</p>
+        const errorModal = `
+            <div id="client-details-modal" class="show">
+                <div class="modal-backdrop"></div>
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h2>Error</h2>
+                        <button type="button" class="close-modal" aria-label="Close">&times;</button>
+                    </div>
+                    <div class="modal-body">
+                        <div style="text-align: center; padding: 40px;">
+                            <span style="font-size: 48px; color: #dc3232;">⚠️</span>
+                            <p style="color: #dc3232; margin-top: 10px; font-size: 16px;">${message}</p>
+                        </div>
+                    </div>
+                </div>
             </div>
-        `);
+        `;
+        
+        $('#client-details-modal').remove();
+        $('body').append(errorModal);
+    }
+    
+    function escapeHtml(text) {
+        const map = {
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#039;'
+        };
+        return text.replace(/[&<>"']/g, m => map[m]);
     }
 });
 </script>
