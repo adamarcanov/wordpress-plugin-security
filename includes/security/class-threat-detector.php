@@ -84,17 +84,23 @@ class Arcanov_Security_Threat_Detector {
                 // Threat detected - permanent ban
                 Arcanov_Security_IP_Blocker::add_strike($threat['type']);
                 
-                Arcanov_Security_Logger::log(
+                // Log the threat in main log table
+                $log_id = Arcanov_Security_Logger::log(
                     'threat_detected',
                     "Threat detected: {$threat['type']}",
                     'critical',
                     [
                         'threat_type' => $threat['type'],
                         'parameter' => $key,
-                        'value' => is_string($value) ? substr($value, 0, 100) : var_export($value, true),
+                        'value' => is_string($value) ? substr($value, 0, 500) : var_export($value, true), // Extended to 500 chars
                         'pattern' => $threat['pattern']
                     ]
                 );
+                
+                // Save detailed threat information to threat_details table
+                if ($log_id) {
+                    self::save_threat_details($log_id, $request, $threat, $key, $value);
+                }
                 
                 return new WP_Error(
                     'threat_detected',
@@ -235,6 +241,57 @@ class Arcanov_Security_Threat_Detector {
         }
         
         return false;
+    }
+    
+    /**
+     * Save detailed threat information to threat_details table
+     * 
+     * @param int $log_id Log entry ID
+     * @param WP_REST_Request $request Request object
+     * @param array $threat Threat information
+     * @param string $parameter_name Parameter name
+     * @param mixed $payload Payload value
+     */
+    private static function save_threat_details($log_id, $request, $threat, $parameter_name, $payload) {
+        global $wpdb;
+        
+        // Get request headers
+        $headers = [];
+        foreach ($_SERVER as $key => $value) {
+            if (strpos($key, 'HTTP_') === 0) {
+                $header_name = str_replace('_', '-', substr($key, 5));
+                $headers[$header_name] = $value;
+            }
+        }
+        
+        // Add non-HTTP headers that are useful
+        $additional_headers = ['REQUEST_METHOD', 'REQUEST_URI', 'QUERY_STRING', 'CONTENT_TYPE', 'CONTENT_LENGTH'];
+        foreach ($additional_headers as $header) {
+            if (isset($_SERVER[$header])) {
+                $headers[$header] = $_SERVER[$header];
+            }
+        }
+        
+        // Prepare matched patterns data
+        $matched_patterns = [
+            'pattern' => $threat['pattern'],
+            'matched_text' => $threat['match'],
+            'threat_type' => $threat['type']
+        ];
+        
+        // Insert into threat_details table
+        $wpdb->insert(
+            $wpdb->prefix . 'arcanov_security_threat_details',
+            [
+                'log_id' => $log_id,
+                'request_method' => $request->get_method(),
+                'request_headers' => json_encode($headers),
+                'full_payload' => is_string($payload) ? $payload : var_export($payload, true),
+                'matched_patterns' => json_encode($matched_patterns),
+                'parameter_name' => $parameter_name
+            ],
+            ['%d', '%s', '%s', '%s', '%s', '%s']
+        );
     }
     
     /**

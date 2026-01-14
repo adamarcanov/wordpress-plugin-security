@@ -37,6 +37,7 @@ class Arcanov_Security {
             require_once ARCANOV_SECURITY_PATH . 'admin/class-admin-menu.php';
             require_once ARCANOV_SECURITY_PATH . 'admin/class-settings-manager.php';
             require_once ARCANOV_SECURITY_PATH . 'admin/class-dashboard-stats.php';
+            require_once ARCANOV_SECURITY_PATH . 'admin/ajax-handlers.php';
         }
     }
     

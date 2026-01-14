@@ -25,7 +25,8 @@ class Arcanov_Security_Settings_Manager {
             3 => 900,      // 15 minutes
             4 => 10800,    // 3 hours
             5 => 86400,    // 24 hours
-            6 => 2592000   // 30 days
+            6 => 2592000,   // 30 days
+            7 => null      // Permanent
         ],
         
         // Rate Limiting

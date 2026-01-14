@@ -132,6 +132,24 @@ class Arcanov_Security_Database_Manager {
         ) {$charset_collate};";
         dbDelta($sql_storage);
         
+        // Table 7: Threat Details (detailed threat information)
+        $table_threat_details = $wpdb->prefix . 'arcanov_security_threat_details';
+        $sql_threat_details = "CREATE TABLE {$table_threat_details} (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            log_id BIGINT UNSIGNED NOT NULL,
+            request_method VARCHAR(10),
+            request_headers JSON,
+            full_payload TEXT,
+            matched_patterns JSON,
+            parameter_name VARCHAR(255),
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            INDEX idx_log_id (log_id),
+            INDEX idx_created_at (created_at),
+            FOREIGN KEY (log_id) REFERENCES {$table_log}(id) ON DELETE CASCADE
+        ) {$charset_collate};";
+        dbDelta($sql_threat_details);
+        
         // Add optimized indexes for performance
         self::add_performance_indexes();
         
@@ -162,7 +180,10 @@ class Arcanov_Security_Database_Manager {
             "CREATE INDEX IF NOT EXISTS idx_rate_client_window ON {$wpdb->prefix}arcanov_security_rate_limits(client_id, window_start)",
             
             // Storage table - optimized for cleanup
-            "CREATE INDEX IF NOT EXISTS idx_storage_expires ON {$wpdb->prefix}arcanov_security_storage(expires_at)"
+            "CREATE INDEX IF NOT EXISTS idx_storage_expires ON {$wpdb->prefix}arcanov_security_storage(expires_at)",
+            
+            // Threat details table - optimized for log lookups
+            "CREATE INDEX IF NOT EXISTS idx_threat_details_log ON {$wpdb->prefix}arcanov_security_threat_details(log_id, created_at)"
         ];
         
         foreach ($indexes as $index_sql) {
@@ -182,7 +203,8 @@ class Arcanov_Security_Database_Manager {
             $wpdb->prefix . 'arcanov_security_rate_limits',
             $wpdb->prefix . 'arcanov_security_whitelist',
             $wpdb->prefix . 'arcanov_security_fingerprints',
-            $wpdb->prefix . 'arcanov_security_storage'
+            $wpdb->prefix . 'arcanov_security_storage',
+            $wpdb->prefix . 'arcanov_security_threat_details'
         ];
         
         foreach ($tables as $table) {
@@ -230,6 +252,13 @@ class Arcanov_Security_Database_Manager {
              AND expires_at < NOW()"
         );
         
+        // Delete old threat details (same retention as logs)
+        $deleted_threat_details = $wpdb->query($wpdb->prepare(
+            "DELETE FROM {$wpdb->prefix}arcanov_security_threat_details 
+             WHERE created_at < DATE_SUB(NOW(), INTERVAL %d DAY)",
+            $retention_days
+        ));
+        
         // Update cleanup time
         update_option('arcanov_security_storage_last_cleanup', time());
         
@@ -244,6 +273,7 @@ class Arcanov_Security_Database_Manager {
                     'bans_deleted' => $deleted_bans, 
                     'rates_deleted' => $deleted_rates,
                     'storage_deleted' => $deleted_storage,
+                    'threat_details_deleted' => $deleted_threat_details,
                     'retention_days' => $retention_days
                 ]
             );
@@ -253,7 +283,8 @@ class Arcanov_Security_Database_Manager {
             'logs' => $deleted_logs,
             'bans' => $deleted_bans,
             'rates' => $deleted_rates, 
-            'storage' => $deleted_storage
+            'storage' => $deleted_storage,
+            'threat_details' => $deleted_threat_details
         ];
     }
 }

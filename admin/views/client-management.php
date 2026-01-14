@@ -389,6 +389,65 @@ $stats = [
     </div>
 </div>
 
+
+<?php
+/**
+ * Calculate max hits per minute (ALL TIME)
+ */
+function calculate_max_hits_per_minute($client_id) {
+    global $wpdb;
+    
+    $hits_per_minute = $wpdb->get_results($wpdb->prepare("
+        SELECT COUNT(*) as hits
+        FROM {$wpdb->prefix}arcanov_security_log 
+        WHERE client_id = %s 
+        GROUP BY DATE_FORMAT(created_at, '%%Y-%%m-%%d %%H:%%i:00')
+        ORDER BY hits DESC
+        LIMIT 1
+    ", $client_id));
+    
+    return !empty($hits_per_minute) ? (int) $hits_per_minute[0]->hits : 0;
+}
+
+/**
+ * Calculate time until ban level decays
+ */
+function calculate_time_to_decay($client) {
+    if (!$client->ban_level || !$client->ban_created_at) {
+        return null;
+    }
+    
+    $ban_ladder = [
+        1 => 120,      // 2 minutes
+        2 => 300,      // 5 minutes
+        3 => 900,      // 15 minutes
+        4 => 10800,    // 3 hours
+        5 => 86400,    // 24 hours
+        6 => 2592000,  // 30 days
+        7 => null      // Permanent
+    ];
+    
+    $ban_level = (int) $client->ban_level;
+    $ban_reason = $client->ban_reason;
+    $ban_created = strtotime($client->ban_created_at);
+    $current_time = current_time('timestamp');
+    $time_since_ban = $current_time - $ban_created;
+    
+    // Security threats = 24h decay, others = 2x ban duration
+    $security_threats = ['sql_injection', 'xss_attempt', 'path_traversal', 'command_injection', 'threat_detected'];
+    
+    if (in_array($ban_reason, $security_threats)) {
+        $decay_time = 86400; // 24 hours
+    } else {
+        $ban_duration = $ban_ladder[$ban_level] ?? 120;
+        $decay_time = $ban_duration * 2;
+    }
+    
+    $time_remaining = $decay_time - $time_since_ban;
+    return max(0, $time_remaining);
+}
+?>
+
 <style>
 .title-subtitle {
     font-size: 14px;
@@ -611,6 +670,180 @@ $stats = [
         flex-direction: column;
     }
 }
+
+/* CLIENT DETAILS MODAL */
+.client-details-modal {
+    max-width: 900px !important;
+    width: 95% !important;
+    max-height: 90vh !important;
+}
+
+.client-details-modal .modal-body {
+    max-height: 70vh;
+    overflow-y: auto;
+}
+
+.client-info-section, .ip-history-section, .security-timeline-section {
+    margin-bottom: 30px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid #e5e5e5;
+}
+
+.client-info-section:last-child, .ip-history-section:last-child, .security-timeline-section:last-child {
+    border-bottom: none;
+}
+
+.client-info-section h3, .ip-history-section h3, .security-timeline-section h3 {
+    margin: 0 0 15px 0;
+    font-size: 18px;
+    color: #1d2327;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.client-info-section h3::before { content: "👤"; }
+.ip-history-section h3::before { content: "🌐"; }
+.security-timeline-section h3::before { content: "🛡️"; }
+
+.info-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 15px;
+}
+
+.info-grid > div {
+    padding: 10px;
+    background: #f8f9fa;
+    border-radius: 4px;
+}
+
+.ip-history-list {
+    max-height: 200px;
+    overflow-y: auto;
+}
+
+.ip-entry {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+    margin-bottom: 5px;
+    background: #f8f9fa;
+    border-radius: 4px;
+}
+
+.ip-dates {
+    font-size: 12px;
+    color: #666;
+}
+
+.timeline-container {
+    max-height: 500px;
+    overflow-y: auto;
+}
+
+.timeline-event {
+    background: #fff;
+    border: 1px solid #e5e5e5;
+    border-radius: 6px;
+    margin-bottom: 15px;
+    overflow: hidden;
+}
+
+.timeline-event.critical { border-left: 4px solid #dc3232; }
+.timeline-event.high { border-left: 4px solid #ff8800; }
+.timeline-event.medium { border-left: 4px solid #ffb900; }
+.timeline-event.low { border-left: 4px solid #00a0d2; }
+.timeline-event.info { border-left: 4px solid #46b450; }
+
+.event-header {
+    padding: 15px;
+    background: #f8f9fa;
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    flex-wrap: wrap;
+}
+
+.event-type {
+    font-weight: 600;
+    color: #1d2327;
+}
+
+.event-time {
+    font-size: 12px;
+    color: #666;
+    font-family: monospace;
+}
+
+.event-message {
+    padding: 15px;
+    color: #333;
+}
+
+.threat-details {
+    padding: 15px;
+    background: #f9f9f9;
+    border-top: 1px solid #e5e5e5;
+}
+
+.threat-details h4 {
+    margin: 0 0 10px 0;
+    font-size: 16px;
+    color: #dc3232;
+}
+
+.threat-info {
+    margin-bottom: 15px;
+    line-height: 1.6;
+}
+
+.payload-section, .headers-section {
+    margin-top: 15px;
+}
+
+.payload-section h5, .headers-section h5 {
+    margin: 0 0 8px 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: #1d2327;
+}
+
+.payload-content, .headers-content {
+    background: #2d2d2d;
+    color: #f8f8f2;
+    padding: 15px;
+    border-radius: 4px;
+    overflow: auto;
+    max-height: 200px;
+    font-size: 12px;
+    line-height: 1.4;
+    margin: 0;
+    word-break: break-all;
+}
+
+.no-events {
+    text-align: center;
+    padding: 40px;
+    color: #666;
+    font-style: italic;
+}
+
+.spinner {
+    border: 4px solid #f3f3f3;
+    border-top: 4px solid #2271b1;
+    border-radius: 50%;
+    width: 40px;
+    height: 40px;
+    animation: spin 1s linear infinite;
+    margin: 0 auto;
+}
+
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
 </style>
 
 <script>
@@ -621,74 +854,168 @@ jQuery(document).ready(function($) {
         return confirm(`Are you sure you want to ${action.toLowerCase()} this client?`);
     });
     
-    // Details button (placeholder for Phase 2)
+    // Details button - open modal
     $('.view-details').on('click', function() {
         const clientId = $(this).data('client-id');
-        alert('Client details modal coming in Phase 2!\n\nClient ID: ' + clientId);
-        // TODO: Open client details modal
+        openClientDetailsModal(clientId);
     });
+    
+    // Close modal functionality
+    $(document).on('click', '.close-modal, .modal-backdrop', function() {
+        $('#client-details-modal').remove();
+    });
+    
+    // ESC key to close modal
+    $(document).on('keyup', function(e) {
+        if (e.key === 'Escape') {
+            $('#client-details-modal').remove();
+        }
+    });
+
+    function openClientDetailsModal(clientId) {
+        // Show loading modal first
+        const loadingModal = `
+            <div id="client-details-modal" style="display: block;">
+                <div class="modal-backdrop"></div>
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h2>Client Details</h2>
+                        <button type="button" class="close-modal">&times;</button>
+                    </div>
+                    <div class="modal-body">
+                        <div style="text-align: center; padding: 40px;">
+                            <div class="spinner"></div>
+                            <p>Loading client details...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+        $('body').append(loadingModal);
+        
+        // Fetch client details via AJAX
+        $.ajax({
+            url: '<?php echo admin_url("admin-ajax.php"); ?>',
+            method: 'POST',
+            data: {
+                action: 'arcanov_get_client_details',
+                nonce: '<?php echo wp_create_nonce("arcanov_client_details"); ?>',
+                client_id: clientId
+            },
+            success: function(response) {
+                if (response.success) {
+                    showClientDetailsModal(response.data);
+                } else {
+                    showError('Failed to load client details: ' + response.data);
+                }
+            },
+            error: function() {
+                showError('Network error occurred while loading client details.');
+            }
+        });
+    }
+    
+    function showClientDetailsModal(data) {
+        let modalContent = `
+            <div id="client-details-modal" style="display: block;">
+                <div class="modal-backdrop"></div>
+                <div class="modal-content client-details-modal">
+                    <div class="modal-header">
+                        <h2>Client Details - ${data.fingerprint_hash.substring(0, 16)}...</h2>
+                        <button type="button" class="close-modal">&times;</button>
+                    </div>
+                    <div class="modal-body">
+                        <!-- Client Info Section -->
+                        <div class="client-info-section">
+                            <h3>Client Information</h3>
+                            <div class="info-grid">
+                                <div><strong>Fingerprint:</strong> <code>${data.fingerprint_hash}</code></div>
+                                <div><strong>Current IP:</strong> <code>${data.current_ip}</code></div>
+                                <div><strong>First Seen:</strong> ${data.first_seen}</div>
+                                <div><strong>Last Seen:</strong> ${data.last_seen}</div>
+                                <div><strong>Total Requests:</strong> ${data.request_count}</div>
+                            </div>
+                        </div>
+                        
+                        <!-- IP History Section -->
+                        <div class="ip-history-section">
+                            <h3>IP History</h3>
+                            <div class="ip-history-list">`;
+        
+        data.ip_history.forEach(ip => {
+            modalContent += `
+                                <div class="ip-entry">
+                                    <code>${ip.ip}</code> 
+                                    <span class="ip-dates">${ip.first_seen} - ${ip.last_seen}</span>
+                                </div>`;
+        });
+        
+        modalContent += `
+                            </div>
+                        </div>
+                        
+                        <!-- Security Events Timeline -->
+                        <div class="security-timeline-section">
+                            <h3>Security Events Timeline</h3>
+                            <div class="timeline-container">`;
+        
+        if (data.security_events.length === 0) {
+            modalContent += '<p class="no-events">No security events found for this client.</p>';
+        } else {
+            data.security_events.forEach(event => {
+                modalContent += `
+                                <div class="timeline-event ${event.severity}">
+                                    <div class="event-header">
+                                        <span class="event-type">${event.event_type_display}</span>
+                                        <span class="event-time">${event.created_at}</span>
+                                        <span class="severity-badge severity-${event.severity}">${event.severity}</span>
+                                    </div>
+                                    <div class="event-message">${event.message}</div>`;
+                
+                if (event.threat_details) {
+                    modalContent += `
+                                    <div class="threat-details">
+                                        <h4>Threat Details</h4>
+                                        <div class="threat-info">
+                                            <strong>Parameter:</strong> <code>${event.threat_details.parameter_name}</code><br>
+                                            <strong>Method:</strong> ${event.threat_details.request_method}<br>
+                                            <strong>Pattern:</strong> <code>${event.threat_details.matched_patterns.pattern}</code>
+                                        </div>
+                                        <div class="payload-section">
+                                            <h5>Full Payload:</h5>
+                                            <pre class="payload-content">${event.threat_details.full_payload}</pre>
+                                        </div>
+                                        <div class="headers-section">
+                                            <h5>Request Headers:</h5>
+                                            <pre class="headers-content">${JSON.stringify(event.threat_details.request_headers, null, 2)}</pre>
+                                        </div>
+                                    </div>`;
+                }
+                
+                modalContent += '</div>';
+            });
+        }
+        
+        modalContent += `
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        // Remove existing modal and add new one
+        $('#client-details-modal').remove();
+        $('body').append(modalContent);
+    }
+    
+    function showError(message) {
+        $('#client-details-modal .modal-body').html(`
+            <div style="text-align: center; padding: 40px;">
+                <span class="dashicons dashicons-warning" style="font-size: 48px; color: #dc3232;"></span>
+                <p style="color: #dc3232; margin-top: 10px;">${message}</p>
+            </div>
+        `);
+    }
 });
-
-<?php
-/**
- * NOWE FUNKCJE - Calculate 60-day stats and time to decay
- */
-
-/**
- * Calculate max hits per minute (ALL TIME)
- */
-function calculate_max_hits_per_minute($client_id) {
-    global $wpdb;
-    
-    $hits_per_minute = $wpdb->get_results($wpdb->prepare("
-        SELECT COUNT(*) as hits
-        FROM {$wpdb->prefix}arcanov_security_log 
-        WHERE client_id = %s 
-        GROUP BY DATE_FORMAT(created_at, '%%Y-%%m-%%d %%H:%%i:00')
-        ORDER BY hits DESC
-        LIMIT 1
-    ", $client_id));
-    
-    return !empty($hits_per_minute) ? (int) $hits_per_minute[0]->hits : 0;
-}
-
-/**
- * Calculate time until ban level decays
- */
-function calculate_time_to_decay($client) {
-    if (!$client->ban_level || !$client->ban_created_at) {
-        return null;
-    }
-    
-    $ban_ladder = [
-        1 => 120,      // 2 minutes
-        2 => 300,      // 5 minutes
-        3 => 900,      // 15 minutes
-        4 => 10800,    // 3 hours
-        5 => 86400,    // 24 hours
-        6 => 2592000,  // 30 days
-        7 => null      // Permanent
-    ];
-    
-    $ban_level = (int) $client->ban_level;
-    $ban_reason = $client->ban_reason;
-    $ban_created = strtotime($client->ban_created_at);
-    $current_time = current_time('timestamp');
-    $time_since_ban = $current_time - $ban_created;
-    
-    // Security threats = 24h decay, others = 2x ban duration
-    $security_threats = ['sql_injection', 'xss_attempt', 'path_traversal', 'command_injection', 'threat_detected'];
-    
-    if (in_array($ban_reason, $security_threats)) {
-        $decay_time = 86400; // 24 hours
-    } else {
-        $ban_duration = $ban_ladder[$ban_level] ?? 120;
-        $decay_time = $ban_duration * 2;
-    }
-    
-    $time_remaining = $decay_time - $time_since_ban;
-    return max(0, $time_remaining);
-}
-?>
-
 </script>
