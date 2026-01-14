@@ -19,22 +19,24 @@ if (isset($_POST['unban_client']) && check_admin_referer('arcanov_security_clien
 
 if (isset($_POST['add_to_whitelist']) && check_admin_referer('arcanov_security_client_action')) {
     $client_ip = sanitize_text_field($_POST['client_ip']);
-    $client_id = sanitize_text_field($_POST['client_id']);
+    $client_id = sanitize_text_field($_POST['client_id']); // This is fingerprint hash
     
-    $result = $wpdb->insert(
-        $wpdb->prefix . 'arcanov_security_whitelist',
+    require_once ARCANOV_SECURITY_PATH . 'includes/class-whitelist-manager.php';
+    
+    $result = Arcanov_Security_Whitelist_Manager::add(
+        Arcanov_Security_Whitelist_Manager::TYPE_FINGERPRINT,
+        $client_id, // Fingerprint hash
+        "Added from Client Management - Trusted device",
         [
             'client_ip' => $client_ip,
-            'reason' => "Added from Client Management - ID: " . substr($client_id, 0, 16),
-            'added_by' => get_current_user_id()
-        ],
-        ['%s', '%s', '%d']
+            'fingerprint_hash' => $client_id
+        ]
     );
     
-    if ($result) {
-        echo '<div class="notice notice-success is-dismissible"><p>Client added to whitelist successfully.</p></div>';
+    if (!is_wp_error($result)) {
+        echo '<div class="notice notice-success is-dismissible"><p>Client fingerprint added to whitelist successfully.</p></div>';
     } else {
-        echo '<div class="notice notice-error is-dismissible"><p>Failed to add to whitelist. IP may already exist.</p></div>';
+        echo '<div class="notice notice-error is-dismissible"><p>Failed to add fingerprint to whitelist: ' . $result->get_error_message() . '</p></div>';
     }
 }
 
@@ -80,11 +82,13 @@ $clients_query = "
         b.expires_at as ban_expires_at,
         b.created_at as ban_created_at,
         w.id as is_whitelisted,
+        wf.id as is_fingerprint_whitelisted,
         COUNT(l.id) as recent_events
     FROM {$wpdb->prefix}arcanov_security_fingerprints f
     LEFT JOIN {$wpdb->prefix}arcanov_security_bans b ON f.fingerprint_hash = b.client_id 
         AND (b.expires_at IS NULL OR b.expires_at > %s)
-    LEFT JOIN {$wpdb->prefix}arcanov_security_whitelist w ON f.client_ip = w.client_ip
+    LEFT JOIN {$wpdb->prefix}arcanov_security_whitelist w ON f.client_ip = w.client_ip AND w.whitelist_type = 'ip'
+    LEFT JOIN {$wpdb->prefix}arcanov_security_whitelist wf ON f.fingerprint_hash = wf.whitelist_value AND wf.whitelist_type = 'fingerprint'
     LEFT JOIN {$wpdb->prefix}arcanov_security_log l ON f.fingerprint_hash = l.client_id 
         AND l.created_at > DATE_SUB(%s, INTERVAL 24 HOUR)
     WHERE $where_sql
@@ -229,7 +233,7 @@ $stats = [
                             <?php
                             // Determine status
                             $is_banned = !empty($client->ban_level);
-                            $is_whitelisted = !empty($client->is_whitelisted);
+                            $is_whitelisted = !empty($client->is_whitelisted) || !empty($client->is_fingerprint_whitelisted);
                             $is_verified = ($client->request_count >= 5);
                             
                             // Ban status

@@ -468,12 +468,14 @@ class Arcanov_Security_Unified_Protector {
     }
     
     /**
-     * Check if client is a verified search engine bot
+     * Check if client is a verified search engine bot or whitelisted domain
      * 
      * @param string $ip Client IP address
-     * @return bool True if verified search engine bot
+     * @return bool True if verified search engine bot or whitelisted domain
      */
     private static function is_search_engine_bot($ip) {
+        require_once ARCANOV_SECURITY_PATH . 'includes/class-whitelist-manager.php';
+        
         // Get reverse DNS
         $host = gethostbyaddr($ip);
         
@@ -481,24 +483,12 @@ class Arcanov_Security_Unified_Protector {
             return false; // No reverse DNS found
         }
         
-        // Check for known search engine domains
-        $search_engine_domains = [
-            'googlebot.com',
-            'google.com',
-            'bingbot.com', 
-            'search.msn.com',
-            'yandex.ru',
-            'baidu.com',
-            'yahoo.net'
-        ];
-        
-        foreach ($search_engine_domains as $domain) {
-            if (strpos($host, $domain) !== false) {
-                // Verify with forward DNS lookup
-                $verified_ip = gethostbyname($host);
-                if ($verified_ip === $ip) {
-                    return true;
-                }
+        // Check if domain is whitelisted
+        if (Arcanov_Security_Whitelist_Manager::is_domain_whitelisted($host)) {
+            // Verify with forward DNS lookup
+            $verified_ip = gethostbyname($host);
+            if ($verified_ip === $ip) {
+                return true;
             }
         }
         
@@ -784,7 +774,7 @@ class Arcanov_Security_Unified_Protector {
             
             if ($form_loaded_at && $form_submitted_at) {
                 $time_taken = ($form_submitted_at - $form_loaded_at) / 1000;
-                $min_time = get_option('arcanov_security_timing_min', 3);
+                $min_time = get_option('arcanov_security_timing_min', 2);
                 $max_time = get_option('arcanov_security_timing_max', 300);
                 
                 if ($time_taken < $min_time) {

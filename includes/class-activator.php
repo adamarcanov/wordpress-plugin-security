@@ -6,9 +6,13 @@ class Arcanov_Security_Activator {
     
     public static function activate() {
         require_once ARCANOV_SECURITY_PATH . 'includes/class-database-manager.php';
+        require_once ARCANOV_SECURITY_PATH . 'includes/class-whitelist-manager.php';
         
-        // Create database tables
+        // Create database tables (new structure)
         Arcanov_Security_Database_Manager::create_tables();
+        
+        // Install default search engine domains
+        $search_engines = Arcanov_Security_Whitelist_Manager::install_default_search_engines();
         
         // Set default options
         self::set_default_options();
@@ -20,7 +24,7 @@ class Arcanov_Security_Activator {
         if (class_exists('Arcanov_Security_Logger')) {
             Arcanov_Security_Logger::log(
                 'plugin_activated',
-                'Arcanov Security plugin activated',
+                "Arcanov Security activated. Added {$search_engines} default search engines.",
                 'info'
             );
         }

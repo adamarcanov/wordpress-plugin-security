@@ -223,15 +223,19 @@ class Arcanov_Security_Client_Identifier {
      * Check if client is whitelisted
      */
     public static function is_whitelisted() {
-        global $wpdb;
+        require_once ARCANOV_SECURITY_PATH . 'includes/class-whitelist-manager.php';
         
         $ip = self::get_client_ip();
-        $count = $wpdb->get_var($wpdb->prepare(
-            "SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_whitelist 
-             WHERE client_ip = %s",
-            $ip
-        ));
         
-        return $count > 0;
+        // Get fingerprint if available
+        $fingerprint_hash = null;
+        if (class_exists('Arcanov_Security_Client_Fingerprint')) {
+            $cached_fingerprint = Arcanov_Security_Client_Fingerprint::get_cached_fingerprint();
+            if ($cached_fingerprint) {
+                $fingerprint_hash = $cached_fingerprint['hash'];
+            }
+        }
+        
+        return Arcanov_Security_Whitelist_Manager::is_whitelisted($ip, $fingerprint_hash);
     }
 }

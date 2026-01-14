@@ -78,18 +78,22 @@ class Arcanov_Security_Database_Manager {
         ) {$charset_collate};";
         dbDelta($sql_rate);
         
-        // Table 4: Whitelist
+        // Table 4: Whitelist (Multi-type: IP, Domain, Fingerprint)
         $table_whitelist = $wpdb->prefix . 'arcanov_security_whitelist';
         $sql_whitelist = "CREATE TABLE {$table_whitelist} (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-            client_ip VARCHAR(45) NOT NULL,
+            whitelist_type ENUM('ip','domain','fingerprint') DEFAULT 'ip',
+            whitelist_value VARCHAR(255) NOT NULL,
+            client_ip VARCHAR(45),
             fingerprint_hash VARCHAR(64),
             reason VARCHAR(255),
             added_by BIGINT UNSIGNED,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
-            UNIQUE KEY unique_ip (client_ip),
-            INDEX idx_fingerprint (fingerprint_hash)
+            UNIQUE KEY unique_whitelist_entry (whitelist_type, whitelist_value),
+            INDEX idx_type (whitelist_type),
+            INDEX idx_fingerprint (fingerprint_hash),
+            INDEX idx_ip (client_ip)
         ) {$charset_collate};";
         dbDelta($sql_whitelist);
         
