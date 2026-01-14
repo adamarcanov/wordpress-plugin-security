@@ -148,45 +148,57 @@ class Arcanov_Security_IP_Blocker {
             error_log("STRIKE: No cached fingerprint found");
         }
         
-        // Get last ban within 1 hour, BUT ignore bans from last 60 seconds (cooldown period)
-        // Use WordPress time for consistency
+        // Get last ban for progressive decay calculation
         error_log("STRIKE: Querying for last ban...");
         
         $current_wp_mysql_time = current_time('mysql');
-        $one_hour_ago = date('Y-m-d H:i:s', current_time('timestamp') - 3600);
-        $sixty_seconds_ago = date('Y-m-d H:i:s', current_time('timestamp') - 60);
+        $current_wp_timestamp = current_time('timestamp');
         
+        // Get last ban regardless of time (for decay calculation)
         $last_ban = $wpdb->get_row($wpdb->prepare(
             "SELECT * FROM {$wpdb->prefix}arcanov_security_bans 
              WHERE client_id = %s 
-             AND created_at > %s
-             AND created_at < %s
              ORDER BY created_at DESC 
              LIMIT 1",
-            $client_id,
-            $one_hour_ago,
-            $sixty_seconds_ago
+            $client_id
         ));
         
         error_log("STRIKE: Last ban query completed");
-        error_log("STRIKE DEBUG - Cooldown active: ignoring bans from last 60 seconds");
+        error_log("STRIKE DEBUG - Progressive Decay System Active");
         
         // DEBUG: Log ban escalation logic
         error_log("STRIKE DEBUG - Client ID: " . substr($client_id, 0, 16) . "...");
         error_log("STRIKE DEBUG - Last ban found: " . ($last_ban ? 'YES' : 'NO'));
+        
+        $new_level = 1; // Default to Level 1
+        
         if ($last_ban) {
+            $ban_created_timestamp = strtotime($last_ban->created_at);
+            $time_since_last_ban = $current_wp_timestamp - $ban_created_timestamp;
+            $last_ban_duration = self::BAN_LADDER[$last_ban->ban_level] ?? 0;
+            
             error_log("STRIKE DEBUG - Last ban level: " . $last_ban->ban_level);
             error_log("STRIKE DEBUG - Last ban reason: " . $last_ban->reason);
             error_log("STRIKE DEBUG - Last ban created: " . $last_ban->created_at);
+            error_log("STRIKE DEBUG - Last ban duration: {$last_ban_duration}s");
+            error_log("STRIKE DEBUG - Time since last ban: {$time_since_last_ban}s");
+            
+            // Progressive Decay Logic
+            if ($time_since_last_ban < 60) {
+                // Cooldown period - no escalation, same level as last ban
+                $new_level = $last_ban->ban_level;
+                error_log("STRIKE DEBUG - Within 60s cooldown, keeping level: {$new_level}");
+            } elseif ($time_since_last_ban >= $last_ban_duration) {
+                // Waited long enough - decay one level down (minimum 1)
+                $new_level = max(1, $last_ban->ban_level - 1);
+                error_log("STRIKE DEBUG - Decay applied: {$last_ban->ban_level} → {$new_level} (waited {$time_since_last_ban}s >= {$last_ban_duration}s)");
+            } else {
+                // Not waited long enough - escalate one level up
+                $new_level = min($last_ban->ban_level + 1, 6); // Max level 6
+                error_log("STRIKE DEBUG - Escalation: {$last_ban->ban_level} → {$new_level} (waited only {$time_since_last_ban}s < {$last_ban_duration}s)");
+            }
         } else {
-            error_log("STRIKE DEBUG - No qualifying ban found (either no bans or within 60s cooldown)");
-        }
-        
-        // Calculate new ban level
-        if ($last_ban) {
-            $new_level = min($last_ban->ban_level + 1, 6); // Max level 6
-        } else {
-            $new_level = 1; // First strike
+            error_log("STRIKE DEBUG - No previous bans found, starting at Level 1");
         }
         
         error_log("STRIKE DEBUG - New ban level: $new_level");
