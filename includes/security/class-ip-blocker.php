@@ -261,15 +261,22 @@ class Arcanov_Security_IP_Blocker {
             } else {
                 // Different escalation based on threat type
                 $max_level = self::get_max_level();
+                $max_escalation_level = $max_level - 1; // Level 6 - never escalate directly to permanent
                 
                 if ($starting_level > 1) {
-                    // Security threats: add the starting level (aggressive boost!)
-                    $new_level = min($current_level + $starting_level, $max_level);
-                    error_log("STRIKE DEBUG - Security threat escalation: {$current_level} + {$starting_level} = {$new_level} (capped at {$max_level})");
+                    // Security threats: add the starting level (but cap at Level 6)
+                    $new_level = min($current_level + $starting_level, $max_escalation_level);
+                    error_log("STRIKE DEBUG - Security threat escalation: {$current_level} + {$starting_level} = {$new_level} (capped at {$max_escalation_level})");
                 } else {
-                    // Normal threats: add 1 level
-                    $new_level = min($current_level + 1, $max_level);
-                    error_log("STRIKE DEBUG - Normal escalation: {$current_level} + 1 = {$new_level} (capped at {$max_level})");
+                    // Normal threats: add 1 level (cap at Level 6)
+                    $new_level = min($current_level + 1, $max_escalation_level);
+                    error_log("STRIKE DEBUG - Normal escalation: {$current_level} + 1 = {$new_level} (capped at {$max_escalation_level})");
+                }
+                
+                // SPECIAL CASE: Only Level 6 can go to Level 7 (permanent)
+                if ($current_level >= ($max_level - 1)) { // Level 6 or higher
+                    $new_level = min($current_level + 1, $max_level); // Allow Level 6 → Level 7
+                    error_log("STRIKE DEBUG - Level 6+ escalation: {$current_level} + 1 = {$new_level} (permanent path)");
                 }
                 
                 // Extra safety: ensure we never exceed max level
@@ -290,7 +297,8 @@ class Arcanov_Security_IP_Blocker {
         error_log("STRIKE DEBUG - Ban duration: " . (self::BAN_LADDER[$new_level] ?? 'undefined!') . " seconds");
         
         // Calculate expiry with safety check
-        $duration = self::BAN_LADDER[$new_level] ?? self::BAN_LADDER[$max_level]; // Fallback to max level duration
+        $fallback_level = $max_level - 1; // Level 6 (30 days) as fallback, not Level 7 (permanent)
+        $duration = self::BAN_LADDER[$new_level] ?? self::BAN_LADDER[$fallback_level];
         
         // Handle permanent bans (Level 7)
         if ($new_level >= $max_level) {
@@ -302,7 +310,7 @@ class Arcanov_Security_IP_Blocker {
         $expires_at = null;
         $ban_type = 'temporary';
         
-        if ($new_level >= self::get_max_level()) {
+        if ($duration === 'permanent') {
             // Level 7 - Permanent blacklist ban
             $ban_type = 'permanent';
             $expires_at = null;
