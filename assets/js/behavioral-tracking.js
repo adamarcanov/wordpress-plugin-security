@@ -183,35 +183,38 @@
 
     async function detectBrowser() {
         const ua = navigator.userAgent.toLowerCase();
-        
+
+        const isBrave = /chrome\/(\d+)/.test(ua) && 
+        navigator.brave && await navigator.brave.isBrave();
+                
         // 1. Brave - API + UA
-        if (navigator.brave && (await navigator.brave.isBrave?.())) {
-          return { name: 'Brave', privacy: true };
+        if (/chrome\/(\d+)/.test(ua) && navigator.brave && await navigator.brave.isBrave()) {
+            return { name: 'Brave', privacy: true };
         }
         
         // 2. Firefox
         if (/firefox\/(\d+)/.test(ua)) {
-          return { name: 'Firefox', privacy: true };
+            return { name: 'Firefox', privacy: true };
         }
         
         // 3. Opera (desktop + GX mobile)
         if (/opr\/(\d+)/.test(ua) || /opera.*version\/(\d+)/.test(ua)) {
-          return { name: 'Opera', privacy: false };
+            return { name: 'Opera', privacy: false };
         }
         
         // 4. Edge (Chromium)
         if (/edg\/(\d+)/.test(ua)) {
-          return { name: 'Edge', privacy: false };
+            return { name: 'Edge', privacy: false };
         }
         
         // 5. Chrome (czysta Chrome, bez Brave/Edge/Opera)
         if (/chrome\/(\d+)/.test(ua) && !/edg|opr|brave/i.test(ua)) {
-          return { name: 'Chrome', privacy: false };
+            return { name: 'Chrome', privacy: false };
         }
         
         // 6. Safari (iOS/Mac, brak Chrome)
         if (/safari\/(\d+)/.test(ua) && !/chrome|android/i.test(ua)) {
-          return { name: 'Safari', privacy: true };
+            return { name: 'Safari', privacy: true };
         }
         
         // 7. Privacy browsers
@@ -225,7 +228,8 @@
      * Generate complete fingerprint
      */
     async function generateFingerprint() {
-        const browserName = await detectBrowser().name;
+        const browser = await detectBrowser();
+        const browserName = browser.name;
         
         const fingerprint = {
             // Screen
@@ -250,6 +254,8 @@
         switch(browserName) {
             case 'Brave':
             case 'Safari':
+            case 'Vivaldi':
+            case 'Tor':
                 // default fingerprint without risky features
                 break;
             case 'Firefox':
