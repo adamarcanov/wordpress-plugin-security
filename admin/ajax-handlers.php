@@ -62,8 +62,7 @@ function handle_arcanov_get_client_details() {
              FROM {$wpdb->prefix}arcanov_security_log l
              LEFT JOIN {$wpdb->prefix}arcanov_security_threat_details td ON l.id = td.log_id
              WHERE l.client_id = %s
-             ORDER BY l.created_at DESC
-             LIMIT 20",
+             ORDER BY l.created_at DESC",
             $client_id
         ));
         

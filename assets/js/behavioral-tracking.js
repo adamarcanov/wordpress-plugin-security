@@ -180,11 +180,53 @@
         
         return detected;
     }
+
+    async function detectBrowser() {
+        const ua = navigator.userAgent.toLowerCase();
+        
+        // 1. Brave - API + UA
+        if (navigator.brave && (await navigator.brave.isBrave?.())) {
+          return { name: 'Brave', privacy: true };
+        }
+        
+        // 2. Firefox
+        if (/firefox\/(\d+)/.test(ua)) {
+          return { name: 'Firefox', privacy: true };
+        }
+        
+        // 3. Opera (desktop + GX mobile)
+        if (/opr\/(\d+)/.test(ua) || /opera.*version\/(\d+)/.test(ua)) {
+          return { name: 'Opera', privacy: false };
+        }
+        
+        // 4. Edge (Chromium)
+        if (/edg\/(\d+)/.test(ua)) {
+          return { name: 'Edge', privacy: false };
+        }
+        
+        // 5. Chrome (czysta Chrome, bez Brave/Edge/Opera)
+        if (/chrome\/(\d+)/.test(ua) && !/edg|opr|brave/i.test(ua)) {
+          return { name: 'Chrome', privacy: false };
+        }
+        
+        // 6. Safari (iOS/Mac, brak Chrome)
+        if (/safari\/(\d+)/.test(ua) && !/chrome|android/i.test(ua)) {
+          return { name: 'Safari', privacy: true };
+        }
+        
+        // 7. Privacy browsers
+        if (/tor browser/i.test(ua)) return { name: 'Tor', privacy: true };
+        if (/vivaldi\/(\d+)/.test(ua)) return { name: 'Vivaldi', privacy: true };
+        
+        return { name: 'Unknown', privacy: false };
+    }
     
     /**
      * Generate complete fingerprint
      */
     async function generateFingerprint() {
+        const browserName = await detectBrowser().name;
+        
         const fingerprint = {
             // Screen
             screen: `${screen.width}x${screen.height}x${screen.colorDepth}`,
@@ -196,22 +238,6 @@
             // languages: navigator.languages ? navigator.languages.join(',') : '', // incognito has only one language
             platform: navigator.platform,
             
-            // Hardware
-            hardwareConcurrency: navigator.hardwareConcurrency || 0,
-            deviceMemory: navigator.deviceMemory || 0,
-            
-            // Canvas
-            canvas: generateCanvasFingerprint(),
-            
-            // WebGL
-            webgl: getWebGLFingerprint(),
-            
-            // Audio
-            // audio: getAudioFingerprint(),
-            
-            // Fonts
-            fonts: detectFonts().join(','),
-            
             // Timezone
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
             timezoneOffset: new Date().getTimezoneOffset(),
@@ -219,15 +245,53 @@
             // Touch support
             touchSupport: 'ontouchstart' in window,
             maxTouchPoints: navigator.maxTouchPoints || 0,
-            
-            // Other
-            doNotTrack: navigator.doNotTrack || 'unknown',
-            cookieEnabled: navigator.cookieEnabled,
-            localStorage: !!window.localStorage,
-            sessionStorage: !!window.sessionStorage,
-            indexedDB: !!window.indexedDB
         };
-        
+
+        switch(browserName) {
+            case 'Brave':
+            case 'Safari':
+                // default fingerprint without risky features
+                break;
+            case 'Firefox':
+                Object.assign(fingerprint, {
+                    // Hardware
+                    hardwareConcurrency: navigator.hardwareConcurrency || 0,
+                    deviceMemory: navigator.deviceMemory || 0,
+                    
+                    // Fonts
+                    fonts: detectFonts().join(','),
+                })
+                break;
+            // case 'Chrome': // same as default
+            // case 'Opera': // same as default
+            // case 'Edge': // same as default
+            default:
+                Object.assign(fingerprint, {
+                    // Hardware
+                    hardwareConcurrency: navigator.hardwareConcurrency || 0,
+                    deviceMemory: navigator.deviceMemory || 0,
+                    
+                    // Fonts
+                    fonts: detectFonts().join(','),
+                    
+                    // Canvas
+                    canvas: generateCanvasFingerprint(),
+                    
+                    // WebGL
+                    webgl: getWebGLFingerprint(),
+                    
+                    // Audio
+                    // audio: getAudioFingerprint(),
+                    
+                    // Other
+                    doNotTrack: navigator.doNotTrack || 'unknown',
+                    cookieEnabled: navigator.cookieEnabled,
+                    localStorage: !!window.localStorage,
+                    sessionStorage: !!window.sessionStorage,
+                    indexedDB: !!window.indexedDB
+                })
+        }
+
         return fingerprint;
     }
     

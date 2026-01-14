@@ -64,6 +64,8 @@ class Arcanov_Security_Client_Fingerprint {
         $components = array_filter($components, function($value) {
             return $value !== null && $value !== '';
         });
+
+        // error_log('Fingerprint components: ' . print_r($components, true));
         
         // Generate hash
         $fingerprint_hash = hash('sha256', json_encode($components));
