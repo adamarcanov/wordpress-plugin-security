@@ -62,23 +62,50 @@ class Arcanov_Security_CSRF_Challenge {
         error_log('CSRF rest api: ' . $csrf_response . ' / ' . $csrf_timestamp . ' => ' . $result);
         
         if (!$result) {
-            // Invalid CSRF - add strike
-            Arcanov_Security_IP_Blocker::add_strike('csrf_validation_failed');
+            // Log CSRF failure details (but don't add strike - this is usually session expiry)
+            $failure_reason = 'unknown';
+            if (empty($csrf_response)) {
+                $failure_reason = 'missing_token';
+            } elseif (empty($csrf_timestamp)) {
+                $failure_reason = 'missing_timestamp';
+            } else {
+                // Check if challenge expired
+                $challenge = Arcanov_Security_Storage_Manager::get('csrf_challenge', null, 'csrf');
+                $generated_at = Arcanov_Security_Storage_Manager::get('csrf_generated_at', 0, 'csrf');
+                
+                if (!$challenge) {
+                    $failure_reason = 'no_challenge';
+                } else {
+                    $max_age = (int) get_option('arcanov_security_csrf_max_age', 3600);
+                    $challenge_age = time() - $generated_at;
+                    if ($challenge_age > $max_age) {
+                        $failure_reason = 'challenge_expired';
+                    } else {
+                        $failure_reason = 'invalid_response';
+                    }
+                }
+            }
             
-            // Log
+            // Log for monitoring (medium priority - not high since it's usually session expiry)
             Arcanov_Security_Logger::log(
                 'csrf_failed',
-                'CSRF validation failed',
-                'high',
+                'CSRF validation failed: ' . $failure_reason,
+                'medium',
                 [
+                    'reason' => $failure_reason,
                     'has_response' => !empty($csrf_response),
                     'has_timestamp' => !empty($csrf_timestamp)
                 ]
             );
             
+            // User-friendly error message suggesting refresh
+            $message = ($failure_reason === 'challenge_expired' || $failure_reason === 'no_challenge') 
+                ? 'Your session has expired. Please refresh the page and try again.'
+                : 'Security verification failed. Please refresh the page and try again.';
+            
             return new WP_Error(
                 'csrf_invalid',
-                'Invalid security token',
+                $message,
                 ['status' => 403]
             );
         }

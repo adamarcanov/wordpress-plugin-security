@@ -235,7 +235,8 @@ $stats = [
                             // Determine status
                             $is_banned = !empty($client->ban_level);
                             $is_whitelisted = !empty($client->is_whitelisted);
-                            $is_verified = ($client->request_count >= 5);
+                            // Check actual verification status from storage system
+                            $is_verified = Arcanov_Security_Client_Identifier::is_verified($client->client_id);
                             
                             // NEW: Calculate additional stats
                             $client->max_hits_per_minute = calculate_max_hits_per_minute($client->client_id);  

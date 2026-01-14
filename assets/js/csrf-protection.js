@@ -284,7 +284,7 @@
         await refreshCSRFCache();
 
         // 4. Setup cache refresh (5 minutes)
-        setInterval(refreshCSRFCache, 5 * 60 * 1000);
+        // setInterval(refreshCSRFCache, 5 * 60 * 1000);
     }
 
     function waitForCSRF() {

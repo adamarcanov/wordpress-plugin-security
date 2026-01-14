@@ -739,11 +739,19 @@ class Arcanov_Security_Unified_Protector {
             error_log("response and timestamp: " . $csrf_response . " | " . $csrf_timestamp);
             
             if (empty($csrf_response)) {
-                return new WP_Error('csrf_missing', 'CSRF token required', ['status' => 403]);
+                return new WP_Error(
+                    'csrf_missing', 
+                    'Security verification required. Please refresh the page and try again.', 
+                    ['status' => 403]
+                );
             }
             
             $valid = Arcanov_Security_CSRF_Challenge::validate($csrf_response, $csrf_timestamp);
-            return $valid ? true : new WP_Error('csrf_invalid', 'Invalid CSRF token', ['status' => 403]);
+            return $valid ? true : new WP_Error(
+                'csrf_invalid', 
+                'Your session has expired. Please refresh the page and try again.', 
+                ['status' => 403]
+            );
         }
     }
     
