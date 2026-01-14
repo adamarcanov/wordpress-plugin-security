@@ -3,7 +3,18 @@
  * Banned IPs View
  */
 
-// Get all active bans
+// Handle unban action FIRST
+if (isset($_POST['unban_client']) && check_admin_referer('arcanov_security_unban')) {
+    $client_id = sanitize_text_field($_POST['client_id']);
+    
+    if (Arcanov_Security_IP_Blocker::unban($client_id)) {
+        echo '<div class="notice notice-success is-dismissible"><p>Client unbanned successfully.</p></div>';
+    } else {
+        echo '<div class="notice notice-error is-dismissible"><p>Failed to unban client.</p></div>';
+    }
+}
+
+// Get all active bans AFTER handling unban
 $active_bans = Arcanov_Security_IP_Blocker::get_all_active_bans();
 
 // Get recent bans (last 2 hours, including expired ones)
@@ -35,19 +46,6 @@ $debug_info = [
     'wordpress_current_time' => current_time('mysql'),
     'wordpress_current_time_gmt' => current_time('mysql', true),
 ];
-
-// Handle unban action
-if (isset($_POST['unban_client']) && check_admin_referer('arcanov_security_unban')) {
-    $client_id = sanitize_text_field($_POST['client_id']);
-    
-    if (Arcanov_Security_IP_Blocker::unban($client_id)) {
-        echo '<div class="notice notice-success is-dismissible"><p>Client unbanned successfully.</p></div>';
-        // Refresh bans list
-        $active_bans = Arcanov_Security_IP_Blocker::get_all_active_bans();
-    } else {
-        echo '<div class="notice notice-error is-dismissible"><p>Failed to unban client.</p></div>';
-    }
-}
 
 ?>
 

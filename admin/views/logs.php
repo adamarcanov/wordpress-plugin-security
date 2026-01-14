@@ -249,7 +249,26 @@ jQuery(document).ready(function($) {
     // View details
     $('.view-details').on('click', function() {
         const details = $(this).data('details');
-        const formatted = JSON.stringify(JSON.parse(details), null, 2);
+        
+        // Handle different data types safely
+        let formatted;
+        try {
+            if (typeof details === 'string') {
+                // Try to parse as JSON
+                const parsed = JSON.parse(details);
+                formatted = JSON.stringify(parsed, null, 2);
+            } else if (typeof details === 'object' && details !== null) {
+                // Already an object
+                formatted = JSON.stringify(details, null, 2);
+            } else {
+                // Fallback
+                formatted = String(details || 'No data available');
+            }
+        } catch (e) {
+            // Invalid JSON, display as plain text
+            formatted = String(details || 'Invalid data format');
+        }
+        
         $('#log-details-content').text(formatted);
         $('#log-details-modal').show();
     });
