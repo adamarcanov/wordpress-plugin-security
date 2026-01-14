@@ -850,6 +850,10 @@ class Arcanov_Security_Unified_Protector {
     public static function handle_handshake_ready($request) {
         error_log("FINGERPRINT ENDPOINT - Processing fingerprint establishment");
         
+        // STEP 1: Get or generate CSRF challenge (stable for session)
+        $existing_token = Arcanov_Security_CSRF_Challenge::generate(); // This already checks for existing
+        error_log("HANDSHAKE DEBUG - CSRF token (existing/new): " . substr($existing_token, 0, 16) . "...");
+        
         $behavioral = $request->get_param('behavioral');
         
         // Input validation and sanitization
@@ -891,33 +895,55 @@ class Arcanov_Security_Unified_Protector {
         // Update behavioral data with sanitized fingerprint
         $behavioral['fingerprint'] = $sanitized_fingerprint;
         
-        // Generate and store fingerprint
-        $fingerprint_data = Arcanov_Security_Client_Fingerprint::generate($behavioral['fingerprint'], true);
-
-        // transcient recognizing full hash by cookie
-        $full_hash = $fingerprint_data['hash'];
+        // Generate and store fingerprint - ONLY if not already established
+        $client_id = Arcanov_Security_Client_Identifier::get_client_id();
+        
+        // Check if client already has established fingerprint
+        $existing_fingerprint = Arcanov_Security_Storage_Manager::get('current_fingerprint', null, 'fingerprint');
+        
+        if ($existing_fingerprint && Arcanov_Security_Client_Identifier::is_verified($existing_fingerprint)) {
+            error_log("HANDSHAKE DEBUG - Using existing fingerprint: " . substr($existing_fingerprint, 0, 16) . "...");
+            $full_hash = $existing_fingerprint;
+            $fingerprint_data = ['hash' => $existing_fingerprint];
+        } else {
+            error_log("HANDSHAKE DEBUG - Generating NEW fingerprint");
+            $fingerprint_data = Arcanov_Security_Client_Fingerprint::generate($behavioral['fingerprint'], true);
+            $full_hash = $fingerprint_data['hash'];
+        }
 
         // 1. Set or refresh the Browser ID cookie
         $browser_id = $_COOKIE['arc_bid'] ?? bin2hex(random_bytes(16));
+        $is_new_cookie = !isset($_COOKIE['arc_bid']);
 
         $is_secure = is_ssl(); 
-        $samesite_mode = $is_secure ? 'None' : 'Lax';
+        $cookie_domain = $_SERVER['HTTP_HOST'] ?? '';
+        if (strpos($cookie_domain, ':') !== false) {
+            $cookie_domain = explode(':', $cookie_domain)[0];
+        }
 
         setcookie('arc_bid', $browser_id, [
             'expires' => time() + (30 * DAY_IN_SECONDS), // Long lived
-            'path' => COOKIEPATH,
-            'domain' => COOKIE_DOMAIN,
+            'path' => '/',
+            'domain' => $cookie_domain,
             'secure' => $is_secure,
             'httponly' => true,
-            'samesite' => $samesite_mode,
+            'samesite' => $is_secure ? 'None' : 'Lax',
         ]);
+        
+        error_log("COOKIE DEBUG - Browser ID: $browser_id | New: " . ($is_new_cookie ? 'YES' : 'NO') . " | Domain: $cookie_domain");
 
-        // 2. Link this specific browser/cookie to the Full Hash in Transients
+        // 2. Link this specific browser/cookie to the Full Hash in Transients (ONLY if new)
         $ip = Arcanov_Security_Client_Identifier::get_client_ip();
         $ua = Arcanov_Security_Client_Identifier::get_user_agent();
         $context_key = 'arc_fp_' . md5($ip . $ua . $browser_id);
 
-        set_transient($context_key, $full_hash, 12 * HOUR_IN_SECONDS);
+        // Only update transient if this is a NEW fingerprint
+        if (!$existing_fingerprint) {
+            set_transient($context_key, $full_hash, 12 * HOUR_IN_SECONDS);
+            error_log("TRANSIENT DEBUG - UPDATED Key: $context_key | Hash: " . substr($full_hash, 0, 16) . "...");
+        } else {
+            error_log("TRANSIENT DEBUG - KEEPING existing transient for: " . substr($full_hash, 0, 16) . "...");
+        }
         
         
         // error_log("FINGERPRINT ENDPOINT - Generated hash: " . substr($full_hash, 0, 16) . "...");
@@ -956,14 +982,11 @@ class Arcanov_Security_Unified_Protector {
         // 1. Reset Client ID Cache
         Arcanov_Security_Storage_Manager::reset_client_id_cache();
 
-        // 2. Generate and store token
-        $new_token = Arcanov_Security_CSRF_Challenge::generate();
-
-        // 3. Return response
+        // 2. Return response with CSRF token
         return new WP_REST_Response([
             'success'    => true,
             'message'    => 'Fingerprint established',
-            'csrf_token' => $new_token 
+            'csrf_token' => $existing_token // Use existing/stable token
         ], 200);
     }
 }

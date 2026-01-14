@@ -25,18 +25,13 @@ class Arcanov_Security_Client_Identifier {
             $browser_id = $_COOKIE['arc_bid'] ?? 'no_cookie';
             $ip = self::get_client_ip();
             $ua = self::get_user_agent();
-
-            // error_log("Calculating client ID for IP: $ip, UA: $ua, Browser ID: $browser_id");
             
             // 2. Create context key (IP + UA + Cookie)
             $context_key = 'arc_fp_' . md5($ip . $ua . $browser_id);
-
-            // error_log("Context Key: $context_key");
             
             // 3. Check if this specific browser session has a full hash in memory
             $stored_id = get_transient($context_key);
             if ($stored_id) {
-                // error_log("Stored ID from transient: " . ($stored_id ? $stored_id : 'none'));
                 return $stored_id;
             }
 
@@ -88,14 +83,16 @@ class Arcanov_Security_Client_Identifier {
      * Get PHP-only fingerprint (fallback)
      */
     private static function get_php_only_fingerprint() {
-        return Arcanov_Security_Client_Fingerprint::generate(null)['hash'];
+        // DO NOT auto-store during client ID calculation - only generate hash
+        return Arcanov_Security_Client_Fingerprint::generate(null, false)['hash'];
     }
     
     /**
      * Generate universal fingerprint
      */
     private static function generate_universal_fingerprint($js_fingerprint) {
-        return Arcanov_Security_Client_Fingerprint::generate($js_fingerprint)['hash'];
+        // DO NOT auto-store during client ID calculation - only generate hash
+        return Arcanov_Security_Client_Fingerprint::generate($js_fingerprint, false)['hash'];
     }
     
     /**
