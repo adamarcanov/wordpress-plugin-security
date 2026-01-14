@@ -58,6 +58,16 @@ class Arcanov_Security_Admin_Menu {
             [$this, 'render_banned_ips']
         );
         
+        // NEW: Client Management
+        add_submenu_page(
+            'arcanov-security',
+            'Client Management',
+            'Client Management', 
+            'manage_options',
+            'arcanov-security-clients',
+            [$this, 'render_client_management']
+        );
+        
         // Whitelist
         add_submenu_page(
             'arcanov-security',
@@ -121,6 +131,17 @@ class Arcanov_Security_Admin_Menu {
         }
         
         require_once ARCANOV_SECURITY_PATH . 'admin/views/whitelist.php';
+    }
+    
+    /**
+     * Render client management page
+     */
+    public function render_client_management() {
+        if (!current_user_can('manage_options')) {
+            wp_die(__('You do not have sufficient permissions to access this page.'));
+        }
+        
+        require_once ARCANOV_SECURITY_PATH . 'admin/views/client-management.php';
     }
     
     /**
