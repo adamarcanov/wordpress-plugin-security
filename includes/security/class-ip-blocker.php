@@ -10,12 +10,12 @@ class Arcanov_Security_IP_Blocker {
      * Ban ladder configuration (level => duration in seconds)
      */
     const BAN_LADDER = [
-        1 => 60,      // 2 minutes
-        2 => 120,      // 5 minutes
-        3 => 180,      // 15 minutes
-        4 => 240,    // 3 hours
-        5 => 300,    // 24 hours
-        6 => 360   // 30 days (permanent)
+        1 => 120,      // 2 minutes
+        2 => 300,      // 5 minutes
+        3 => 900,      // 15 minutes
+        4 => 10800,    // 3 hours
+        5 => 86400,    // 24 hours
+        6 => 2592000   // 30 days (permanent)
     ];
     
     /**
