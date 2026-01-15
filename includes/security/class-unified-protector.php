@@ -518,14 +518,14 @@ class Arcanov_Security_Unified_Protector {
             
             Arcanov_Security_Logger::log(
                 'fingerprint_rate_limit_exceeded',
-                'Too many fingerprint attempts from same client',
+                'Too many attempts from same client',
                 'high',
                 ['client_id' => substr($temp_fingerprint, 0, 16) . '...', 'attempts' => $current_attempts]
             );
             
             return new WP_Error(
                 'fingerprint_rate_limit',
-                'Too many fingerprint attempts. Please wait before trying again.',
+                'Too many attempts. Please wait before trying again.',
                 ['status' => 429]
             );
         }
