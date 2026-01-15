@@ -564,7 +564,7 @@ class Arcanov_Security_Unified_Protector {
             error_log("FINGERPRINT SECURITY - Invalid behavioral data structure");
             return new WP_Error(
                 'invalid_fingerprint_data',
-                'Invalid fingerprint data provided',
+                'Invalid data provided',
                 ['status' => 400]
             );
         }
@@ -575,7 +575,7 @@ class Arcanov_Security_Unified_Protector {
             error_log("FINGERPRINT SECURITY - Missing fingerprint object");
             return new WP_Error(
                 'missing_fingerprint',
-                'Fingerprint data is required',
+                'Data is required',
                 ['status' => 400]
             );
         }
@@ -587,7 +587,7 @@ class Arcanov_Security_Unified_Protector {
                 error_log("FINGERPRINT SECURITY - Missing required field: $field");
                 return new WP_Error(
                     'incomplete_fingerprint',
-                    'Incomplete fingerprint data',
+                    'Incomplete data',
                     ['status' => 400]
                 );
             }
@@ -608,7 +608,7 @@ class Arcanov_Security_Unified_Protector {
                 
                 Arcanov_Security_Logger::log(
                     'fingerprint_suspicious_ua',
-                    'Suspicious user agent in fingerprint',
+                    'Suspicious user agent',
                     'high',
                     ['user_agent' => substr($user_agent, 0, 100)]
                 );
@@ -630,7 +630,7 @@ class Arcanov_Security_Unified_Protector {
             
             Arcanov_Security_Logger::log(
                 'fingerprint_duplicate',
-                'Duplicate fingerprint submission detected',
+                'Duplicate submission detected',
                 'medium',
                 ['fingerprint_hash' => substr($fingerprint_hash, 0, 16) . '...']
             );
