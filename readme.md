@@ -25,3 +25,9 @@ curl -X POST https://twoja-domena.com/wp-admin/admin-ajax.php \
 curl https://twoja-domena.com/wp-json/wp/v2/posts \
   -H "User-Agent: curl/7.68.0"
 ```
+
+```
+curl -X POST https://twoja-domena.com/wp-json/arcanov-security/v1/secure-handshake \
+  -d "action=test" \
+  -H "User-Agent: TestBot/1.0"
+```

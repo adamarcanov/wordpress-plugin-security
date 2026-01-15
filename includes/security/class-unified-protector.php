@@ -513,7 +513,7 @@ class Arcanov_Security_Unified_Protector {
         $rate_limit_key = 'fingerprint_rate_' . $temp_fingerprint;
         $current_attempts = get_transient($rate_limit_key) ?: 0;
         
-        if ($current_attempts >= 10) {
+        if ($current_attempts >= 5) {
             error_log("FINGERPRINT SECURITY - Rate limit exceeded for fingerprint: " . substr($temp_fingerprint, 0, 16) . "...");
             
             Arcanov_Security_Logger::log(
