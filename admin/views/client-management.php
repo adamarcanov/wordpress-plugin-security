@@ -226,8 +226,8 @@ $stats = [
                         <th style="width: 90px;">Verification</th>
                         <th style="width: 120px;">Activity</th>
                         <th style="width: 120px;">Time to Decay</th>
+                        <th style="width: 150px;">Origin</th>
                         <th style="width: 130px;">Last Seen</th>
-                        <th style="width: 150px;">Bot Info</th>
                         <th style="width: 180px;">Actions</th>
                     </tr>
                 </thead>
