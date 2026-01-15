@@ -108,11 +108,13 @@ class Arcanov_Security_Database_Manager {
             first_seen DATETIME DEFAULT CURRENT_TIMESTAMP,
             last_seen DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             request_count INT UNSIGNED DEFAULT 1,
+            is_verified TINYINT(1) DEFAULT 0,
             PRIMARY KEY (id),
             UNIQUE KEY unique_fingerprint (fingerprint_hash),
             INDEX idx_client_id (client_id),
             INDEX idx_ip (client_ip),
-            INDEX idx_last_seen (last_seen)
+            INDEX idx_last_seen (last_seen),
+            INDEX idx_verified (is_verified)
         ) {$charset_collate};";
         dbDelta($sql_fingerprints);
         

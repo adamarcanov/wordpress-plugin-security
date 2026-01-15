@@ -531,7 +531,7 @@ class Arcanov_Security_Unified_Protector {
         }
         
         // Increment attempt counter
-        set_transient($rate_limit_key, $current_attempts + 1, 60); // 1 minute
+        set_transient($rate_limit_key, $current_attempts + 1, 5 * 60); // 5 minutes
         
         // 2. Basic request validation - get request data from context
         $request = $context['request_object'] ?? null;

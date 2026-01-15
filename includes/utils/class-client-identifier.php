@@ -83,8 +83,8 @@ class Arcanov_Security_Client_Identifier {
      * Get PHP-only fingerprint (fallback)
      */
     private static function get_php_only_fingerprint() {
-        // DO NOT auto-store during client ID calculation - only generate hash
-        return Arcanov_Security_Client_Fingerprint::generate(null, false)['hash'];
+        // NOW auto-store PHP fingerprints as unverified
+        return Arcanov_Security_Client_Fingerprint::generate(null, true)['hash'];
     }
     
     /**

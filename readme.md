@@ -13,3 +13,15 @@ DELETE FROM wp_arcanov_security_log;DELETE FROM wp_arcanov_security_bans;DELETE 
 ```
 DROP TABLE wp_arcanov_security_storage;
 ```
+
+## security test
+```
+curl -X POST https://twoja-domena.com/wp-admin/admin-ajax.php \
+  -d "action=test" \
+  -H "User-Agent: TestBot/1.0"
+```
+
+```
+curl https://twoja-domena.com/wp-json/wp/v2/posts \
+  -H "User-Agent: curl/7.68.0"
+```

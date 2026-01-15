@@ -59,16 +59,16 @@ if ($status_filter === 'banned') {
     $query_params[] = $current_wp_mysql_time;
 }
 
-// Verification filter
+// Verification filter - now uses is_verified column
 if ($verification_filter === 'verified') {
-    $where_conditions[] = "f.request_count >= 5"; // Assume verified if they made requests
+    $where_conditions[] = "f.is_verified = 1";
 } elseif ($verification_filter === 'unverified') {
-    $where_conditions[] = "(f.request_count IS NULL OR f.request_count < 5)";
+    $where_conditions[] = "f.is_verified = 0";
 }
 
 $where_sql = implode(' AND ', $where_conditions);
 
-// Main client query - combining fingerprints with bans and activity
+// Main client query - simplified with is_verified column
 $clients_query = "
     SELECT 
         f.fingerprint_hash as client_id,
@@ -76,6 +76,7 @@ $clients_query = "
         f.first_seen,
         f.last_seen,
         f.request_count,
+        f.is_verified,
         b.ban_level,
         b.ban_type,
         b.reason as ban_reason,
@@ -83,14 +84,22 @@ $clients_query = "
         b.created_at as ban_created_at,
         w.id as is_whitelisted,
         wf.id as is_fingerprint_whitelisted,
-        COUNT(l.id) as recent_events
+        COUNT(CASE WHEN l.created_at > DATE_SUB(%s, INTERVAL 24 HOUR) THEN l.id END) as recent_events,
+        -- Additional info for unverified clients
+        MAX(CASE WHEN l.event_type LIKE '%unverified%' THEN l.event_type END) as unverified_event_type,
+        MAX(CASE WHEN l.event_type LIKE '%unverified%' THEN 
+            JSON_UNQUOTE(JSON_EXTRACT(l.event_data, '$.route'))
+        END) as target_endpoint,
+        MAX(CASE WHEN l.event_type LIKE '%unverified%' THEN 
+            JSON_UNQUOTE(JSON_EXTRACT(l.event_data, '$.channel'))
+        END) as access_channel,
+        MAX(l.user_agent) as user_agent
     FROM {$wpdb->prefix}arcanov_security_fingerprints f
     LEFT JOIN {$wpdb->prefix}arcanov_security_bans b ON f.fingerprint_hash = b.client_id 
         AND (b.expires_at IS NULL OR b.expires_at > %s)
     LEFT JOIN {$wpdb->prefix}arcanov_security_whitelist w ON f.client_ip = w.client_ip AND w.whitelist_type = 'ip'
     LEFT JOIN {$wpdb->prefix}arcanov_security_whitelist wf ON f.fingerprint_hash = wf.whitelist_value AND wf.whitelist_type = 'fingerprint'
-    LEFT JOIN {$wpdb->prefix}arcanov_security_log l ON f.fingerprint_hash = l.client_id 
-        AND l.created_at > DATE_SUB(%s, INTERVAL 24 HOUR)
+    LEFT JOIN {$wpdb->prefix}arcanov_security_log l ON f.fingerprint_hash = l.client_id
     WHERE $where_sql
     GROUP BY f.fingerprint_hash
     ORDER BY f.last_seen DESC
@@ -109,7 +118,7 @@ if (!empty($query_params)) {
 // Calculate statistics
 $stats = [
     'total_clients' => $wpdb->get_var("SELECT COUNT(DISTINCT fingerprint_hash) FROM {$wpdb->prefix}arcanov_security_fingerprints"),
-    'verified_clients' => $wpdb->get_var("SELECT COUNT(DISTINCT fingerprint_hash) FROM {$wpdb->prefix}arcanov_security_fingerprints WHERE request_count >= 5"),
+    'verified_clients' => $wpdb->get_var("SELECT COUNT(DISTINCT fingerprint_hash) FROM {$wpdb->prefix}arcanov_security_fingerprints WHERE is_verified = 1"),
     'banned_clients' => $wpdb->get_var($wpdb->prepare(
         "SELECT COUNT(DISTINCT client_id) FROM {$wpdb->prefix}arcanov_security_bans WHERE (expires_at IS NULL OR expires_at > %s)",
         current_time('mysql')
@@ -211,20 +220,21 @@ $stats = [
             <table class="wp-list-table widefat fixed striped client-table">
                 <thead>
                     <tr>
-                        <th style="width: 200px;">Client Fingerprint</th>
-                        <th style="width: 120px;">IP Address</th>
-                        <th style="width: 100px;">Status</th>
-                        <th style="width: 100px;">Verification</th>
-                        <th style="width: 140px;">Activity</th>
-                        <th style="width: 130px;">Time to Decay</th>
-                        <th style="width: 150px;">Last Seen</th>
-                        <th style="width: 200px;">Actions</th>
+                        <th style="width: 180px;">Client Fingerprint</th>
+                        <th style="width: 110px;">IP Address</th>
+                        <th style="width: 90px;">Status</th>
+                        <th style="width: 90px;">Verification</th>
+                        <th style="width: 120px;">Activity</th>
+                        <th style="width: 120px;">Time to Decay</th>
+                        <th style="width: 130px;">Last Seen</th>
+                        <th style="width: 150px;">Bot Info</th>
+                        <th style="width: 180px;">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (empty($clients)) : ?>
                         <tr>
-                            <td colspan="8" class="no-clients">
+                            <td colspan="9" class="no-clients">
                                 <span class="dashicons dashicons-search"></span>
                                 <p>No clients found matching your filters.</p>
                             </td>
@@ -235,8 +245,8 @@ $stats = [
                             // Determine status
                             $is_banned = !empty($client->ban_level);
                             $is_whitelisted = !empty($client->is_whitelisted);
-                            // Check actual verification status from storage system
-                            $is_verified = Arcanov_Security_Client_Identifier::is_verified($client->client_id);
+                            // Check actual verification status from database column
+                            $is_verified = !empty($client->is_verified);
                             
                             // NEW: Calculate additional stats
                             $client->max_hits_per_minute = calculate_max_hits_per_minute($client->client_id);  
@@ -345,6 +355,32 @@ $stats = [
                                         <small>Permanent</small>
                                     <?php else : ?>
                                         <span class="no-ban">No ban</span>
+                                    <?php endif; ?>
+                                </td>
+                                
+                                <td class="client-bot-info">
+                                    <?php if (!$is_verified) : ?>
+                                        <div class="bot-info-summary">
+                                            <?php if ($client->target_endpoint) : ?>
+                                                <div class="bot-target">
+                                                    <small><strong>Target:</strong> <?php echo esc_html($client->target_endpoint); ?></small>
+                                                </div>
+                                            <?php endif; ?>
+                                            <?php if ($client->access_channel) : ?>
+                                                <div class="bot-channel">
+                                                    <small><strong>Via:</strong> <?php echo esc_html($client->access_channel); ?></small>
+                                                </div>
+                                            <?php endif; ?>
+                                            <?php if ($client->user_agent) : ?>
+                                                <div class="bot-user-agent">
+                                                    <small title="<?php echo esc_attr($client->user_agent); ?>">
+                                                        <strong>UA:</strong> <?php echo esc_html(substr($client->user_agent, 0, 25) . (strlen($client->user_agent) > 25 ? '...' : '')); ?>
+                                                    </small>
+                                                </div>
+                                            <?php endif; ?>
+                                        </div>
+                                    <?php else : ?>
+                                        <span class="verified-client">✓ Verified Browser</span>
                                     <?php endif; ?>
                                 </td>
                                 
