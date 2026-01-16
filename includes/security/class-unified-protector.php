@@ -22,6 +22,7 @@ class Arcanov_Security_Unified_Protector {
         add_action('init', [__CLASS__, 'protect_direct_posts'], 1);
         
         // === CHANNEL 4: XML-RPC ===
+        // add_filter('xmlrpc_enabled', '__return_false');
         add_filter('xmlrpc_enabled', [__CLASS__, 'protect_xmlrpc'], 1);
         
         // === CHANNEL 5: ADMIN PANEL ===
