@@ -1,15 +1,15 @@
 {
-    "name": "adamarcanov/wordpress-plugin-security",
-    "type": "wordpress-plugin",
-    "description": "Security Manager",
-    "homepage": "https://arcanov.com",
-    "authors": [
-      {
-        "name": "Adam Arcanov",
-        "homepage": "https://github.com/adamarcanov"
-      }
-    ],
-    "require": {
-      "php": ">=7.4"
+  "name": "adamarcanov/wordpress-plugin-security",
+  "type": "wordpress-plugin",
+  "description": "Security Manager",
+  "homepage": "https://arcanov.com",
+  "authors": [
+    {
+      "name": "Adam Arcanov",
+      "homepage": "https://github.com/adamarcanov"
     }
+  ],
+  "require": {
+    "php": ">=7.4"
   }
+}
