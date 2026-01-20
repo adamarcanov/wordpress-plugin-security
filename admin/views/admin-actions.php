@@ -14,7 +14,8 @@ $admin_action_types = [
     'admin_whitelist_added',
     'admin_whitelist_removed',
     'admin_manual_unban',
-    'admin_permanent_ban_deleted'
+    'admin_permanent_ban_deleted',
+    'admin_search_bots_update'
 ];
 
 $placeholders = implode(',', array_fill(0, count($admin_action_types), '%s'));
@@ -97,6 +98,20 @@ function format_admin_action_details($action, $event_data) {
             
             return $details;
             
+        case 'admin_search_bots_update':
+            $count = $event_data['count'] ?? 0;
+            $details = "Updated $count search bot(s)";
+            
+            // Use same detailed_changes format as settings
+            if (isset($event_data['detailed_changes']) && !empty($event_data['detailed_changes'])) {
+                $details .= "\n\nChanges made:";
+                foreach ($event_data['detailed_changes'] as $change) {
+                    $details .= "\n• " . $change['field'] . ": " . $change['from'] . " → " . $change['to'];
+                }
+            }
+            
+            return $details;
+            
         case 'admin_whitelist_added':
             $ip = $event_data['whitelist_ip'] ?? 'Unknown';
             return "Added IP: $ip";
@@ -135,7 +150,8 @@ function format_action_type($action_type) {
         'admin_whitelist_added' => '✅ Whitelist Added',
         'admin_whitelist_removed' => '❌ Whitelist Removed',
         'admin_manual_unban' => '🔓 Manual Unban',
-        'admin_permanent_ban_deleted' => '🗑️ Ban Deleted'
+        'admin_permanent_ban_deleted' => '🗑️ Ban Deleted',
+        'admin_search_bots_update' => '🤖 Search Bots Updated'
     ];
     
     return $types[$action_type] ?? '📋 Admin Action';
@@ -229,33 +245,26 @@ function format_action_type($action_type) {
         <div class="panel-content">
             <h3>ℹ️ About Admin Actions</h3>
             <p>This page tracks all administrative actions performed by WordPress administrators. These logs are <strong>read-only</strong> for security reasons.</p>
-            <p><strong>🔒 Security:</strong> Admin action logs can only be deleted via WP-CLI to prevent tampering.</p>
-            <p><strong>📊 Tracked Actions:</strong> Plugin activation/deactivation, settings changes, whitelist management, manual unbans, and permanent ban deletions.</p>
         </div>
     </div>
     
     <!-- Admin Actions Table -->
-    <div class="admin-actions-panel">
+    <div class="arcanov-panel admin-actions-panel">
         <div class="panel-header">
-            <h2>📋 Administrative Actions Log</h2>
-            <span class="actions-count">
-                <?php echo number_format($total_actions); ?> total actions
-                <?php if ($user_filter): ?>
-                    • Filtered by: <?php echo esc_html($user_filter); ?>
-                <?php endif; ?>
-            </span>
+            <h2>📋 Admin Actions Log</h2>
+            <span class="actions-count"><?php echo number_format($total_actions); ?> total actions</span>
         </div>
         
-        <div class="panel-content">
-            <table class="wp-list-table widefat fixed striped admin-actions-table">
+        <div class="admin-actions-table">
+            <table class="wp-list-table widefat fixed striped">
                 <thead>
                     <tr>
-                        <th style="width: 140px;">Date & Time</th>
-                        <th style="width: 120px;">Administrator</th>
-                        <th style="width: 160px;">Action Type</th>
+                        <th style="width: 120px;">Date & Time</th>
+                        <th style="width: 180px;">Administrator</th>
+                        <th style="width: 150px;">Action Type</th>
                         <th>Details</th>
-                        <th style="width: 130px;">IP Address</th>
-                        <th style="width: 120px;">Device</th>
+                        <th style="width: 100px;">IP Address</th>
+                        <th style="width: 100px;">Device</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -306,7 +315,7 @@ function format_action_type($action_type) {
                                     
                                     <small><?php echo esc_html($main_detail); ?></small>
                                     
-                                    <?php if ($action->event_type === 'admin_settings_changed' && !empty($detail_lines)) : ?>
+                                    <?php if (($action->event_type === 'admin_settings_changed' || $action->event_type === 'admin_search_bots_update') && !empty($detail_lines)) : ?>
                                         <div style="margin-top: 8px; font-size: 12px; color: #666;">
                                             <?php foreach ($detail_lines as $line) : ?>
                                                 <?php if (trim($line)) : ?>

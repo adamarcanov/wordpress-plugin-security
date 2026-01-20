@@ -13,7 +13,7 @@ if (isset($_POST['save_bot_settings']) && check_admin_referer('arcanov_save_bots
     
     $all_existing_bots = Arcanov_Security_Search_Bots_Manager::get_all_bots();
     $enabled_bots_from_post = isset($_POST['enabled_bots']) ? $_POST['enabled_bots'] : [];
-    $changes_details = [];
+    $detailed_changes = [];
     
     foreach ($all_existing_bots as $bot) {
         $should_be_enabled = array_key_exists($bot->id, $enabled_bots_from_post);
@@ -21,12 +21,18 @@ if (isset($_POST['save_bot_settings']) && check_admin_referer('arcanov_save_bots
         
         if ($is_currently_enabled !== $should_be_enabled) {
             Arcanov_Security_Search_Bots_Manager::toggle_bot($bot->id, $should_be_enabled ? 1 : 0);
-            $changes_details[] = sprintf('%s: %s', $bot->bot_name, $should_be_enabled ? 'Enabled' : 'Disabled');
+            
+            // Use same format as settings.php
+            $detailed_changes[] = [
+                'field' => $bot->bot_name,
+                'from' => $is_currently_enabled ? 'Enabled' : 'Disabled',
+                'to' => $should_be_enabled ? 'Enabled' : 'Disabled'
+            ];
         }
     }
     
-    // One comprehensive log for all changes
-    if (!empty($changes_details) && class_exists('Arcanov_Security_Logger')) {
+    // One comprehensive log for all changes (same format as settings.php)
+    if (!empty($detailed_changes) && class_exists('Arcanov_Security_Logger')) {
         Arcanov_Security_Logger::log(
             'admin_search_bots_update',
             'Updated Search Bots configuration',
@@ -34,13 +40,14 @@ if (isset($_POST['save_bot_settings']) && check_admin_referer('arcanov_save_bots
             [
                 'admin_user_id' => get_current_user_id(),
                 'admin_username' => wp_get_current_user()->user_login,
-                'count' => count($changes_details),
-                'changes' => $changes_details
+                'admin_display_name' => wp_get_current_user()->display_name,
+                'count' => count($detailed_changes),
+                'detailed_changes' => $detailed_changes  // Same format as settings
             ]
         );
     }
     
-    echo '<div class="notice notice-success is-dismissible"><p>Settings saved successfully. Updated ' . count($changes_details) . ' bots.</p></div>';
+    echo '<div class="notice notice-success is-dismissible"><p>Settings saved successfully. Updated ' . count($detailed_changes) . ' bots.</p></div>';
 }
 
 // ---------------------------------------------------------
