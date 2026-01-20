@@ -2,6 +2,7 @@
 * admin_plugin_activated
 * admin_plugin_deactivated
 * admin_settings_changed
+* admin_search_bots_update
 * admin_whitelist_added
 * admin_whitelist_removed
 * admin_manual_unban
