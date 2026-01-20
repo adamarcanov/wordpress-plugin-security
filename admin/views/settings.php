@@ -3,6 +3,57 @@
  * Settings View
  */
 
+/**
+ * Helper function to get human-readable field descriptions
+ */
+function get_field_description($field_key) {
+    $descriptions = [
+        'enabled' => 'Master Security Switch',
+        'ip_blocker_enabled' => 'IP Blocker',
+        'rate_limit_enabled' => 'Rate Limiting',
+        'rate_limit_grace_period' => 'Rate Limit Grace Period',
+        'rate_limit_max' => 'Max Requests Per Window',
+        'rate_limit_window' => 'Rate Limit Window (seconds)',
+        'csrf_enabled' => 'CSRF Protection',
+        'csrf_max_age' => 'CSRF Token Max Age',
+        'honeypot_enabled' => 'Honeypot Detection',
+        'timing_enabled' => 'Timing Analysis',
+        'timing_min' => 'Minimum Form Time (seconds)',
+        'timing_max' => 'Maximum Form Time (seconds)',
+        'behavioral_enabled' => 'Behavioral Analysis',
+        'behavioral_min_interactions' => 'Min Required Interactions',
+        'behavioral_min_timespan' => 'Min Interaction Timespan (ms)',
+        'fingerprinting_enabled' => 'Device Fingerprinting',
+        'recaptcha_enabled' => 'reCAPTCHA',
+        'recaptcha_site_key' => 'reCAPTCHA Site Key',
+        'recaptcha_secret_key' => 'reCAPTCHA Secret Key',
+        'recaptcha_threshold' => 'reCAPTCHA Score Threshold',
+        'threat_detection_enabled' => 'Threat Detection',
+        'log_retention_days' => 'Log Retention Days'
+    ];
+    
+    return $descriptions[$field_key] ?? ucwords(str_replace('_', ' ', $field_key));
+}
+
+/**
+ * Helper function to format values for display
+ */
+function format_value_for_display($value) {
+    if (is_bool($value)) {
+        return $value ? 'Enabled' : 'Disabled';
+    }
+    
+    if ($value === '' || $value === null) {
+        return '(empty)';
+    }
+    
+    if (is_numeric($value)) {
+        return (string)$value;
+    }
+    
+    return (string)$value;
+}
+
 // Handle form submission
 if (isset($_POST['arcanov_security_save_settings']) && check_admin_referer('arcanov_security_settings')) {
     $settings = [];
@@ -30,28 +81,50 @@ if (isset($_POST['arcanov_security_save_settings']) && check_admin_referer('arca
     $settings['recaptcha_threshold'] = floatval($_POST['recaptcha_threshold'] ?? 0.5);
     $settings['threat_detection_enabled'] = isset($_POST['threat_detection_enabled']);
     $settings['log_retention_days'] = absint($_POST['log_retention_days'] ?? 30);
-    
+
     // Sanitize and save
     $sanitized = Arcanov_Security_Settings_Manager::sanitize($settings);
     
-    // Get current settings for comparison
+    // Get current settings for comparison BEFORE saving
     $current_settings = Arcanov_Security_Settings_Manager::get_all();
     
-    if (Arcanov_Security_Settings_Manager::update_multiple($sanitized)) {
-        // Log settings changes for admin actions
+    // Save settings and get statistics
+    $save_result = Arcanov_Security_Settings_Manager::update_multiple($sanitized);
+    
+    // Always successful now, but with statistics
+    $attempted = $save_result['attempted'];
+    $changed = $save_result['changed'];
+    $changed_keys = $save_result['changed_keys'];
+    
+    // Only log admin action if something actually changed
+    if ($changed > 0) {
+        // Build changed fields for logging with detailed information
         $changed_fields = [];
-        foreach ($sanitized as $key => $new_value) {
+        $detailed_changes = [];
+        
+        foreach ($changed_keys as $key) {
             $old_value = $current_settings[$key] ?? null;
-            if ($old_value !== $new_value) {
-                $changed_fields[$key] = [
-                    'old' => $old_value,
-                    'new' => $new_value
-                ];
-            }
+            $new_value = $sanitized[$key];
+            
+            $changed_fields[$key] = [
+                'old' => $old_value,
+                'new' => $new_value
+            ];
+            
+            // Create human-readable descriptions
+            $field_description = get_field_description($key);
+            $old_status = format_value_for_display($old_value);
+            $new_status = format_value_for_display($new_value);
+            
+            $detailed_changes[] = [
+                'field' => $field_description,
+                'from' => $old_status,
+                'to' => $new_status
+            ];
         }
         
-        // Only log if something actually changed
-        if (!empty($changed_fields)) {
+        // Log the admin action
+        try {
             Arcanov_Security_Logger::log(
                 'admin_settings_changed',
                 'Security settings updated by admin',
@@ -61,18 +134,24 @@ if (isset($_POST['arcanov_security_save_settings']) && check_admin_referer('arca
                     'admin_username' => wp_get_current_user()->user_login,
                     'admin_display_name' => wp_get_current_user()->display_name,
                     'changed_fields' => $changed_fields,
-                    'fields_count' => count($changed_fields)
+                    'detailed_changes' => $detailed_changes,
+                    'fields_count' => $changed
                 ]
             );
+            error_log("Arcanov Security: Successfully logged $changed setting changes");
+        } catch (Exception $e) {
+            error_log('Arcanov Security: Failed to log settings change: ' . $e->getMessage());
         }
         
-        echo '<div class="notice notice-success is-dismissible"><p>Settings saved successfully.</p></div>';
+        // Show success message with change count  
+        echo '<div class="notice notice-success is-dismissible"><p>Settings saved successfully! Updated ' . $changed . ' of ' . $attempted . ' settings.</p></div>';
     } else {
-        echo '<div class="notice notice-error is-dismissible"><p>Failed to save settings.</p></div>';
+        // No changes made
+        echo '<div class="notice notice-info is-dismissible"><p>Settings verified - no changes needed (all values already correct).</p></div>';
     }
 }
 
-// Get current settings
+// Get current settings (AFTER any form processing)
 $settings = Arcanov_Security_Settings_Manager::get_all();
 
 ?>

@@ -85,7 +85,17 @@ function format_admin_action_details($action, $event_data) {
     switch ($action) {
         case 'admin_settings_changed':
             $fields_count = $event_data['fields_count'] ?? 0;
-            return "Modified $fields_count setting(s)";
+            $details = "Modified $fields_count setting(s)";
+            
+            // Add detailed changes if available
+            if (isset($event_data['detailed_changes']) && !empty($event_data['detailed_changes'])) {
+                $details .= "\n\nChanges made:";
+                foreach ($event_data['detailed_changes'] as $change) {
+                    $details .= "\n• " . $change['field'] . ": " . $change['from'] . " → " . $change['to'];
+                }
+            }
+            
+            return $details;
             
         case 'admin_whitelist_added':
             $ip = $event_data['whitelist_ip'] ?? 'Unknown';
@@ -288,7 +298,23 @@ function format_action_type($action_type) {
                                 <td class="action-details">
                                     <strong><?php echo esc_html($action->message); ?></strong>
                                     <br>
-                                    <small><?php echo esc_html(format_admin_action_details($action->event_type, $event_data)); ?></small>
+                                    <?php 
+                                    $detail_text = format_admin_action_details($action->event_type, $event_data);
+                                    $detail_lines = explode("\n", $detail_text);
+                                    $main_detail = array_shift($detail_lines);
+                                    ?>
+                                    
+                                    <small><?php echo esc_html($main_detail); ?></small>
+                                    
+                                    <?php if ($action->event_type === 'admin_settings_changed' && !empty($detail_lines)) : ?>
+                                        <div style="margin-top: 8px; font-size: 12px; color: #666;">
+                                            <?php foreach ($detail_lines as $line) : ?>
+                                                <?php if (trim($line)) : ?>
+                                                    <div><?php echo esc_html($line); ?></div>
+                                                <?php endif; ?>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php endif; ?>
                                 </td>
                                 
                                 <td class="action-ip">
