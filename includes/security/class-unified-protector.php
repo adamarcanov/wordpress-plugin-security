@@ -304,15 +304,15 @@ class Arcanov_Security_Unified_Protector {
                 }
             }
             
-            // Skip all other layers in admin
-            Arcanov_Security_Logger::log(
-                'admin_minimal_security',
-                'Admin request processed with minimal security',
-                'info',
-                ['channel' => $channel, 'route' => $route],
-                $client_id,
-                $is_verified
-            );
+            // // Skip all other layers in admin
+            // Arcanov_Security_Logger::log(
+            //     'admin_minimal_security',
+            //     'Admin request processed with minimal security',
+            //     'info',
+            //     ['channel' => $channel, 'route' => $route],
+            //     $client_id,
+            //     $is_verified
+            // );
             
             return $context['original_result'] ?? null;
         }
@@ -975,18 +975,18 @@ class Arcanov_Security_Unified_Protector {
         
         error_log("FINGERPRINT ENDPOINT - Client marked as verified");
         
-        // Log successful fingerprint establishment
-        Arcanov_Security_Logger::log(
-            'fingerprint_established',
-            'Client fingerprint successfully established',
-            'info',
-            [
-                'fingerprint_hash' => substr($full_hash, 0, 16) . '...',
-                'components_count' => count($behavioral['fingerprint'])
-            ],
-            $full_hash,
-            true // now verified
-        );
+        // // Log successful fingerprint establishment
+        // Arcanov_Security_Logger::log(
+        //     'fingerprint_established',
+        //     'Client fingerprint successfully established',
+        //     'info',
+        //     [
+        //         'fingerprint_hash' => substr($full_hash, 0, 16) . '...',
+        //         'components_count' => count($behavioral['fingerprint'])
+        //     ],
+        //     $full_hash,
+        //     true // now verified
+        // );
 
         // 1. Reset Client ID Cache
         Arcanov_Security_Storage_Manager::reset_client_id_cache();
