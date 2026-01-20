@@ -201,6 +201,9 @@ class Arcanov_Security_Search_Bots_Manager {
         global $wpdb;
         $table = $wpdb->prefix . 'arcanov_security_search_bots';
         
+        // Debug logging
+        error_log("TOGGLE_BOT DEBUG - Input: ID=$bot_id, Enabled=" . ($enabled ? 'true' : 'false'));
+        
         // Get bot info before update
         $bot = $wpdb->get_row($wpdb->prepare(
             "SELECT * FROM {$table} WHERE id = %d",
@@ -208,8 +211,11 @@ class Arcanov_Security_Search_Bots_Manager {
         ));
         
         if (!$bot) {
+            error_log("TOGGLE_BOT DEBUG - Bot not found with ID: $bot_id");
             return false;
         }
+        
+        error_log("TOGGLE_BOT DEBUG - Found bot: " . $bot->bot_name . " (current status: " . ($bot->is_enabled ? 'enabled' : 'disabled') . ")");
         
         $result = $wpdb->update(
             $table,
@@ -218,6 +224,11 @@ class Arcanov_Security_Search_Bots_Manager {
             ['%d'],
             ['%d']
         );
+        
+        error_log("TOGGLE_BOT DEBUG - Database update result: " . ($result !== false ? 'SUCCESS' : 'FAILED'));
+        if ($result === false) {
+            error_log("TOGGLE_BOT DEBUG - Database error: " . $wpdb->last_error);
+        }
         
         // Log admin action
         if ($result && class_exists('Arcanov_Security_Logger')) {

@@ -11,7 +11,13 @@ if (isset($_POST['toggle_bot']) && check_admin_referer('arcanov_security_bots_to
     $bot_id = absint($_POST['bot_id']);
     $enabled = isset($_POST['enabled']) ? 1 : 0;
     
+    // Debug logging
+    error_log("SEARCH BOTS DEBUG - Toggle request: Bot ID=$bot_id, Enabled=$enabled");
+    error_log("SEARCH BOTS DEBUG - POST data: " . print_r($_POST, true));
+    
     $result = Arcanov_Security_Search_Bots_Manager::toggle_bot($bot_id, $enabled);
+    
+    error_log("SEARCH BOTS DEBUG - Toggle result: " . ($result ? 'SUCCESS' : 'FAILED'));
     
     if ($result) {
         echo '<div class="notice notice-success is-dismissible"><p>Bot status updated successfully.</p></div>';
@@ -188,14 +194,22 @@ $default_count = count(array_filter($all_bots, function($bot) { return $bot->is_
                                         <?php wp_nonce_field('arcanov_security_bots_toggle'); ?>
                                         <input type="hidden" name="bot_id" value="<?php echo esc_attr($bot->id); ?>">
                                         
-                                        <label class="toggle-switch">
-                                            <input type="checkbox" name="enabled" value="1" 
-                                                   <?php checked($bot->is_enabled); ?>
-                                                   onchange="this.form.submit()">
-                                            <span class="toggle-slider"></span>
-                                        </label>
-                                        
-                                        <button type="submit" name="toggle_bot" style="display: none;"></button>
+                                        <?php if ($bot->is_enabled) : ?>
+                                            <!-- Bot is enabled - clicking will disable it -->
+                                            <button type="submit" name="toggle_bot" 
+                                                    class="button button-secondary button-small"
+                                                    style="background: #46b450; color: white; border-color: #46b450;">
+                                                ✅ Enabled
+                                            </button>
+                                        <?php else : ?>
+                                            <!-- Bot is disabled - clicking will enable it -->
+                                            <input type="hidden" name="enabled" value="1">
+                                            <button type="submit" name="toggle_bot" 
+                                                    class="button button-secondary button-small"
+                                                    style="background: #dc3232; color: white; border-color: #dc3232;">
+                                                ❌ Disabled
+                                            </button>
+                                        <?php endif; ?>
                                     </form>
                                 </td>
                                 <td>
