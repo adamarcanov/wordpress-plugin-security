@@ -11,52 +11,36 @@ require_once ARCANOV_SECURITY_PATH . 'includes/class-search-bots-manager.php';
 // ---------------------------------------------------------
 if (isset($_POST['save_bot_settings']) && check_admin_referer('arcanov_save_bots_settings')) {
     
-    // Get all current bots to compare states
     $all_existing_bots = Arcanov_Security_Search_Bots_Manager::get_all_bots();
-    $updated_count = 0;
-    $changes_details = []; // Array to store detailed changes for the logger
-    
-    // Get enabled bots from POST (format: [id => "1", id => "1"])
     $enabled_bots_from_post = isset($_POST['enabled_bots']) ? $_POST['enabled_bots'] : [];
+    $changes_details = [];
     
     foreach ($all_existing_bots as $bot) {
-        // Determine intended state: key exists in POST = enabled, missing = disabled
         $should_be_enabled = array_key_exists($bot->id, $enabled_bots_from_post);
         $is_currently_enabled = (bool)$bot->is_enabled;
         
-        // Only update if state actually changed
         if ($is_currently_enabled !== $should_be_enabled) {
-            // Call toggle_bot with $log_action = false to prevent spamming individual logs
-            // We will send one summary log at the end
-            Arcanov_Security_Search_Bots_Manager::toggle_bot($bot->id, $should_be_enabled ? 1 : 0, false);
-            
-            $updated_count++;
-            
-            // Record change for the summary log
-            $changes_details[] = sprintf(
-                '%s: %s', 
-                $bot->bot_name, 
-                $should_be_enabled ? 'Enabled' : 'Disabled'
-            );
+            Arcanov_Security_Search_Bots_Manager::toggle_bot($bot->id, $should_be_enabled ? 1 : 0);
+            $changes_details[] = sprintf('%s: %s', $bot->bot_name, $should_be_enabled ? 'Enabled' : 'Disabled');
         }
     }
     
-    // --- LOGGING (Consistent with settings.php) ---
-    if ($updated_count > 0 && class_exists('Arcanov_Security_Logger')) {
+    // One comprehensive log for all changes
+    if (!empty($changes_details) && class_exists('Arcanov_Security_Logger')) {
         Arcanov_Security_Logger::log(
-            'admin_search_bots_update', // Action ID
-            'Updated Search Bots configuration', // Message
-            'info', // Level
+            'admin_search_bots_update',
+            'Updated Search Bots configuration',
+            'info',
             [
                 'admin_user_id' => get_current_user_id(),
                 'admin_username' => wp_get_current_user()->user_login,
-                'count' => $updated_count,
-                'changes' => $changes_details // Pass array of strings
+                'count' => count($changes_details),
+                'changes' => $changes_details
             ]
         );
     }
     
-    echo '<div class="notice notice-success is-dismissible"><p>Settings saved successfully. Updated ' . $updated_count . ' bots.</p></div>';
+    echo '<div class="notice notice-success is-dismissible"><p>Settings saved successfully. Updated ' . count($changes_details) . ' bots.</p></div>';
 }
 
 // ---------------------------------------------------------

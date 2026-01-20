@@ -195,6 +195,7 @@ class Arcanov_Security_Search_Bots_Manager {
      * 
      * @param int $bot_id Bot ID
      * @param bool $enabled New enabled status
+     * @param bool $log_action Whether to log this action (default: true)
      * @return bool Success
      */
     public static function toggle_bot($bot_id, $enabled) {
@@ -228,25 +229,6 @@ class Arcanov_Security_Search_Bots_Manager {
         error_log("TOGGLE_BOT DEBUG - Database update result: " . ($result !== false ? 'SUCCESS' : 'FAILED'));
         if ($result === false) {
             error_log("TOGGLE_BOT DEBUG - Database error: " . $wpdb->last_error);
-        }
-        
-        // Log admin action
-        if ($result && class_exists('Arcanov_Security_Logger')) {
-            Arcanov_Security_Logger::log(
-                'admin_search_bot_toggled',
-                'Search bot ' . ($enabled ? 'enabled' : 'disabled'),
-                'info',
-                [
-                    'admin_user_id' => get_current_user_id(),
-                    'admin_username' => wp_get_current_user()->user_login,
-                    'admin_display_name' => wp_get_current_user()->display_name,
-                    'bot_id' => $bot_id,
-                    'bot_name' => $bot->bot_name,
-                    'domain' => $bot->domain,
-                    'previous_status' => $bot->is_enabled ? 'enabled' : 'disabled',
-                    'new_status' => $enabled ? 'enabled' : 'disabled'
-                ]
-            );
         }
         
         return $result !== false;
