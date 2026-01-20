@@ -68,6 +68,16 @@ class Arcanov_Security_Admin_Menu {
             [$this, 'render_whitelist']
         );
         
+        // Search Bots Management
+        add_submenu_page(
+            'arcanov-security-clients',   // Parent slug
+            'Search Bots',
+            'Search Bots',
+            'manage_options',
+            'arcanov-security-search-bots',
+            [$this, 'render_search_bots']
+        );
+        
         // Settings
         add_submenu_page(
             'arcanov-security-clients',   // Parent slug
@@ -121,6 +131,17 @@ class Arcanov_Security_Admin_Menu {
         }
         
         require_once ARCANOV_SECURITY_PATH . 'admin/views/whitelist.php';
+    }
+    
+    /**
+     * Render search bots page
+     */
+    public function render_search_bots() {
+        if (!current_user_can('manage_options')) {
+            wp_die(__('You do not have sufficient permissions to access this page.'));
+        }
+        
+        require_once ARCANOV_SECURITY_PATH . 'admin/views/search-bots.php';
     }
     
     /**

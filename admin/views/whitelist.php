@@ -1,50 +1,39 @@
 <?php
 /**
- * IP Whitelist View
+ * Whitelist View - Multi-type support (IP, Domain, Fingerprint)
  */
 
 global $wpdb;
 
 // Handle add to whitelist
 if (isset($_POST['add_to_whitelist']) && check_admin_referer('arcanov_security_whitelist_add')) {
-    $ip = sanitize_text_field($_POST['whitelist_ip']);
+    $whitelist_type = sanitize_text_field($_POST['whitelist_type'] ?? 'ip');
+    $whitelist_value = sanitize_text_field($_POST['whitelist_value']);
     $reason = sanitize_text_field($_POST['whitelist_reason']);
     
-    // Validate IP
-    if (!filter_var($ip, FILTER_VALIDATE_IP)) {
-        echo '<div class="notice notice-error is-dismissible"><p>Invalid IP address.</p></div>';
-    } else {
-        // Insert into whitelist
-        $result = $wpdb->insert(
-            $wpdb->prefix . 'arcanov_security_whitelist',
+    // Use the Whitelist Manager for proper validation and insertion
+    $result = Arcanov_Security_Whitelist_Manager::add($whitelist_type, $whitelist_value, $reason);
+    
+    if (!is_wp_error($result)) {
+        // Log admin action
+        Arcanov_Security_Logger::log(
+            'admin_whitelist_added',
+            ucfirst($whitelist_type) . ' added to whitelist by admin',
+            'info',
             [
-                'client_ip' => $ip,
+                'admin_user_id' => get_current_user_id(),
+                'admin_username' => wp_get_current_user()->user_login,
+                'admin_display_name' => wp_get_current_user()->display_name,
+                'whitelist_type' => $whitelist_type,
+                'whitelist_value' => $whitelist_value,
                 'reason' => $reason,
-                'added_by' => get_current_user_id()
-            ],
-            ['%s', '%s', '%d']
+                'whitelist_id' => $result
+            ]
         );
         
-        if ($result) {
-            // Log admin action
-            Arcanov_Security_Logger::log(
-                'admin_whitelist_added',
-                'IP address added to whitelist by admin',
-                'info',
-                [
-                    'admin_user_id' => get_current_user_id(),
-                    'admin_username' => wp_get_current_user()->user_login,
-                    'admin_display_name' => wp_get_current_user()->display_name,
-                    'whitelist_ip' => $ip,
-                    'reason' => $reason,
-                    'whitelist_id' => $wpdb->insert_id
-                ]
-            );
-            
-            echo '<div class="notice notice-success is-dismissible"><p>IP added to whitelist successfully.</p></div>';
-        } else {
-            echo '<div class="notice notice-error is-dismissible"><p>Failed to add IP to whitelist. It may already exist.</p></div>';
-        }
+        echo '<div class="notice notice-success is-dismissible"><p>' . ucfirst($whitelist_type) . ' added to whitelist successfully.</p></div>';
+    } else {
+        echo '<div class="notice notice-error is-dismissible"><p>Failed to add to whitelist: ' . $result->get_error_message() . '</p></div>';
     }
 }
 
@@ -52,56 +41,54 @@ if (isset($_POST['add_to_whitelist']) && check_admin_referer('arcanov_security_w
 if (isset($_POST['remove_from_whitelist']) && check_admin_referer('arcanov_security_whitelist_remove')) {
     $id = absint($_POST['whitelist_id']);
     
-    // Get the IP info before deletion for logging
+    // Get the entry info before deletion for logging
     $whitelist_entry = $wpdb->get_row($wpdb->prepare(
         "SELECT * FROM {$wpdb->prefix}arcanov_security_whitelist WHERE id = %d",
         $id
     ));
     
-    $result = $wpdb->delete(
-        $wpdb->prefix . 'arcanov_security_whitelist',
-        ['id' => $id],
-        ['%d']
-    );
-    
-    if ($result && $whitelist_entry) {
-        // Log admin action
-        Arcanov_Security_Logger::log(
-            'admin_whitelist_removed',
-            'IP address removed from whitelist by admin',
-            'info',
-            [
-                'admin_user_id' => get_current_user_id(),
-                'admin_username' => wp_get_current_user()->user_login,
-                'admin_display_name' => wp_get_current_user()->display_name,
-                'whitelist_ip' => $whitelist_entry->client_ip,
-                'reason' => $whitelist_entry->reason,
-                'whitelist_id' => $id,
-                'originally_added_by' => $whitelist_entry->added_by
-            ]
-        );
+    if ($whitelist_entry) {
+        $result = Arcanov_Security_Whitelist_Manager::remove($id);
         
-        echo '<div class="notice notice-success is-dismissible"><p>IP removed from whitelist successfully.</p></div>';
-    } else {
-        echo '<div class="notice notice-error is-dismissible"><p>Failed to remove IP from whitelist.</p></div>';
+        if ($result) {
+            // Log admin action
+            Arcanov_Security_Logger::log(
+                'admin_whitelist_removed',
+                ucfirst($whitelist_entry->whitelist_type) . ' removed from whitelist by admin',
+                'info',
+                [
+                    'admin_user_id' => get_current_user_id(),
+                    'admin_username' => wp_get_current_user()->user_login,
+                    'admin_display_name' => wp_get_current_user()->display_name,
+                    'whitelist_type' => $whitelist_entry->whitelist_type,
+                    'whitelist_value' => $whitelist_entry->whitelist_value,
+                    'whitelist_ip' => $whitelist_entry->client_ip,
+                    'reason' => $whitelist_entry->reason,
+                    'originally_added_by' => $whitelist_entry->added_by
+                ]
+            );
+            
+            echo '<div class="notice notice-success is-dismissible"><p>Entry removed from whitelist successfully.</p></div>';
+        } else {
+            echo '<div class="notice notice-error is-dismissible"><p>Failed to remove entry from whitelist.</p></div>';
+        }
     }
 }
 
-// Get all whitelisted IPs
-$whitelisted_ips = $wpdb->get_results(
-    "SELECT w.*, u.display_name as added_by_name
-     FROM {$wpdb->prefix}arcanov_security_whitelist w
-     LEFT JOIN {$wpdb->users} u ON w.added_by = u.ID
-     ORDER BY w.created_at DESC"
-);
+// Get all whitelist entries
+$whitelist_entries = Arcanov_Security_Whitelist_Manager::get_all();
 
 ?>
 
 <div class="wrap arcanov-security-admin">
     <h1>
         <span class="dashicons dashicons-yes-alt"></span>
-        IP Whitelist
+        Security Whitelist
     </h1>
+    
+    <p class="description">
+        Manage trusted IPs, domains, and device fingerprints that bypass security checks.
+    </p>
     
     <!-- Statistics -->
     <div class="arcanov-stats-grid" style="margin: 20px 0;">
@@ -110,41 +97,77 @@ $whitelisted_ips = $wpdb->get_results(
                 <span class="dashicons dashicons-shield"></span>
             </div>
             <div class="stat-content">
-                <h3><?php echo count($whitelisted_ips); ?></h3>
-                <p>Whitelisted IPs</p>
+                <h3><?php echo count($whitelist_entries); ?></h3>
+                <p>Whitelist Entries</p>
             </div>
         </div>
         
         <div class="arcanov-stat-card">
-            <div class="stat-icon blocked">
-                <span class="dashicons dashicons-info"></span>
+            <div class="stat-icon success">
+                <span class="dashicons dashicons-admin-site"></span>
             </div>
             <div class="stat-content">
-                <h3 style="font-size: 18px;">Bypass All</h3>
-                <p>Security Checks</p>
+                <h3>
+                    <?php 
+                    $domains = array_filter($whitelist_entries, function($entry) {
+                        return $entry->whitelist_type === 'domain';
+                    });
+                    echo count($domains);
+                    ?>
+                </h3>
+                <p>Domains</p>
+            </div>
+        </div>
+        
+        <div class="arcanov-stat-card">
+            <div class="stat-icon warning">
+                <span class="dashicons dashicons-admin-network"></span>
+            </div>
+            <div class="stat-content">
+                <h3>
+                    <?php 
+                    $ips = array_filter($whitelist_entries, function($entry) {
+                        return $entry->whitelist_type === 'ip';
+                    });
+                    echo count($ips);
+                    ?>
+                </h3>
+                <p>IP Addresses</p>
             </div>
         </div>
     </div>
     
     <!-- Add to Whitelist Form -->
-    <div class="arcanov-panel" style="margin-top: 20px;">
+    <div class="arcanov-panel">
         <div class="panel-header">
-            <h2>Add IP to Whitelist</h2>
+            <h2>Add to Whitelist</h2>
         </div>
         <div class="panel-content">
-            <form method="post" style="max-width: 600px;">
+            <form method="post">
                 <?php wp_nonce_field('arcanov_security_whitelist_add'); ?>
                 
                 <table class="form-table">
                     <tr>
                         <th scope="row">
-                            <label for="whitelist_ip">IP Address *</label>
+                            <label for="whitelist_type">Type</label>
                         </th>
                         <td>
-                            <input type="text" name="whitelist_ip" id="whitelist_ip" 
-                                   class="regular-text" placeholder="192.168.1.1" required>
-                            <p class="description">
-                                Enter the IP address to whitelist (IPv4 or IPv6).
+                            <select name="whitelist_type" id="whitelist_type" required onchange="updatePlaceholder()">
+                                <option value="ip">IP Address</option>
+                                <option value="domain">Domain</option>
+                                <option value="fingerprint">Device Fingerprint</option>
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row">
+                            <label for="whitelist_value">Value</label>
+                        </th>
+                        <td>
+                            <input type="text" name="whitelist_value" id="whitelist_value" 
+                                   class="regular-text" placeholder="192.168.1.100" required>
+                            <p class="description" id="value_description">
+                                Enter the IP address to whitelist (e.g., 192.168.1.100).
                             </p>
                         </td>
                     </tr>
@@ -156,7 +179,7 @@ $whitelisted_ips = $wpdb->get_results(
                             <input type="text" name="whitelist_reason" id="whitelist_reason" 
                                    class="regular-text" placeholder="e.g., Company office, Admin user">
                             <p class="description">
-                                Optional note about why this IP is whitelisted.
+                                Optional note about why this entry is whitelisted.
                             </p>
                         </td>
                     </tr>
@@ -171,16 +194,17 @@ $whitelisted_ips = $wpdb->get_results(
         </div>
     </div>
     
-    <!-- Whitelisted IPs Table -->
+    <!-- Whitelist Entries Table -->
     <div class="arcanov-panel" style="margin-top: 20px;">
         <div class="panel-header">
-            <h2>Whitelisted IPs</h2>
+            <h2>Whitelist Entries</h2>
         </div>
         <div class="panel-content" style="padding: 0;">
             <table class="wp-list-table widefat fixed striped">
                 <thead>
                     <tr>
-                        <th style="width: 150px;">IP Address</th>
+                        <th style="width: 80px;">Type</th>
+                        <th style="width: 200px;">Value</th>
                         <th>Reason</th>
                         <th style="width: 150px;">Added By</th>
                         <th style="width: 150px;">Added On</th>
@@ -188,26 +212,38 @@ $whitelisted_ips = $wpdb->get_results(
                     </tr>
                 </thead>
                 <tbody>
-                    <?php if (empty($whitelisted_ips)) : ?>
+                    <?php if (empty($whitelist_entries)) : ?>
                         <tr>
-                            <td colspan="5" style="text-align: center; padding: 40px;">
+                            <td colspan="6" style="text-align: center; padding: 40px;">
                                 <span class="dashicons dashicons-info" style="font-size: 48px; color: #00a0d2;"></span>
                                 <p style="margin-top: 10px;">
-                                    No whitelisted IPs yet. Add trusted IPs above to bypass security checks.
+                                    No whitelist entries yet. Add trusted IPs, domains, or fingerprints above.
                                 </p>
                             </td>
                         </tr>
                     <?php else : ?>
-                        <?php foreach ($whitelisted_ips as $entry) : ?>
+                        <?php foreach ($whitelist_entries as $entry) : ?>
                             <tr>
                                 <td>
+                                    <span class="type-badge type-<?php echo esc_attr($entry->whitelist_type); ?>">
+                                        <?php echo esc_html(strtoupper($entry->whitelist_type)); ?>
+                                    </span>
+                                </td>
+                                <td>
                                     <code style="font-size: 14px; font-weight: 600;">
-                                        <?php echo esc_html($entry->client_ip); ?>
+                                        <?php 
+                                        // Display appropriate value based on type
+                                        if ($entry->whitelist_type === 'ip') {
+                                            echo esc_html($entry->client_ip ?: $entry->whitelist_value);
+                                        } else {
+                                            echo esc_html($entry->whitelist_value);
+                                        }
+                                        ?>
                                     </code>
-                                    <?php if ($entry->fingerprint_hash) : ?>
+                                    <?php if ($entry->whitelist_type === 'fingerprint') : ?>
                                         <br>
                                         <small style="color: #666;" title="<?php echo esc_attr($entry->fingerprint_hash); ?>">
-                                            FP: <?php echo esc_html(substr($entry->fingerprint_hash, 0, 12)); ?>...
+                                            FP: <?php echo esc_html(substr($entry->fingerprint_hash ?: '', 0, 12)); ?>...
                                         </small>
                                     <?php endif; ?>
                                 </td>
@@ -220,18 +256,16 @@ $whitelisted_ips = $wpdb->get_results(
                                 </td>
                                 <td>
                                     <?php if ($entry->added_by_name) : ?>
-                                        <?php echo esc_html($entry->added_by_name); ?>
+                                        <strong><?php echo esc_html($entry->added_by_name); ?></strong>
                                     <?php else : ?>
-                                        <em>Unknown</em>
+                                        <em>System</em>
                                     <?php endif; ?>
                                 </td>
                                 <td>
-                                    <?php echo esc_html(date('Y-m-d H:i', strtotime($entry->created_at))); ?>
+                                    <?php echo esc_html(date('M j, Y', strtotime($entry->created_at))); ?>
                                     <br>
                                     <small style="color: #666;">
-                                        (<?php echo esc_html(
-                                            human_time_diff(strtotime($entry->created_at), current_time('timestamp'))
-                                        ); ?> ago)
+                                        <?php echo esc_html(date('H:i:s', strtotime($entry->created_at))); ?>
                                     </small>
                                 </td>
                                 <td>
@@ -239,7 +273,8 @@ $whitelisted_ips = $wpdb->get_results(
                                         <?php wp_nonce_field('arcanov_security_whitelist_remove'); ?>
                                         <input type="hidden" name="whitelist_id" value="<?php echo esc_attr($entry->id); ?>">
                                         <button type="submit" name="remove_from_whitelist" 
-                                                class="button button-small button-link-delete remove-whitelist">
+                                                class="button button-secondary button-small"
+                                                onclick="return confirm('Are you sure you want to remove this entry from the whitelist?')">
                                             Remove
                                         </button>
                                     </form>
@@ -252,89 +287,53 @@ $whitelisted_ips = $wpdb->get_results(
         </div>
     </div>
     
-    <!-- Warning Notice -->
-    <div class="notice notice-warning" style="margin-top: 20px;">
-        <p>
-            <strong>Warning:</strong> Whitelisted IPs completely bypass all security checks including:
-        </p>
-        <ul style="margin-left: 20px; list-style-type: disc;">
-            <li>IP Blocking</li>
-            <li>Rate Limiting</li>
-            <li>CSRF Protection</li>
-            <li>Honeypot Detection</li>
-            <li>Behavioral Analysis</li>
-            <li>Threat Detection</li>
-        </ul>
-        <p>
-            Only whitelist IPs you completely trust (e.g., your office, known admins, monitoring services).
-        </p>
-    </div>
-    
-    <!-- Helpful Tips -->
-    <div class="arcanov-panel" style="margin-top: 20px;">
-        <div class="panel-header">
-            <h2>Common Use Cases</h2>
-        </div>
-        <div class="panel-content">
-            <h3>When to Whitelist:</h3>
-            <ul style="list-style-type: disc; margin-left: 20px;">
-                <li><strong>Your office IP:</strong> Prevent accidentally banning your own team</li>
-                <li><strong>Monitoring services:</strong> Uptime monitors (Pingdom, UptimeRobot, etc.)</li>
-                <li><strong>Payment gateways:</strong> PayPal, Stripe webhooks</li>
-                <li><strong>API consumers:</strong> Trusted third-party services</li>
-                <li><strong>Development IPs:</strong> Your local testing environment</li>
-            </ul>
-            
-            <h3 style="margin-top: 20px;">When NOT to Whitelist:</h3>
-            <ul style="list-style-type: disc; margin-left: 20px;">
-                <li>Unknown IPs requesting access</li>
-                <li>Mobile users (IPs change frequently)</li>
-                <li>Shared hosting IPs</li>
-                <li>VPN/Proxy IPs</li>
-            </ul>
-            
-            <h3 style="margin-top: 20px;">Finding Your IP:</h3>
-            <p>
-                Your current IP address: 
-                <code style="font-size: 14px; font-weight: 600; background: #f0f0f0; padding: 4px 8px; border-radius: 3px;">
-                    <?php echo esc_html(Arcanov_Security_Client_Identifier::get_client_ip()); ?>
-                </code>
-                <button type="button" class="button button-small" id="copy-my-ip">Copy</button>
-            </p>
-        </div>
-    </div>
-    
 </div>
 
+<style>
+.type-badge {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: bold;
+    text-transform: uppercase;
+}
+
+.type-ip {
+    background: #e3f2fd;
+    color: #1565c0;
+}
+
+.type-domain {
+    background: #e8f5e8;
+    color: #2e7d32;
+}
+
+.type-fingerprint {
+    background: #fff3e0;
+    color: #ef6c00;
+}
+</style>
+
 <script>
-jQuery(document).ready(function($) {
-    // Confirm removal
-    $('.remove-whitelist').closest('form').on('submit', function() {
-        return confirm('Are you sure you want to remove this IP from the whitelist?');
-    });
+function updatePlaceholder() {
+    const type = document.getElementById('whitelist_type').value;
+    const input = document.getElementById('whitelist_value');
+    const description = document.getElementById('value_description');
     
-    // Copy IP button
-    $('#copy-my-ip').on('click', function() {
-        const ip = '<?php echo esc_js(Arcanov_Security_Client_Identifier::get_client_ip()); ?>';
-        
-        // Create temporary input
-        const temp = $('<input>');
-        $('body').append(temp);
-        temp.val(ip).select();
-        document.execCommand('copy');
-        temp.remove();
-        
-        // Show feedback
-        $(this).text('Copied!');
-        setTimeout(() => {
-            $(this).text('Copy');
-        }, 2000);
-    });
-    
-    // Auto-fill IP when clicking "Copy"
-    $('#copy-my-ip').on('click', function() {
-        const ip = '<?php echo esc_js(Arcanov_Security_Client_Identifier::get_client_ip()); ?>';
-        $('#whitelist_ip').val(ip);
-    });
-});
+    switch(type) {
+        case 'ip':
+            input.placeholder = '192.168.1.100';
+            description.textContent = 'Enter the IP address to whitelist (e.g., 192.168.1.100).';
+            break;
+        case 'domain':
+            input.placeholder = 'example.com';
+            description.textContent = 'Enter the domain to whitelist (e.g., googlebot.com, example.com).';
+            break;
+        case 'fingerprint':
+            input.placeholder = 'abc123def456...';
+            description.textContent = 'Enter the device fingerprint hash to whitelist (64-character hash).';
+            break;
+    }
+}
 </script>

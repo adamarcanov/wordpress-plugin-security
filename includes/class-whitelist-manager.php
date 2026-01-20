@@ -153,7 +153,7 @@ class Arcanov_Security_Whitelist_Manager {
     public static function is_domain_whitelisted($domain) {
         global $wpdb;
         
-        // Check exact domain match
+        // Check manual domain whitelist (existing functionality)
         $count = $wpdb->get_var($wpdb->prepare(
             "SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_whitelist 
              WHERE whitelist_type = 'domain' AND whitelist_value = %s",
@@ -164,7 +164,7 @@ class Arcanov_Security_Whitelist_Manager {
             return true;
         }
         
-        // Check subdomain matches (e.g., if google.com is whitelisted, allow googlebot.com)
+        // Check subdomain matches (existing functionality)
         $domains = $wpdb->get_col(
             "SELECT whitelist_value FROM {$wpdb->prefix}arcanov_security_whitelist 
              WHERE whitelist_type = 'domain'"
@@ -172,6 +172,13 @@ class Arcanov_Security_Whitelist_Manager {
         
         foreach ($domains as $whitelisted_domain) {
             if (strpos($domain, $whitelisted_domain) !== false) {
+                return true;
+            }
+        }
+        
+        // Check enabled search bots
+        if (class_exists('Arcanov_Security_Search_Bots_Manager')) {
+            if (Arcanov_Security_Search_Bots_Manager::is_bot_domain_whitelisted($domain)) {
                 return true;
             }
         }

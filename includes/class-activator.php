@@ -6,9 +6,9 @@ class Arcanov_Security_Activator {
     
     public static function activate() {
         require_once ARCANOV_SECURITY_PATH . 'includes/class-database-manager.php';
-        require_once ARCANOV_SECURITY_PATH . 'includes/class-whitelist-manager.php';
+        require_once ARCANOV_SECURITY_PATH . 'includes/class-search-bots-manager.php';
         
-        // Create database tables (new structure)
+        // Create database tables (includes new search bots table)
         Arcanov_Security_Database_Manager::create_tables();
         
         // Initialize cleanup timestamp  
@@ -16,8 +16,8 @@ class Arcanov_Security_Activator {
             add_option('arcanov_security_last_cleanup', time());
         }
         
-        // Install default search engine domains
-        $search_engines = Arcanov_Security_Whitelist_Manager::install_default_search_engines();
+        // Install default search bots (persistent settings)
+        $search_bots = Arcanov_Security_Search_Bots_Manager::install_default_bots();
         
         // Set default options
         self::set_default_options();
@@ -38,7 +38,7 @@ class Arcanov_Security_Activator {
                 'admin_user_id' => get_current_user_id(),
                 'admin_username' => wp_get_current_user()->user_login,
                 'admin_display_name' => wp_get_current_user()->display_name,
-                'search_engines_added' => $search_engines,
+                'search_bots_installed' => $search_bots,
                 'plugin_version' => ARCANOV_SECURITY_VERSION
             ]
         );

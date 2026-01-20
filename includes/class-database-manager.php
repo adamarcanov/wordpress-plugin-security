@@ -151,6 +151,25 @@ class Arcanov_Security_Database_Manager {
         ) {$charset_collate};";
         dbDelta($sql_threat_details);
         
+        // Table 6: Search Bots Configuration
+        $table_search_bots = $wpdb->prefix . 'arcanov_security_search_bots';
+        $sql_search_bots = "CREATE TABLE {$table_search_bots} (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            bot_name VARCHAR(100) NOT NULL,
+            domain VARCHAR(255) NOT NULL,
+            description VARCHAR(255),
+            is_enabled TINYINT(1) DEFAULT 1,
+            is_default TINYINT(1) DEFAULT 1,
+            added_by BIGINT UNSIGNED,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY unique_bot_domain (domain),
+            INDEX idx_enabled (is_enabled),
+            INDEX idx_default (is_default)
+        ) {$charset_collate};";
+        dbDelta($sql_search_bots);
+        
         // Add optimized indexes for performance
         self::add_performance_indexes();
         
