@@ -1,3 +1,76 @@
+## admin actions
+* admin_plugin_activated
+* admin_plugin_deactivated
+* admin_settings_changed
+* admin_whitelist_added
+* admin_whitelist_removed
+* admin_manual_unban
+* admin_permanent_ban_deleted
+
+## clearing admin actions with WP CLI
+```
+# Cleanup by time
+wp arcanov admin-actions cleanup --days=90
+wp arcanov admin-actions cleanup --days=30
+wp arcanov admin-actions cleanup --days=365
+
+# Targeted deletion
+wp arcanov admin-actions delete --id=123
+wp arcanov admin-actions delete --user=john_doe
+wp arcanov admin-actions delete --type=admin_settings_changed
+
+# Nuclear options
+wp arcanov admin-actions purge --yes
+wp arcanov admin-actions reset --yes --force
+
+# Info & export
+wp arcanov admin-actions stats
+wp arcanov admin-actions list --days=7
+wp arcanov admin-actions export --format=csv --file=admin_actions.csv
+
+# Safety
+wp arcanov admin-actions cleanup --days=30 --dry-run
+wp arcanov admin-actions backup --file=backup.sql
+```
+
+## client actions
+```
+# Blocking & Bans
+ip_blocked
+strike_added
+
+# Rate Limiting  
+rate_limit_exceeded
+fingerprint_rate_limit_exceeded
+
+# Security Layers
+csrf_validation_failed
+honeypot_filled
+form_too_fast
+no_user_interaction
+
+# Threat Detection
+threat_detected
+sql_injection
+xss_attempt
+path_traversal
+command_injection
+
+# Fingerprinting
+fingerprint_established
+fingerprint_security_passed
+fingerprint_suspicious_ua
+fingerprint_duplicate
+
+# System Events
+unified_security_passed
+unverified_blocked_rest_api
+unverified_blocked_direct_post
+
+# Maintenance
+database_cleanup
+```
+
 ## plugin version change after changes
 po każdej zmianie trzeba aktualizować ARCANOV_SECURITY_VERSION
 
@@ -18,6 +91,10 @@ DROP TABLE wp_arcanov_security_storage;
 ```
 
 ## security test
+```
+/wp-json/wp/v2/users
+```
+
 ```
 curl -X POST http://twoja-domena.com/wp-admin/admin-ajax.php \
   -d "action=test" \

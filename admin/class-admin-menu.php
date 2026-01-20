@@ -48,6 +48,16 @@ class Arcanov_Security_Admin_Menu {
             [$this, 'render_permanent_bans']
         );
         
+        // Admin Actions 
+        add_submenu_page(
+            'arcanov-security-clients',   // Parent slug
+            'Admin Actions',
+            'Admin Actions',
+            'manage_options',
+            'arcanov-security-admin-actions',
+            [$this, 'render_admin_actions']
+        );
+        
         // Whitelist
         add_submenu_page(
             'arcanov-security-clients',   // Parent slug
@@ -89,6 +99,17 @@ class Arcanov_Security_Admin_Menu {
         }
         
         require_once ARCANOV_SECURITY_PATH . 'admin/views/permanent-bans.php';
+    }
+    
+    /**
+     * Render admin actions page
+     */
+    public function render_admin_actions() {
+        if (!current_user_can('manage_options')) {
+            wp_die(__('You do not have sufficient permissions to access this page.'));
+        }
+        
+        require_once ARCANOV_SECURITY_PATH . 'admin/views/admin-actions.php';
     }
     
     /**

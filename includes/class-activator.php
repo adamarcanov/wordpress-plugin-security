@@ -28,9 +28,16 @@ class Arcanov_Security_Activator {
         // Log activation
         if (class_exists('Arcanov_Security_Logger')) {
             Arcanov_Security_Logger::log(
-                'plugin_activated',
-                "Arcanov Security activated. Added {$search_engines} default search engines.",
-                'info'
+                'admin_plugin_activated',
+                "Arcanov Security plugin activated by admin",
+                'info',
+                [
+                    'admin_user_id' => get_current_user_id(),
+                    'admin_username' => wp_get_current_user()->user_login,
+                    'admin_display_name' => wp_get_current_user()->display_name,
+                    'search_engines_added' => $search_engines,
+                    'plugin_version' => ARCANOV_SECURITY_VERSION
+                ]
             );
         }
     }

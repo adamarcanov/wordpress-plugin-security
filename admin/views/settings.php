@@ -34,7 +34,38 @@ if (isset($_POST['arcanov_security_save_settings']) && check_admin_referer('arca
     // Sanitize and save
     $sanitized = Arcanov_Security_Settings_Manager::sanitize($settings);
     
+    // Get current settings for comparison
+    $current_settings = Arcanov_Security_Settings_Manager::get_all();
+    
     if (Arcanov_Security_Settings_Manager::update_multiple($sanitized)) {
+        // Log settings changes for admin actions
+        $changed_fields = [];
+        foreach ($sanitized as $key => $new_value) {
+            $old_value = $current_settings[$key] ?? null;
+            if ($old_value !== $new_value) {
+                $changed_fields[$key] = [
+                    'old' => $old_value,
+                    'new' => $new_value
+                ];
+            }
+        }
+        
+        // Only log if something actually changed
+        if (!empty($changed_fields)) {
+            Arcanov_Security_Logger::log(
+                'admin_settings_changed',
+                'Security settings updated by admin',
+                'info',
+                [
+                    'admin_user_id' => get_current_user_id(),
+                    'admin_username' => wp_get_current_user()->user_login,
+                    'admin_display_name' => wp_get_current_user()->display_name,
+                    'changed_fields' => $changed_fields,
+                    'fields_count' => count($changed_fields)
+                ]
+            );
+        }
+        
         echo '<div class="notice notice-success is-dismissible"><p>Settings saved successfully.</p></div>';
     } else {
         echo '<div class="notice notice-error is-dismissible"><p>Failed to save settings.</p></div>';

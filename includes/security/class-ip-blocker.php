@@ -42,10 +42,10 @@ class Arcanov_Security_IP_Blocker {
         'no_user_interaction' => 2,      // Headless browsers
         
         // Security threats start at Level 3-5 (aggressive!)
-        'sql_injection' => 3,            // Serious attack → 15 minutes
-        'xss_attempt' => 3,              // Serious attack → 15 minutes
-        'path_traversal' => 4,           // Very serious → 3 hours
-        'command_injection' => 5,        // Extremely serious → 24 hours
+        'sql_injection' => 3,            // Serious attack â†’ 15 minutes
+        'xss_attempt' => 3,              // Serious attack â†’ 15 minutes
+        'path_traversal' => 4,           // Very serious â†’ 3 hours
+        'command_injection' => 5,        // Extremely serious â†’ 24 hours
         'threat_detected' => 3,          // Generic security threat
         
         // Default
@@ -247,7 +247,7 @@ class Arcanov_Security_IP_Blocker {
             if ($time_since_last_ban >= $total_decay_time) {
                 $current_level = max(1, $last_ban->ban_level - 1); // Absolute minimum is 1
                 $current_level = min($current_level, $max_level); // Safety: max is dynamic
-                error_log("STRIKE DEBUG - Decay applied to current level: {$last_ban->ban_level} → {$current_level} (waited {$time_since_last_ban}s >= {$total_decay_time}s)");
+                error_log("STRIKE DEBUG - Decay applied to current level: {$last_ban->ban_level} â†’ {$current_level} (waited {$time_since_last_ban}s >= {$total_decay_time}s)");
             } else {
                 $current_level = min($current_level, $max_level); // Safety check
                 error_log("STRIKE DEBUG - No decay applied: {$current_level} (waited only {$time_since_last_ban}s < {$total_decay_time}s)");
@@ -275,7 +275,7 @@ class Arcanov_Security_IP_Blocker {
                 
                 // SPECIAL CASE: Only Level 6 can go to Level 7 (permanent)
                 if ($current_level >= ($max_level - 1)) { // Level 6 or higher
-                    $new_level = min($current_level + 1, $max_level); // Allow Level 6 → Level 7
+                    $new_level = min($current_level + 1, $max_level); // Allow Level 6 â†’ Level 7
                     error_log("STRIKE DEBUG - Level 6+ escalation: {$current_level} + 1 = {$new_level} (permanent path)");
                 }
                 
@@ -362,6 +362,15 @@ class Arcanov_Security_IP_Blocker {
     public static function unban($client_id) {
         global $wpdb;
         
+        // Get ban info before deletion for logging
+        $ban_info = $wpdb->get_row($wpdb->prepare(
+            "SELECT * FROM {$wpdb->prefix}arcanov_security_bans 
+             WHERE client_id = %s 
+             ORDER BY created_at DESC 
+             LIMIT 1",
+            $client_id
+        ));
+        
         $result = $wpdb->query($wpdb->prepare(
             "DELETE FROM {$wpdb->prefix}arcanov_security_bans 
              WHERE client_id = %s",
@@ -369,11 +378,20 @@ class Arcanov_Security_IP_Blocker {
         ));
         
         if ($result) {
+            // Enhanced admin logging
             Arcanov_Security_Logger::log(
-                'manual_unban',
-                'Client manually unbanned',
+                'admin_manual_unban',
+                'Client manually unbanned by admin',
                 'info',
-                ['client_id' => $client_id]
+                [
+                    'admin_user_id' => get_current_user_id(),
+                    'admin_username' => wp_get_current_user()->user_login,
+                    'admin_display_name' => wp_get_current_user()->display_name,
+                    'unbanned_client_id' => $client_id,
+                    'previous_ban_level' => $ban_info ? $ban_info->ban_level : null,
+                    'previous_ban_reason' => $ban_info ? $ban_info->reason : null,
+                    'ban_created_at' => $ban_info ? $ban_info->created_at : null
+                ]
             );
         }
         

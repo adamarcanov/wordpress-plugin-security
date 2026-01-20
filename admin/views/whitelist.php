@@ -26,6 +26,21 @@ if (isset($_POST['add_to_whitelist']) && check_admin_referer('arcanov_security_w
         );
         
         if ($result) {
+            // Log admin action
+            Arcanov_Security_Logger::log(
+                'admin_whitelist_added',
+                'IP address added to whitelist by admin',
+                'info',
+                [
+                    'admin_user_id' => get_current_user_id(),
+                    'admin_username' => wp_get_current_user()->user_login,
+                    'admin_display_name' => wp_get_current_user()->display_name,
+                    'whitelist_ip' => $ip,
+                    'reason' => $reason,
+                    'whitelist_id' => $wpdb->insert_id
+                ]
+            );
+            
             echo '<div class="notice notice-success is-dismissible"><p>IP added to whitelist successfully.</p></div>';
         } else {
             echo '<div class="notice notice-error is-dismissible"><p>Failed to add IP to whitelist. It may already exist.</p></div>';
@@ -37,13 +52,35 @@ if (isset($_POST['add_to_whitelist']) && check_admin_referer('arcanov_security_w
 if (isset($_POST['remove_from_whitelist']) && check_admin_referer('arcanov_security_whitelist_remove')) {
     $id = absint($_POST['whitelist_id']);
     
+    // Get the IP info before deletion for logging
+    $whitelist_entry = $wpdb->get_row($wpdb->prepare(
+        "SELECT * FROM {$wpdb->prefix}arcanov_security_whitelist WHERE id = %d",
+        $id
+    ));
+    
     $result = $wpdb->delete(
         $wpdb->prefix . 'arcanov_security_whitelist',
         ['id' => $id],
         ['%d']
     );
     
-    if ($result) {
+    if ($result && $whitelist_entry) {
+        // Log admin action
+        Arcanov_Security_Logger::log(
+            'admin_whitelist_removed',
+            'IP address removed from whitelist by admin',
+            'info',
+            [
+                'admin_user_id' => get_current_user_id(),
+                'admin_username' => wp_get_current_user()->user_login,
+                'admin_display_name' => wp_get_current_user()->display_name,
+                'whitelist_ip' => $whitelist_entry->client_ip,
+                'reason' => $whitelist_entry->reason,
+                'whitelist_id' => $id,
+                'originally_added_by' => $whitelist_entry->added_by
+            ]
+        );
+        
         echo '<div class="notice notice-success is-dismissible"><p>IP removed from whitelist successfully.</p></div>';
     } else {
         echo '<div class="notice notice-error is-dismissible"><p>Failed to remove IP from whitelist.</p></div>';
