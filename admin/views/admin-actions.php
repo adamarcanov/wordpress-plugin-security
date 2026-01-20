@@ -15,7 +15,9 @@ $admin_action_types = [
     'admin_whitelist_removed',
     'admin_manual_unban',
     'admin_permanent_ban_deleted',
-    'admin_search_bots_update'
+    'admin_search_bots_update',
+    'admin_search_bot_added',
+    'admin_search_bot_deleted'
 ];
 
 $placeholders = implode(',', array_fill(0, count($admin_action_types), '%s'));
@@ -112,6 +114,16 @@ function format_admin_action_details($action, $event_data) {
             
             return $details;
             
+        case 'admin_search_bot_added':
+            $name = $event_data['bot_name'] ?? 'Unknown';
+            $domain = $event_data['domain'] ?? '';
+            return "Added search bot: $name" . ($domain ? " ($domain)" : "");
+            
+        case 'admin_search_bot_deleted':
+            $name = $event_data['bot_name'] ?? 'Unknown';
+            $domain = $event_data['domain'] ?? '';
+            return "Deleted search bot: $name" . ($domain ? " ($domain)" : "");
+            
         case 'admin_whitelist_added':
             $ip = $event_data['whitelist_ip'] ?? 'Unknown';
             return "Added IP: $ip";
@@ -151,7 +163,9 @@ function format_action_type($action_type) {
         'admin_whitelist_removed' => '❌ Whitelist Removed',
         'admin_manual_unban' => '🔓 Manual Unban',
         'admin_permanent_ban_deleted' => '🗑️ Ban Deleted',
-        'admin_search_bots_update' => '🤖 Search Bots Updated'
+        'admin_search_bots_update' => '🤖 Search Bots Updated',
+        'admin_search_bot_added' => '➕ Search Bot Added',
+        'admin_search_bot_deleted' => '➖ Search Bot Deleted'
     ];
     
     return $types[$action_type] ?? '📋 Admin Action';
