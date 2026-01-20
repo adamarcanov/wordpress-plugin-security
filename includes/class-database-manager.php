@@ -147,8 +147,7 @@ class Arcanov_Security_Database_Manager {
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
             INDEX idx_log_id (log_id),
-            INDEX idx_created_at (created_at),
-            FOREIGN KEY (log_id) REFERENCES {$table_log}(id) ON DELETE CASCADE
+            INDEX idx_created_at (created_at)
         ) {$charset_collate};";
         dbDelta($sql_threat_details);
         

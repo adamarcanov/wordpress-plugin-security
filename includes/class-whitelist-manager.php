@@ -238,17 +238,27 @@ class Arcanov_Security_Whitelist_Manager {
      * @return int Number of domains added
      */
     public static function install_default_search_engines() {
+        global $wpdb;
         $added = 0;
         
         foreach (self::DEFAULT_SEARCH_ENGINES as $domain => $description) {
-            $result = self::add(
-                self::TYPE_DOMAIN,
-                $domain,
-                "Default search engine: {$description}"
-            );
+            // Check if domain already exists
+            $exists = $wpdb->get_var($wpdb->prepare(
+                "SELECT id FROM {$wpdb->prefix}arcanov_security_whitelist 
+                 WHERE whitelist_type = 'domain' AND whitelist_value = %s",
+                $domain
+            ));
             
-            if (!is_wp_error($result)) {
-                $added++;
+            if (!$exists) {
+                $result = self::add(
+                    self::TYPE_DOMAIN,
+                    $domain,
+                    "Default search engine: {$description}"
+                );
+                
+                if (!is_wp_error($result)) {
+                    $added++;
+                }
             }
         }
         
