@@ -97,6 +97,7 @@ $clients_query = "
         f.last_seen,
         f.request_count,
         f.is_verified,
+        f.fingerprint_data,
         b.ban_level,
         b.ban_type,
         b.reason as ban_reason,
@@ -135,11 +136,26 @@ if (!empty($query_params)) {
     $clients = $wpdb->get_results($wpdb->prepare($clients_query, $current_time, $current_time));
 }
 
-// ATOMIC CHANGE: Add domain resolution for each client
+// ATOMIC CHANGE: Add domain resolution and user-agent extraction for each client  
 foreach ($clients as $client) {
     // Get reverse DNS domain - simple and fast
     $domain = gethostbyaddr($client->client_ip);
     $client->domain = ($domain !== $client->client_ip) ? $domain : 'No DNS';
+    
+    // Extract user-agent from fingerprint_data
+    $client->user_agent_display = null;
+    if ($client->fingerprint_data) {
+        $fingerprint_data = json_decode($client->fingerprint_data, true);
+        $ua = $fingerprint_data['last_user_agent'] ?? $fingerprint_data['user_agent'] ?? null;
+        
+        if ($ua) {
+            // Shorten long user agents
+            if (strlen($ua) > 50) {
+                $ua = substr($ua, 0, 47) . '...';
+            }
+            $client->user_agent_display = $ua;
+        }
+    }
 }
 
 // Calculate statistics
@@ -456,10 +472,13 @@ $stats = [
                                                         <small><strong>Target:</strong> <?php echo esc_html($client->target_endpoint); ?></small>
                                                     </div>
                                                 <?php endif; ?>
-                                                <?php if ($client->user_agent) : ?>
+                                                
+                                                <?php 
+                                                // Show user-agent from fingerprint_data
+                                                if (!empty($client->user_agent_display)) : ?>
                                                     <div class="detail-item">
-                                                        <small title="<?php echo esc_attr($client->user_agent); ?>">
-                                                            <strong>UA:</strong> <?php echo esc_html(substr($client->user_agent, 0, 30) . (strlen($client->user_agent) > 30 ? '...' : '')); ?>
+                                                        <small title="<?php echo esc_attr($client->user_agent_display); ?>">
+                                                            <strong>UA:</strong> <?php echo esc_html($client->user_agent_display); ?>
                                                         </small>
                                                     </div>
                                                 <?php endif; ?>

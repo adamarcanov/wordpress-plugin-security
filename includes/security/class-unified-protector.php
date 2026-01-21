@@ -28,8 +28,8 @@ class Arcanov_Security_Unified_Protector {
         // === CHANNEL 5: ADMIN PANEL ===
         add_action('admin_init', [__CLASS__, 'protect_admin_actions'], 1);
         
-        // === CHANNEL 6: ALL REQUESTS (including curl, wget, etc.) ===
-        add_action('template_redirect', [__CLASS__, 'log_all_requests'], 1);
+        // === CHANNEL 6: ALL REQUESTS (lightweight counting only) ===
+        add_action('template_redirect', [__CLASS__, 'count_all_requests'], 1);
     }
     
     /**
@@ -133,9 +133,9 @@ class Arcanov_Security_Unified_Protector {
     }
     
     /**
-     * CHANNEL 6: ALL REQUESTS Logging (including curl, wget, etc.)
+     * CHANNEL 6: REQUEST COUNTING (lightweight, no logging)
      */
-    public static function log_all_requests() {
+    public static function count_all_requests() {
         // Skip if already processed by other channels
         if (defined('REST_REQUEST') || 
             defined('DOING_AJAX') || 
@@ -144,41 +144,92 @@ class Arcanov_Security_Unified_Protector {
         }
         
         $request_uri = $_SERVER['REQUEST_URI'] ?? '/';
-        $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
-        $user_agent = $_SERVER['HTTP_USER_AGENT'] ?? '';
         
-        // Skip WordPress internal files and assets
+        // Skip static files and unimportant requests
         if (self::should_skip_logging($request_uri)) {
             return;
         }
         
-        // Simple fingerprinting for non-JS clients (curl, wget, etc.)
+        // Simple fingerprinting for request counting
         $client_id = Arcanov_Security_Client_Identifier::get_client_id();
         $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
         
-        // Create or update fingerprint record
-        self::ensure_fingerprint_exists($client_id, $client_ip, $method, $request_uri, $user_agent);
+        // Create or update fingerprint record (lightweight)
+        self::update_fingerprint_counter($client_id, $client_ip, $_SERVER['HTTP_USER_AGENT'] ?? '');
         
-        // Log the request
-        Arcanov_Security_Logger::log(
-            'general_request',
-            "General request: {$method} {$request_uri}",
-            'info',
-            [
-                'method' => $method,
-                'uri' => $request_uri,
-                'user_agent' => $user_agent,
-                'is_curl' => self::is_curl_request($user_agent),
-                'is_bot' => self::is_bot_request($user_agent),
-                'query_params' => $_GET,
-                'post_params' => $_POST ? array_keys($_POST) : [] // Only keys for privacy
-            ],
-            $client_id
-        );
+        // 🎯 FUTURE ANALYTICS HOOK (currently disabled)
+        $enable_analytics = get_option('arcanov_security_analytics_enabled', false);
+        if ($enable_analytics) {
+            // TODO: Implement analytics logging
+            // self::log_analytics_data($client_id, $request_uri, $_SERVER);
+        }
     }
     
     /**
-     * Check if request should be skipped from logging
+     * Lightweight fingerprint update - only counters, no logging
+     */
+    private static function update_fingerprint_counter($client_id, $client_ip, $user_agent) {
+        global $wpdb;
+        
+        // Pre-calculate flags for efficiency  
+        $is_curl = self::is_curl_request($user_agent);
+        $is_bot = self::is_bot_request($user_agent);
+        
+        // Check if fingerprint exists
+        $existing = $wpdb->get_var($wpdb->prepare(
+            "SELECT id FROM {$wpdb->prefix}arcanov_security_fingerprints 
+             WHERE fingerprint_hash = %s",
+            $client_id
+        ));
+        
+        if (!$existing) {
+            // Create minimal fingerprint record
+            $basic_data = [
+                'user_agent' => $user_agent,
+                'ip' => $client_ip,
+                'is_curl' => $is_curl,
+                'is_bot' => $is_bot,
+                'created_via' => 'lightweight_counter'
+            ];
+            
+            $wpdb->insert(
+                $wpdb->prefix . 'arcanov_security_fingerprints',
+                [
+                    'fingerprint_hash' => $client_id,
+                    'client_id' => $client_id,
+                    'client_ip' => $client_ip,
+                    'fingerprint_data' => json_encode($basic_data),
+                    'first_seen' => current_time('mysql'),
+                    'last_seen' => current_time('mysql'),
+                    'request_count' => 1,
+                    'is_verified' => 0 // GET requests are not verified by default
+                ]
+            );
+        } else {
+            // Update counters and user-agent
+            $current_data = $wpdb->get_var($wpdb->prepare(
+                "SELECT fingerprint_data FROM {$wpdb->prefix}arcanov_security_fingerprints 
+                 WHERE fingerprint_hash = %s",
+                $client_id
+            ));
+            
+            $fingerprint_data = $current_data ? json_decode($current_data, true) : [];
+            $fingerprint_data['last_user_agent'] = $user_agent; // Update latest user-agent
+            
+            $wpdb->query($wpdb->prepare(
+                "UPDATE {$wpdb->prefix}arcanov_security_fingerprints 
+                 SET last_seen = NOW(), 
+                     request_count = request_count + 1,
+                     fingerprint_data = %s
+                 WHERE fingerprint_hash = %s",
+                json_encode($fingerprint_data),
+                $client_id
+            ));
+        }
+    }
+    
+    /**
+     * Check if request should be skipped from counting
      */
     private static function should_skip_logging($request_uri) {
         $skip_patterns = [
@@ -227,54 +278,6 @@ class Arcanov_Security_Unified_Protector {
         return false;
     }
     
-    /**
-     * Ensure fingerprint record exists for non-JS clients
-     */
-    private static function ensure_fingerprint_exists($client_id, $client_ip, $method, $uri, $user_agent) {
-        global $wpdb;
-        
-        // Check if fingerprint already exists
-        $existing = $wpdb->get_var($wpdb->prepare(
-            "SELECT fingerprint_hash FROM {$wpdb->prefix}arcanov_security_fingerprints 
-             WHERE fingerprint_hash = %s",
-            $client_id
-        ));
-        
-        if (!$existing) {
-            // Create basic fingerprint for curl/bot
-            $fingerprint_data = [
-                'user_agent' => $user_agent,
-                'ip' => $client_ip,
-                'method' => $method,
-                'is_curl' => self::is_curl_request($user_agent),
-                'is_bot' => self::is_bot_request($user_agent),
-                'first_request' => $uri,
-                'timestamp' => time()
-            ];
-            
-            $wpdb->insert(
-                $wpdb->prefix . 'arcanov_security_fingerprints',
-                [
-                    'fingerprint_hash' => $client_id,
-                    'client_id' => $client_id,
-                    'client_ip' => $client_ip,
-                    'fingerprint_data' => json_encode($fingerprint_data),
-                    'first_seen' => current_time('mysql'),
-                    'last_seen' => current_time('mysql'),
-                    'request_count' => 1,
-                    'is_verified' => 0 // curl/bots are not verified by default
-                ]
-            );
-        } else {
-            // Update existing fingerprint
-            $wpdb->query($wpdb->prepare(
-                "UPDATE {$wpdb->prefix}arcanov_security_fingerprints 
-                 SET last_seen = NOW(), request_count = request_count + 1
-                 WHERE fingerprint_hash = %s",
-                $client_id
-            ));
-        }
-    }
     public static function protect_admin_actions() {
         // Skip for our own security actions (avoid loops)
         $current_action = $_REQUEST['action'] ?? '';
