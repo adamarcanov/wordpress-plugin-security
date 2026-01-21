@@ -468,9 +468,13 @@ $stats = [
                                 
                                 <td class="client-domain">
                                     <div class="domain-info">
-                                        <div class="domain-main">
-                                            <strong><?php echo esc_html($client->domain); ?></strong>
-                                        </div>
+                                        
+                                        <?php if ($client->domain) : ?>
+                                            <div class="domain-main">
+                                                <strong><?php echo esc_html($client->domain); ?></strong>
+                                            </div>
+                                        <?php endif; ?>
+
                                         <?php if (!$is_verified && ($client->target_endpoint || $client->user_agent)) : ?>
                                             <div class="bot-details">
                                                 <?php if ($client->target_endpoint) : ?>
