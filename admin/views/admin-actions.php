@@ -125,12 +125,26 @@ function format_admin_action_details($action, $event_data) {
             return "Deleted search bot: $name" . ($domain ? " ($domain)" : "");
             
         case 'admin_whitelist_added':
-            $ip = $event_data['whitelist_ip'] ?? 'Unknown';
-            return "Added IP: $ip";
+            $type = $event_data['whitelist_type'] ?? 'unknown';
+            $value = $event_data['whitelist_value'] ?? 'Unknown';
+            $reason = $event_data['reason'] ?? '';
+            
+            $details = "Added " . ucfirst($type) . ": " . $value;
+            if ($reason) {
+                $details .= " (Reason: " . $reason . ")";
+            }
+            return $details;
             
         case 'admin_whitelist_removed':
-            $ip = $event_data['whitelist_ip'] ?? 'Unknown';
-            return "Removed IP: $ip";
+            $type = $event_data['whitelist_type'] ?? 'unknown';
+            $value = $event_data['whitelist_value'] ?? 'Unknown';
+            $reason = $event_data['reason'] ?? '';
+            
+            $details = "Removed " . ucfirst($type) . ": " . $value;
+            if ($reason) {
+                $details .= " (Original reason: " . $reason . ")";
+            }
+            return $details;
             
         case 'admin_manual_unban':
             $client = substr($event_data['unbanned_client_id'] ?? '', 0, 12) . '...';
