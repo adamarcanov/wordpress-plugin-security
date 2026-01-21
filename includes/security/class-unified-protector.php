@@ -270,6 +270,13 @@ class Arcanov_Security_Unified_Protector {
             
             $bypass_reason = Arcanov_Security_Client_Identifier::is_whitelisted() ? 'whitelisted' : 'search_engine_bot';
             
+            $is_whitelisted = Arcanov_Security_Client_Identifier::is_whitelisted();
+            $is_search_bot = self::is_search_engine_bot($client_ip);
+            
+            if ($is_whitelisted || $is_search_bot) {
+                $bypass_reason = $is_search_bot ? 'search_engine_bot' : 'whitelisted';
+            }
+
             Arcanov_Security_Logger::log(
                 $bypass_reason . '_access',
                 ucfirst(str_replace('_', ' ', $bypass_reason)) . ' allowed',

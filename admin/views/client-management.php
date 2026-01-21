@@ -115,6 +115,13 @@ if (!empty($query_params)) {
     $clients = $wpdb->get_results($wpdb->prepare($clients_query, $current_time, $current_time));
 }
 
+// ATOMIC CHANGE: Add domain resolution for each client
+foreach ($clients as $client) {
+    // Get reverse DNS domain - simple and fast
+    $domain = gethostbyaddr($client->client_ip);
+    $client->domain = ($domain !== $client->client_ip) ? $domain : 'No DNS';
+}
+
 // Calculate statistics
 $stats = [
     'total_clients' => $wpdb->get_var("SELECT COUNT(DISTINCT fingerprint_hash) FROM {$wpdb->prefix}arcanov_security_fingerprints"),
@@ -220,15 +227,15 @@ $stats = [
             <table class="wp-list-table widefat fixed striped client-table">
                 <thead>
                     <tr>
-                        <th style="width: 180px;">Client Fingerprint</th>
-                        <th style="width: 110px;">IP Address</th>
-                        <th style="width: 90px;">Status</th>
-                        <th style="width: 90px;">Verification</th>
-                        <th style="width: 120px;">Activity (last 7 days)</th>
-                        <th style="width: 120px;">Time to Decay</th>
-                        <th style="width: 150px;">Origin</th>
-                        <th style="width: 130px;">Last Seen</th>
-                        <th style="width: 180px;">Actions</th>
+                        <th>Client Fingerprint</th>
+                        <th>IP Address</th>
+                        <th>Status</th>
+                        <th>Verification</th>
+                        <th>Activity (last 7 days)</th>
+                        <th>Time to Decay</th>
+                        <th>Domain / Origin</th>
+                        <th>Last Seen</th>
+                        <th>Actions</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -358,30 +365,30 @@ $stats = [
                                     <?php endif; ?>
                                 </td>
                                 
-                                <td class="client-bot-info">
-                                    <?php if (!$is_verified) : ?>
-                                        <div class="bot-info-summary">
-                                            <?php if ($client->target_endpoint) : ?>
-                                                <div class="bot-target">
-                                                    <small><strong>Target:</strong> <?php echo esc_html($client->target_endpoint); ?></small>
-                                                </div>
-                                            <?php endif; ?>
-                                            <?php if ($client->access_channel) : ?>
-                                                <div class="bot-channel">
-                                                    <small><strong>Via:</strong> <?php echo esc_html($client->access_channel); ?></small>
-                                                </div>
-                                            <?php endif; ?>
-                                            <?php if ($client->user_agent) : ?>
-                                                <div class="bot-user-agent">
-                                                    <small title="<?php echo esc_attr($client->user_agent); ?>">
-                                                        <strong>UA:</strong> <?php echo esc_html(substr($client->user_agent, 0, 25) . (strlen($client->user_agent) > 25 ? '...' : '')); ?>
-                                                    </small>
-                                                </div>
-                                            <?php endif; ?>
+                                <td class="client-domain">
+                                    <div class="domain-info">
+                                        <div class="domain-main">
+                                            <strong><?php echo esc_html($client->domain); ?></strong>
                                         </div>
-                                    <?php else : ?>
-                                        <span class="verified-client">✓ Verified Browser</span>
-                                    <?php endif; ?>
+                                        <?php if (!$is_verified && ($client->target_endpoint || $client->user_agent)) : ?>
+                                            <div class="bot-details">
+                                                <?php if ($client->target_endpoint) : ?>
+                                                    <div class="detail-item">
+                                                        <small><strong>Target:</strong> <?php echo esc_html($client->target_endpoint); ?></small>
+                                                    </div>
+                                                <?php endif; ?>
+                                                <?php if ($client->user_agent) : ?>
+                                                    <div class="detail-item">
+                                                        <small title="<?php echo esc_attr($client->user_agent); ?>">
+                                                            <strong>UA:</strong> <?php echo esc_html(substr($client->user_agent, 0, 30) . (strlen($client->user_agent) > 30 ? '...' : '')); ?>
+                                                        </small>
+                                                    </div>
+                                                <?php endif; ?>
+                                            </div>
+                                        <?php elseif ($is_verified) : ?>
+                                            <small class="verified-note">✓ Verified Browser</small>
+                                        <?php endif; ?>
+                                    </div>
                                 </td>
                                 
                                 <td class="client-last-seen">
@@ -707,6 +714,44 @@ function calculate_time_to_decay($client) {
         flex-direction: column;
     }
 }
+
+/* Domain Column Styles - ATOMIC ADDITION */
+.client-domain {
+    font-size: 13px;
+}
+
+.domain-info .domain-main {
+    margin-bottom: 4px;
+}
+
+.domain-info .domain-main strong {
+    color: #135e96;
+    font-family: monospace;
+    font-size: 13px;
+}
+
+.bot-details {
+    padding-top: 4px;
+    border-top: 1px solid #eee;
+    margin-top: 4px;
+}
+
+.detail-item {
+    margin-bottom: 2px;
+}
+
+.detail-item small {
+    color: #666;
+    font-size: 11px;
+    line-height: 1.2;
+}
+
+.verified-note {
+    color: #00a32a;
+    font-style: italic;
+    font-size: 11px;
+}
+
 </style>
 
 <style>
