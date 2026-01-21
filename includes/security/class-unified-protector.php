@@ -27,6 +27,9 @@ class Arcanov_Security_Unified_Protector {
         
         // === CHANNEL 5: ADMIN PANEL ===
         add_action('admin_init', [__CLASS__, 'protect_admin_actions'], 1);
+        
+        // === CHANNEL 6: ALL REQUESTS (including curl, wget, etc.) ===
+        add_action('template_redirect', [__CLASS__, 'log_all_requests'], 1);
     }
     
     /**
@@ -130,8 +133,148 @@ class Arcanov_Security_Unified_Protector {
     }
     
     /**
-     * CHANNEL 5: Admin Panel Protection
+     * CHANNEL 6: ALL REQUESTS Logging (including curl, wget, etc.)
      */
+    public static function log_all_requests() {
+        // Skip if already processed by other channels
+        if (defined('REST_REQUEST') || 
+            defined('DOING_AJAX') || 
+            is_admin()) {
+            return;
+        }
+        
+        $request_uri = $_SERVER['REQUEST_URI'] ?? '/';
+        $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+        $user_agent = $_SERVER['HTTP_USER_AGENT'] ?? '';
+        
+        // Skip WordPress internal files and assets
+        if (self::should_skip_logging($request_uri)) {
+            return;
+        }
+        
+        // Simple fingerprinting for non-JS clients (curl, wget, etc.)
+        $client_id = Arcanov_Security_Client_Identifier::get_client_id();
+        $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
+        
+        // Create or update fingerprint record
+        self::ensure_fingerprint_exists($client_id, $client_ip, $method, $request_uri, $user_agent);
+        
+        // Log the request
+        Arcanov_Security_Logger::log(
+            'general_request',
+            "General request: {$method} {$request_uri}",
+            'info',
+            [
+                'method' => $method,
+                'uri' => $request_uri,
+                'user_agent' => $user_agent,
+                'is_curl' => self::is_curl_request($user_agent),
+                'is_bot' => self::is_bot_request($user_agent),
+                'query_params' => $_GET,
+                'post_params' => $_POST ? array_keys($_POST) : [] // Only keys for privacy
+            ],
+            $client_id
+        );
+    }
+    
+    /**
+     * Check if request should be skipped from logging
+     */
+    private static function should_skip_logging($request_uri) {
+        $skip_patterns = [
+            '/favicon\.ico',
+            '/robots\.txt',
+            '/sitemap',
+            '/wp-content/uploads/',
+            '/wp-content/themes/.*\.(css|js|png|jpg|jpeg|gif|svg|woff|woff2|ttf|eot)$',
+            '/wp-includes/.*\.(css|js|png|jpg|jpeg|gif|svg)$',
+            '/wp-admin/.*\.(css|js|png|jpg|jpeg|gif|svg)$',
+            '/\.well-known/',
+        ];
+        
+        foreach ($skip_patterns as $pattern) {
+            if (preg_match('#' . $pattern . '#i', $request_uri)) {
+                return true;
+            }
+        }
+        
+        return false;
+    }
+    
+    /**
+     * Check if this is a curl request
+     */
+    private static function is_curl_request($user_agent) {
+        return stripos($user_agent, 'curl') !== false;
+    }
+    
+    /**
+     * Check if this is a bot request
+     */
+    private static function is_bot_request($user_agent) {
+        $bot_patterns = [
+            'googlebot', 'bingbot', 'slurp', 'duckduckbot', 'baiduspider',
+            'yandexbot', 'facebookexternalhit', 'twitterbot', 'linkedinbot',
+            'whatsapp', 'telegram', 'discord', 'wget', 'curl'
+        ];
+        
+        foreach ($bot_patterns as $pattern) {
+            if (stripos($user_agent, $pattern) !== false) {
+                return true;
+            }
+        }
+        
+        return false;
+    }
+    
+    /**
+     * Ensure fingerprint record exists for non-JS clients
+     */
+    private static function ensure_fingerprint_exists($client_id, $client_ip, $method, $uri, $user_agent) {
+        global $wpdb;
+        
+        // Check if fingerprint already exists
+        $existing = $wpdb->get_var($wpdb->prepare(
+            "SELECT fingerprint_hash FROM {$wpdb->prefix}arcanov_security_fingerprints 
+             WHERE fingerprint_hash = %s",
+            $client_id
+        ));
+        
+        if (!$existing) {
+            // Create basic fingerprint for curl/bot
+            $fingerprint_data = [
+                'user_agent' => $user_agent,
+                'ip' => $client_ip,
+                'method' => $method,
+                'is_curl' => self::is_curl_request($user_agent),
+                'is_bot' => self::is_bot_request($user_agent),
+                'first_request' => $uri,
+                'timestamp' => time()
+            ];
+            
+            $wpdb->insert(
+                $wpdb->prefix . 'arcanov_security_fingerprints',
+                [
+                    'fingerprint_hash' => $client_id,
+                    'client_id' => $client_id,
+                    'client_ip' => $client_ip,
+                    'fingerprint_data' => json_encode($fingerprint_data),
+                    'first_seen' => current_time('mysql'),
+                    'last_seen' => current_time('mysql'),
+                    'request_count' => 1,
+                    'is_verified' => 0 // curl/bots are not verified by default
+                ]
+            );
+        } else {
+            // Update existing fingerprint
+            $wpdb->query($wpdb->prepare(
+                "UPDATE {$wpdb->prefix}arcanov_security_fingerprints 
+                 SET last_seen = NOW(), request_count = request_count + 1
+                 WHERE fingerprint_hash = %s",
+                $client_id
+            ));
+        }
+    }
     public static function protect_admin_actions() {
         // Skip for our own security actions (avoid loops)
         $current_action = $_REQUEST['action'] ?? '';
