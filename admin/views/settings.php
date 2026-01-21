@@ -80,7 +80,7 @@ if (isset($_POST['arcanov_security_save_settings']) && check_admin_referer('arca
     $settings['recaptcha_secret_key'] = sanitize_text_field($_POST['recaptcha_secret_key'] ?? '');
     $settings['recaptcha_threshold'] = floatval($_POST['recaptcha_threshold'] ?? 0.5);
     $settings['threat_detection_enabled'] = isset($_POST['threat_detection_enabled']);
-    $settings['log_retention_days'] = absint($_POST['log_retention_days'] ?? 30);
+    $settings['log_retention_days'] = absint($_POST['log_retention_days'] ?? 7);
 
     // Sanitize and save
     $sanitized = Arcanov_Security_Settings_Manager::sanitize($settings);
@@ -466,7 +466,7 @@ $settings = Arcanov_Security_Settings_Manager::get_all();
                                    min="1" max="365" style="width: 100px;">
                             days
                             <p class="description">
-                                Automatically delete logs older than this many days.
+                                Automatically delete low priority logs older than this many days.
                             </p>
                         </td>
                     </tr>

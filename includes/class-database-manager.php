@@ -235,48 +235,64 @@ class Arcanov_Security_Database_Manager {
     }
     
     /**
-     * Clean up old records - 90 day retention policy
+     * Clean up old records with smart retention policy
      */
     public static function cleanup_old_records() {
         global $wpdb;
         
-        $retention_days = 90; // 3 months retention
+        // Get log retention setting from panel (default 30 days)
+        $log_retention_days = (int) get_option('arcanov_security_log_retention_days', 7);
+        $security_retention_days = 90; // Fixed 90 days for security events
         
-        // Delete logs older than 90 days
-        $deleted_logs = $wpdb->query($wpdb->prepare(
+        // 1. NOISE CLEANUP - Delete info/low severity logs based on panel setting
+        $deleted_noise = $wpdb->query($wpdb->prepare(
             "DELETE FROM {$wpdb->prefix}arcanov_security_log 
-             WHERE created_at < DATE_SUB(NOW(), INTERVAL %d DAY)",
-            $retention_days
+             WHERE severity IN ('info', 'low') 
+             AND created_at < DATE_SUB(NOW(), INTERVAL %d DAY)",
+            $log_retention_days
         ));
         
-        // Delete expired temporary bans (keep active and recent expired ones)
+        // 2. SECURITY EVENTS - Delete medium/high/critical after 90 days (fixed)
+        $deleted_security = $wpdb->query($wpdb->prepare(
+            "DELETE FROM {$wpdb->prefix}arcanov_security_log 
+             WHERE severity IN ('medium', 'high', 'critical') 
+             AND created_at < DATE_SUB(NOW(), INTERVAL %d DAY)",
+            $security_retention_days
+        ));
+        
+        // 3. SMART RATE LIMITS CLEANUP - Only for non-banned clients
+        $deleted_rates = $wpdb->query($wpdb->prepare(
+            "DELETE r FROM {$wpdb->prefix}arcanov_security_rate_limits r
+             WHERE r.window_start < DATE_SUB(NOW(), INTERVAL %d DAY)
+             AND NOT EXISTS (
+                 SELECT 1 FROM {$wpdb->prefix}arcanov_security_bans b 
+                 WHERE b.client_id = r.client_id 
+                 AND (b.expires_at IS NULL OR b.expires_at > NOW())
+             )",
+            7
+        ));
+        
+        // 4. EXPIRED TEMPORARY BANS - Keep for 90 days after expiry (for history/decay)
         $deleted_bans = $wpdb->query($wpdb->prepare(
             "DELETE FROM {$wpdb->prefix}arcanov_security_bans 
              WHERE ban_type = 'temporary' 
              AND expires_at IS NOT NULL 
              AND expires_at < DATE_SUB(NOW(), INTERVAL %d DAY)",
-            $retention_days
+            $security_retention_days
         ));
         
-        // Delete old rate limit records (older than 7 days)
-        $deleted_rates = $wpdb->query($wpdb->prepare(
-            "DELETE FROM {$wpdb->prefix}arcanov_security_rate_limits 
-             WHERE window_start < DATE_SUB(NOW(), INTERVAL %d DAY)",
-            7
-        ));
-        
-        // Delete expired storage entries
+        // 5. EXPIRED STORAGE ENTRIES - Clean immediately
         $deleted_storage = $wpdb->query(
             "DELETE FROM {$wpdb->prefix}arcanov_security_storage 
              WHERE expires_at IS NOT NULL 
              AND expires_at < NOW()"
         );
         
-        // Delete old threat details (same retention as logs)
+        // 6. THREAT DETAILS - Follow same policy as security logs (90 days)
         $deleted_threat_details = $wpdb->query($wpdb->prepare(
             "DELETE FROM {$wpdb->prefix}arcanov_security_threat_details 
              WHERE created_at < DATE_SUB(NOW(), INTERVAL %d DAY)",
-            $retention_days
+            $security_retention_days
         ));
         
         // Update cleanup time
@@ -286,23 +302,26 @@ class Arcanov_Security_Database_Manager {
         if (class_exists('Arcanov_Security_Logger')) {
             Arcanov_Security_Logger::log(
                 'database_cleanup',
-                'Automatic database cleanup completed',
+                'Smart database cleanup completed',
                 'info',
                 [
-                    'logs_deleted' => $deleted_logs,
-                    'bans_deleted' => $deleted_bans, 
+                    'noise_logs_deleted' => $deleted_noise,
+                    'security_logs_deleted' => $deleted_security,
                     'rates_deleted' => $deleted_rates,
+                    'bans_deleted' => $deleted_bans, 
                     'storage_deleted' => $deleted_storage,
                     'threat_details_deleted' => $deleted_threat_details,
-                    'retention_days' => $retention_days
+                    'log_retention_days' => $log_retention_days,
+                    'security_retention_days' => $security_retention_days
                 ]
             );
         }
         
         return [
-            'logs' => $deleted_logs,
+            'noise_logs' => $deleted_noise,
+            'security_logs' => $deleted_security,
+            'rates' => $deleted_rates,
             'bans' => $deleted_bans,
-            'rates' => $deleted_rates, 
             'storage' => $deleted_storage,
             'threat_details' => $deleted_threat_details
         ];

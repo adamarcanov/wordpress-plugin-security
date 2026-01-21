@@ -62,6 +62,7 @@ class Arcanov_Security_Activator {
             'arcanov_security_recaptcha_threshold' => 0.5,
             'arcanov_security_threat_detection_enabled' => true,
             'arcanov_security_fingerprinting_enabled' => true,
+            'arcanov_security_log_retention_days' => 7, // Default 7 days for noise logs
         ];
         
         foreach ($defaults as $key => $value) {

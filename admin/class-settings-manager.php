@@ -65,7 +65,7 @@ class Arcanov_Security_Settings_Manager {
         'threat_detection_enabled' => true,
         
         // Logging
-        'log_retention_days' => 30
+        'log_retention_days' => 7
     ];
     
     /**
