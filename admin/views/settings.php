@@ -58,29 +58,31 @@ function format_value_for_display($value) {
 if (isset($_POST['arcanov_security_save_settings']) && check_admin_referer('arcanov_security_settings')) {
     $settings = [];
     
-    // Get all settings from POST
+    // Get all settings from POST with Settings Manager defaults as fallback
+    $defaults = Arcanov_Security_Settings_Manager::DEFAULTS;
+    
     $settings['enabled'] = isset($_POST['enabled']);
     $settings['ip_blocker_enabled'] = isset($_POST['ip_blocker_enabled']);
     $settings['rate_limit_enabled'] = isset($_POST['rate_limit_enabled']);
-    $settings['rate_limit_grace_period'] = absint($_POST['rate_limit_grace_period'] ?? 100);
-    $settings['rate_limit_max'] = absint($_POST['rate_limit_max'] ?? 10);
-    $settings['rate_limit_window'] = absint($_POST['rate_limit_window'] ?? 60);
+    $settings['rate_limit_grace_period'] = absint($_POST['rate_limit_grace_period'] ?? $defaults['rate_limit_grace_period']);
+    $settings['rate_limit_max'] = absint($_POST['rate_limit_max'] ?? $defaults['rate_limit_max']);
+    $settings['rate_limit_window'] = absint($_POST['rate_limit_window'] ?? $defaults['rate_limit_window']);
     $settings['csrf_enabled'] = isset($_POST['csrf_enabled']);
-    $settings['csrf_max_age'] = absint($_POST['csrf_max_age'] ?? 3600);
+    $settings['csrf_max_age'] = absint($_POST['csrf_max_age'] ?? $defaults['csrf_max_age']);
     $settings['honeypot_enabled'] = isset($_POST['honeypot_enabled']);
     $settings['timing_enabled'] = isset($_POST['timing_enabled']);
-    $settings['timing_min'] = absint($_POST['timing_min'] ?? 2);
-    $settings['timing_max'] = absint($_POST['timing_max'] ?? 300);
+    $settings['timing_min'] = absint($_POST['timing_min'] ?? $defaults['timing_min']);
+    $settings['timing_max'] = absint($_POST['timing_max'] ?? $defaults['timing_max']);
     $settings['behavioral_enabled'] = isset($_POST['behavioral_enabled']);
-    $settings['behavioral_min_interactions'] = absint($_POST['behavioral_min_interactions'] ?? 3);
-    $settings['behavioral_min_timespan'] = absint($_POST['behavioral_min_timespan'] ?? 1000);
+    $settings['behavioral_min_interactions'] = absint($_POST['behavioral_min_interactions'] ?? $defaults['behavioral_min_interactions']);
+    $settings['behavioral_min_timespan'] = absint($_POST['behavioral_min_timespan'] ?? $defaults['behavioral_min_timespan']);
     $settings['fingerprinting_enabled'] = isset($_POST['fingerprinting_enabled']);
     $settings['recaptcha_enabled'] = isset($_POST['recaptcha_enabled']);
-    $settings['recaptcha_site_key'] = sanitize_text_field($_POST['recaptcha_site_key'] ?? '');
-    $settings['recaptcha_secret_key'] = sanitize_text_field($_POST['recaptcha_secret_key'] ?? '');
-    $settings['recaptcha_threshold'] = floatval($_POST['recaptcha_threshold'] ?? 0.5);
+    $settings['recaptcha_site_key'] = sanitize_text_field($_POST['recaptcha_site_key'] ?? $defaults['recaptcha_site_key']);
+    $settings['recaptcha_secret_key'] = sanitize_text_field($_POST['recaptcha_secret_key'] ?? $defaults['recaptcha_secret_key']);
+    $settings['recaptcha_threshold'] = floatval($_POST['recaptcha_threshold'] ?? $defaults['recaptcha_threshold']);
     $settings['threat_detection_enabled'] = isset($_POST['threat_detection_enabled']);
-    $settings['log_retention_days'] = absint($_POST['log_retention_days'] ?? 7);
+    $settings['log_retention_days'] = absint($_POST['log_retention_days'] ?? $defaults['log_retention_days']);
 
     // Sanitize and save
     $sanitized = Arcanov_Security_Settings_Manager::sanitize($settings);

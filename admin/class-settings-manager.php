@@ -12,7 +12,7 @@ class Arcanov_Security_Settings_Manager {
     const PREFIX = 'arcanov_security_';
     
     /**
-     * Default settings
+     * Default settings - SINGLE SOURCE OF TRUTH
      */
     const DEFAULTS = [
         'enabled' => true,
@@ -31,9 +31,9 @@ class Arcanov_Security_Settings_Manager {
         
         // Rate Limiting
         'rate_limit_enabled' => true,
-        'rate_limit_grace_period' => 100,
-        'rate_limit_max' => 20,
-        'rate_limit_window' => 60,
+        'rate_limit_grace_period' => 60,
+        'rate_limit_max' => 30,
+        'rate_limit_window' => 60, // time in seconds
         
         // CSRF
         'csrf_enabled' => true,

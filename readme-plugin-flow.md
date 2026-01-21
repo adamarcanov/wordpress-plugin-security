@@ -35,13 +35,16 @@ User can now submit forms with complete security validation.
 - **Unverified clients blocked** (no fingerprint = no access)
 - Only fingerprint handshake allowed for unverified
 
-### Layer 1: Fingerprint Blocker
-- Ban ladder system (6 levels: 2min → 30 days → permanent)
-- Strike escalation for violations
+### Layer 1: IP/Fingerprint Blocker 
+- **Progressive decay system** with ban ladder
+- **6 levels:** 2min → 5min → 15min → 3hrs → 24hrs → 30days → **permanent**
+- **Smart escalation:** Security threats (SQL injection, XSS) = immediate Level 7 (permanent)
+- **Decay logic:** Security threats = 24h decay, performance issues = 2x ban duration decay
 
 ### Layer 2: Rate Limiter
-- Grace period: 100 requests for new clients
-- Normal limit: 20 requests per 60 seconds
+- **Grace period:** 60 requests for new clients
+- **Normal limit:** 30 requests per 60 seconds  
+- **Smart cleanup:** Rate limits preserved for banned clients (decay integrity)
 
 ### Layer 3: CSRF Protection
 - Challenge-response system using SHA-256
@@ -68,6 +71,13 @@ User can now submit forms with complete security validation.
 - SQL injection, XSS, path traversal scanning
 - Pattern matching on all request data
 
+### **NEW: Channel 6 - Universal Request Tracking**
+- **Lightweight counting** for all GET requests (curl, wget, page views)
+- **Zero logging** - only `request_count++` and `last_seen` updates
+- **Smart skipping** - ignores favicon, CSS, JS, static assets
+- **Bot detection** - identifies curl/wget/crawlers in User-Agent
+- **Future analytics ready** - hook prepared for optional detailed tracking
+
 ---
 
 ## 🎯 Key Features
@@ -84,11 +94,12 @@ Full Verification → Complete Access
 - **Form Submissions** - Full security suite
 - **AJAX Requests** - Automatic protection
 - **Admin Panel** - Minimal security (CSRF only)
+- **GET Requests** - Lightweight counting only (no blocking)
 
 ### Smart Bypasses
 - **Whitelisted IPs** - Skip all validation
-- **Search Engine Bots** - Verified crawlers allowed
-- **GET Requests** - Allowed but ban checking applies
+- **Search Engine Bots** - Verified crawlers allowed (automatic DNS verification)
+- **GET Requests** - Allowed but tracking applies
 
 ### Session Management
 - **Challenge Updates** - Fresh tokens via handshake
@@ -97,10 +108,125 @@ Full Verification → Complete Access
 
 ---
 
+## 📊 Logging & Analytics System
+
+### **Two-Tier Log Retention Policy**
+- **Noise logs** (`info`, `low` severity) - Cleaned per admin setting (default: 30 days)
+- **Security events** (`medium`, `high`, `critical`) - Fixed 90-day retention
+
+### **Log Severity Levels**
+```
+INFO     → Normal operations (behavioral_valid, csrf_challenge_generated)
+LOW      → Minor issues (honeypot_missing, timing_data_missing)  
+MEDIUM   → Important events (csrf_failed, rate_limit_exceeded)
+HIGH     → Security violations (timing_too_fast, honeypot_filled)
+CRITICAL → Attacks & threats (threat_detected, sql_injection)
+```
+
+### **Smart Database Cleanup** (Every 24 hours)
+```php
+// Noise reduction - configurable via admin panel
+DELETE logs WHERE severity IN ('info', 'low') AND age > {admin_setting} days
+
+// Security events - fixed retention  
+DELETE logs WHERE severity IN ('medium', 'high', 'critical') AND age > 90 days
+
+// Rate limits - only for clean clients
+DELETE rate_limits WHERE age > 7 days AND client NOT banned
+
+// Expired bans - keep history for decay calculation
+DELETE bans WHERE expired AND age > 90 days
+```
+
+---
+
+## 🏗️ Client Management Dashboard
+
+### **Real-time Client Tracking**
+- **Total requests** - From fingerprint table (`request_count`)
+- **Recent events** - Security logs from last 24h
+- **Max hits/minute** - All-time peak request rate
+- **User-Agent display** - Current browser/tool from fingerprint data
+
+### **Client Status Indicators** (Priority system)
+1. 🔍 **Whitelisted Search Bot** (blue) - Verified crawlers
+2. 👤 **Whitelisted User** (purple) - Fingerprint-based whitelist
+3. 🌐 **Whitelisted IP** (green) - IP-based whitelist  
+4. 🏢 **Whitelisted Domain** (orange) - Domain-based whitelist
+5. 🚫 **Banned Level X** (red) - Ban level + time to decay
+6. ✅ **Clean (Verified)** (green) - Normal verified users
+7. ⚠️ **Clean (Unverified)** (yellow) - GET-only clients
+
+### **Advanced Filtering**
+- Filter by verification status, whitelist type, ban level
+- Search by IP, fingerprint hash, User-Agent
+- Time-based activity filters
+
+---
+
+## 📈 Ban System Architecture
+
+### **Progressive Decay System**
+```
+Strike → Calculate Level → Apply Ban → Wait → Decay → Lower Level
+```
+
+### **Starting Levels by Threat Type**
+```php
+'rate_limit_exceeded'    => 1  // Performance issues
+'csrf_validation_failed' => 1  // Form problems  
+'honeypot_filled'        => 2  // Bot detection
+'timing_too_fast'        => 1  // Speed violations
+'threat_detected'        => 7  // Security attacks → PERMANENT
+'sql_injection'          => 7  // Critical threats → PERMANENT
+```
+
+### **Ban Ladder** (Single source of truth: Settings Manager)
+```
+Level 1: 2 minutes
+Level 2: 5 minutes  
+Level 3: 15 minutes
+Level 4: 3 hours
+Level 5: 24 hours
+Level 6: 30 days
+Level 7: PERMANENT (null duration)
+```
+
+### **Decay Calculation**
+- **Security threats:** Fixed 24-hour decay period
+- **Performance issues:** 2x ban duration decay period
+- **Rate limits preserved** for banned clients (integrity protection)
+
+---
+
+## 🔧 Configuration Management
+
+### **Single Source of Truth**
+- All defaults defined in `Settings_Manager::DEFAULTS`
+- **Activator**, **Settings Panel**, **Database Manager** use same values
+- Zero configuration conflicts or duplicated defaults
+
+### **Admin Panel Settings**
+```php
+// Security Layers
+'enabled', 'ip_blocker_enabled', 'rate_limit_enabled', 'csrf_enabled'
+'honeypot_enabled', 'timing_enabled', 'behavioral_enabled'
+
+// Rate Limiting  
+'rate_limit_grace_period' => 60     // New client allowance
+'rate_limit_max' => 30              // Requests per window
+'rate_limit_window' => 60           // Window size (seconds)
+
+// Logging
+'log_retention_days' => 30          // Configurable noise cleanup
+```
+
+---
+
 ## 🚫 What Gets Blocked
 
 - **Headless browsers** (no user interactions)
-- **Simple bots** (curl, wget - no JavaScript)
+- **Simple bots** (curl, wget - no JavaScript) - *if they try interactive features*
 - **Form spam** (honeypot violations)
 - **Rate limit abuse** (too many requests)
 - **Malicious payloads** (SQL injection, XSS)
@@ -112,12 +238,68 @@ Full Verification → Complete Access
 ## ✅ What Gets Allowed
 
 - **Normal users** with JavaScript enabled
-- **Mobile browsers** (proper fingerprinting)
+- **Mobile browsers** (proper fingerprinting)  
 - **Privacy tools** (graceful fallbacks)
 - **Accessibility tools** (don't interfere)
 - **Legitimate crawlers** (Google, Bing, etc.)
 - **Whitelisted sources** (trusted IPs/domains)
+- **Simple GET requests** (curl, wget) - *tracked but not blocked*
 
 ---
 
-*Security philosophy: "If fingerprint fails, that's the point!"*
+## 🎛️ Performance Optimizations
+
+### **Lightweight GET Tracking** 
+- No detailed logging for simple page views
+- Only fingerprint updates (`request_count++`, `last_seen=NOW()`)
+- Smart asset skipping (CSS, JS, images, favicon)
+
+### **Smart Database Cleanup**
+- Two-tier retention (noise vs security)  
+- Preserved data integrity for ban system
+- Automatic cleanup every 24 hours
+
+### **Unified Settings Architecture**
+- Single configuration source eliminates conflicts
+- Consistent behavior across all components
+- Easy maintenance and updates
+
+---
+
+## 🔮 Future Extensions
+
+### **Analytics Module** (Prepared)
+- Optional detailed page tracking (disabled by default)
+- UTM parameter analysis, referrer tracking
+- Geographic distribution, device analytics
+- User journey mapping and session analysis
+- *One checkbox activation in admin panel*
+
+### **Advanced Threat Intelligence**
+- Pattern learning from attack attempts
+- Automatic rule generation
+- Threat sharing between installations
+- ML-based anomaly detection
+
+---
+
+*Security philosophy: "Track everything, block intelligently, clean automatically"*
+
+## 📋 Quick Statistics
+
+### **Current Protection Coverage**
+- ✅ **8 Security Layers** + Universal request tracking
+- ✅ **7-Level Progressive Ban System** with smart decay
+- ✅ **Two-Tier Log Management** (noise vs security)
+- ✅ **Multi-Channel Protection** (REST, AJAX, Forms, Admin, GET)
+- ✅ **Smart Whitelist System** (IP, Domain, Fingerprint, Search Bots)
+- ✅ **Real-time Client Dashboard** with advanced filtering
+- ✅ **Single Configuration Source** (zero conflicts)
+- ✅ **Performance Optimized** (lightweight GET tracking)
+- ✅ **Future Analytics Ready** (expansion hook prepared)
+
+### **Database Efficiency**
+- **Logs:** Smart cleanup based on severity (30-90 days)
+- **Bans:** Preserved for decay integrity (90 days post-expiry)  
+- **Rate Limits:** Cleaned only for non-banned clients (7 days)
+- **Fingerprints:** Permanent record with lightweight updates

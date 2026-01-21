@@ -559,15 +559,9 @@ function calculate_time_to_decay($client) {
         return null;
     }
     
-    $ban_ladder = [
-        1 => 120,      // 2 minutes
-        2 => 300,      // 5 minutes
-        3 => 900,      // 15 minutes
-        4 => 10800,    // 3 hours
-        5 => 86400,    // 24 hours
-        6 => 2592000,  // 30 days
-        7 => null      // Permanent
-    ];
+    // Use Settings Manager BAN_LADDER (SINGLE SOURCE OF TRUTH)
+    require_once ARCANOV_SECURITY_PATH . 'admin/class-settings-manager.php';
+    $ban_ladder = Arcanov_Security_Settings_Manager::DEFAULTS['ban_ladder'];
     
     $ban_level = (int) $client->ban_level;
     $ban_reason = $client->ban_reason;

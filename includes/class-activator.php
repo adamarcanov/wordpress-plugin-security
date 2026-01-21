@@ -7,6 +7,7 @@ class Arcanov_Security_Activator {
     public static function activate() {
         require_once ARCANOV_SECURITY_PATH . 'includes/class-database-manager.php';
         require_once ARCANOV_SECURITY_PATH . 'includes/class-search-bots-manager.php';
+        require_once ARCANOV_SECURITY_PATH . 'admin/class-settings-manager.php';
         
         // Create database tables (includes new search bots table)
         Arcanov_Security_Database_Manager::create_tables();
@@ -19,7 +20,7 @@ class Arcanov_Security_Activator {
         // Install default search bots (persistent settings)
         $search_bots = Arcanov_Security_Search_Bots_Manager::install_default_bots();
         
-        // Set default options
+        // Set default options using Settings Manager (SINGLE SOURCE OF TRUTH)
         self::set_default_options();
         
         // Flush rewrite rules
@@ -45,30 +46,17 @@ class Arcanov_Security_Activator {
     }
     
     private static function set_default_options() {
-        $defaults = [
-            'arcanov_security_version' => ARCANOV_SECURITY_VERSION,
-            'arcanov_security_enabled' => true,
-            'arcanov_security_rate_limit_enabled' => true,
-            'arcanov_security_rate_limit_grace_period' => 60,
-            'arcanov_security_rate_limit_max' => 30,
-            'arcanov_security_rate_limit_window' => 60, // 60 seconds
-            'arcanov_security_csrf_enabled' => true,
-            'arcanov_security_honeypot_enabled' => true,
-            'arcanov_security_timing_enabled' => true,
-            'arcanov_security_behavioral_enabled' => true,
-            'arcanov_security_recaptcha_enabled' => false,
-            'arcanov_security_recaptcha_site_key' => '',
-            'arcanov_security_recaptcha_secret_key' => '',
-            'arcanov_security_recaptcha_threshold' => 0.5,
-            'arcanov_security_threat_detection_enabled' => true,
-            'arcanov_security_fingerprinting_enabled' => true,
-            'arcanov_security_log_retention_days' => 7, // Default 7 days for noise logs
-        ];
-        
-        foreach ($defaults as $key => $value) {
-            if (get_option($key) === false) {
-                add_option($key, $value);
+        // Use Settings Manager defaults - SINGLE SOURCE OF TRUTH
+        foreach (Arcanov_Security_Settings_Manager::DEFAULTS as $key => $value) {
+            $option_name = Arcanov_Security_Settings_Manager::PREFIX . $key;
+            if (get_option($option_name) === false) {
+                add_option($option_name, $value);
             }
+        }
+        
+        // Plugin version (not in Settings Manager - it's meta)
+        if (get_option('arcanov_security_version') === false) {
+            add_option('arcanov_security_version', ARCANOV_SECURITY_VERSION);
         }
     }
 }

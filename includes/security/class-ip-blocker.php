@@ -7,23 +7,18 @@
 class Arcanov_Security_IP_Blocker {
     
     /**
-     * Ban ladder configuration (level => duration in seconds)
+     * Get BAN_LADDER from Settings Manager (SINGLE SOURCE OF TRUTH)
      */
-    const BAN_LADDER = [
-        1 => 120,        // 2 minutes
-        2 => 300,        // 5 minutes
-        3 => 900,        // 15 minutes
-        4 => 10800,      // 3 hours
-        5 => 86400,      // 24 hours
-        6 => 2592000,    // 30 days (1 month)
-        7 => 'permanent' // BLACKLIST - Permanent ban
-    ];
+    private static function get_ban_ladder() {
+        require_once ARCANOV_SECURITY_PATH . 'admin/class-settings-manager.php';
+        return Arcanov_Security_Settings_Manager::DEFAULTS['ban_ladder'];
+    }
     
     /**
-     * Get maximum ban level from BAN_LADDER
+     * Get maximum ban level from Settings Manager BAN_LADDER
      */
     private static function get_max_level() {
-        return max(array_keys(self::BAN_LADDER));
+        return max(array_keys(self::get_ban_ladder()));
     }
     
     /**
@@ -42,10 +37,10 @@ class Arcanov_Security_IP_Blocker {
         'no_user_interaction' => 2,      // Headless browsers
         
         // Security threats start at Level 3-5 (aggressive!)
-        'sql_injection' => 3,            // Serious attack â†’ 15 minutes
-        'xss_attempt' => 3,              // Serious attack â†’ 15 minutes
-        'path_traversal' => 4,           // Very serious â†’ 3 hours
-        'command_injection' => 5,        // Extremely serious â†’ 24 hours
+        'sql_injection' => 3,            // Serious attack 15 minutes
+        'xss_attempt' => 3,              // Serious attack 15 minutes
+        'path_traversal' => 4,           // Very serious 3 hours
+        'command_injection' => 5,        // Extremely serious 24 hours
         'threat_detected' => 3,          // Generic security threat
         
         // Default
@@ -211,7 +206,8 @@ class Arcanov_Security_IP_Blocker {
         if ($last_ban) {
             $ban_created_timestamp = strtotime($last_ban->created_at);
             $time_since_last_ban = $current_wp_timestamp - $ban_created_timestamp;
-            $last_ban_duration = self::BAN_LADDER[$last_ban->ban_level] ?? 0;
+            $ban_ladder = self::get_ban_ladder();
+            $last_ban_duration = $ban_ladder[$last_ban->ban_level] ?? 0;
             
             // Get decay timeout based on threat type
             $threat_specific_timeouts = [
@@ -247,7 +243,7 @@ class Arcanov_Security_IP_Blocker {
             if ($time_since_last_ban >= $total_decay_time) {
                 $current_level = max(1, $last_ban->ban_level - 1); // Absolute minimum is 1
                 $current_level = min($current_level, $max_level); // Safety: max is dynamic
-                error_log("STRIKE DEBUG - Decay applied to current level: {$last_ban->ban_level} â†’ {$current_level} (waited {$time_since_last_ban}s >= {$total_decay_time}s)");
+                error_log("STRIKE DEBUG - Decay applied to current level: {$last_ban->ban_level} -> {$current_level} (waited {$time_since_last_ban}s >= {$total_decay_time}s)");
             } else {
                 $current_level = min($current_level, $max_level); // Safety check
                 error_log("STRIKE DEBUG - No decay applied: {$current_level} (waited only {$time_since_last_ban}s < {$total_decay_time}s)");
@@ -275,7 +271,7 @@ class Arcanov_Security_IP_Blocker {
                 
                 // SPECIAL CASE: Only Level 6 can go to Level 7 (permanent)
                 if ($current_level >= ($max_level - 1)) { // Level 6 or higher
-                    $new_level = min($current_level + 1, $max_level); // Allow Level 6 â†’ Level 7
+                    $new_level = min($current_level + 1, $max_level); // Allow Level 6 step to Level 7
                     error_log("STRIKE DEBUG - Level 6+ escalation: {$current_level} + 1 = {$new_level} (permanent path)");
                 }
                 
@@ -294,31 +290,25 @@ class Arcanov_Security_IP_Blocker {
         $new_level = max(1, min($new_level, $max_level)); // Force between 1 and max
         
         error_log("STRIKE DEBUG - Final ban level (safety checked): $new_level");
-        error_log("STRIKE DEBUG - Ban duration: " . (self::BAN_LADDER[$new_level] ?? 'undefined!') . " seconds");
+        
+        $ban_ladder = self::get_ban_ladder();
+        error_log("STRIKE DEBUG - Ban duration: " . ($ban_ladder[$new_level] ?? 'undefined!') . " seconds");
         
         // Calculate expiry with safety check
         $fallback_level = $max_level - 1; // Level 6 (30 days) as fallback, not Level 7 (permanent)
-        $duration = self::BAN_LADDER[$new_level] ?? self::BAN_LADDER[$fallback_level];
+        $duration = $ban_ladder[$new_level] ?? $ban_ladder[$fallback_level];
         
-        // Handle permanent bans (Level 7)
-        if ($new_level >= $max_level) {
-            $duration = 'permanent';
-            error_log("STRIKE DEBUG - Level {$new_level} - PERMANENT BAN (Blacklist)");
-        } else {
-            error_log("STRIKE DEBUG - Ban duration: {$duration} seconds");
-        }
-        $expires_at = null;
-        $ban_type = 'temporary';
-        
-        if ($duration === 'permanent') {
-            // Level 7 - Permanent blacklist ban
+        // Handle permanent bans (Level 7 = null duration)
+        if ($new_level >= $max_level || $duration === null) {
             $ban_type = 'permanent';
             $expires_at = null;
+            error_log("STRIKE DEBUG - Level {$new_level} - PERMANENT BAN (Blacklist)");
         } else {
             // Levels 1-6 - Temporary bans with durations
-            // Use WordPress timezone-aware time
+            $ban_type = 'temporary';
             $current_wp_timestamp = current_time('timestamp');
             $expires_at = date('Y-m-d H:i:s', $current_wp_timestamp + $duration);
+            error_log("STRIKE DEBUG - Ban duration: {$duration} seconds");
         }
         
         // Insert new ban
