@@ -154,13 +154,13 @@ function format_ban_reason($reason) {
             <table class="wp-list-table widefat fixed striped bans-table">
                 <thead>
                     <tr>
-                        <th style="width: 180px;">Client Fingerprint</th>
-                        <th style="width: 120px;">IP Address</th>
-                        <th style="width: 80px;">Level</th>
-                        <th style="width: 150px;">Reason</th>
-                        <th style="width: 130px;">Date Banned</th>
-                        <th style="width: 200px;">User Agent</th>
-                        <th style="width: 120px;">Actions</th>
+                        <th>Client Fingerprint</th>
+                        <th>IP Address</th>
+                        <th>Level</th>
+                        <th>Reason</th>
+                        <th>Date Banned</th>
+                        <th>User Agent</th>
+                        <th>Actions</th>
                     </tr>
                 </thead>
                 <tbody>

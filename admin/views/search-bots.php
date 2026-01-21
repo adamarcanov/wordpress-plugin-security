@@ -192,13 +192,13 @@ $default_count = count(array_filter($all_bots, function($bot) { return $bot->is_
                 <table class="wp-list-table widefat fixed striped">
                     <thead>
                         <tr>
-                            <th style="width: 80px;">Status</th>
-                            <th style="width: 150px;">Bot Name</th>
-                            <th style="width: 200px;">Domain</th>
+                            <th>Status</th>
+                            <th>Bot Name</th>
+                            <th>Domain</th>
                             <th>Description</th>
-                            <th style="width: 80px;">Type</th>
-                            <th style="width: 120px;">Added By</th>
-                            <th style="width: 120px;">Actions</th>
+                            <th>Type</th>
+                            <th>Added By</th>
+                            <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody>

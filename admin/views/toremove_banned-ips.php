@@ -176,13 +176,13 @@ $debug_info = [
             <table class="wp-list-table widefat fixed striped">
                 <thead>
                     <tr>
-                        <th style="width: 120px;">IP Address</th>
-                        <th style="width: 100px;">Ban Level</th>
-                        <th style="width: 100px;">Type</th>
+                        <th>IP Address</th>
+                        <th>Ban Level</th>
+                        <th>Type</th>
                         <th>Reason</th>
-                        <th style="width: 150px;">Expires</th>
-                        <th style="width: 150px;">Created</th>
-                        <th style="width: 100px;">Actions</th>
+                        <th>Expires</th>
+                        <th>Created</th>
+                        <th>Actions</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -268,12 +268,12 @@ $debug_info = [
             <table class="wp-list-table widefat fixed striped">
                 <thead>
                     <tr>
-                        <th style="width: 120px;">Client ID</th>
-                        <th style="width: 80px;">Level</th>
-                        <th style="width: 80px;">Status</th>
+                        <th>Client ID</th>
+                        <th>Level</th>
+                        <th>Status</th>
                         <th>Reason</th>
-                        <th style="width: 150px;">Duration</th>
-                        <th style="width: 150px;">Created</th>
+                        <th>Duration</th>
+                        <th>Created</th>
                     </tr>
                 </thead>
                 <tbody>

@@ -203,12 +203,12 @@ $whitelist_entries = Arcanov_Security_Whitelist_Manager::get_all();
             <table class="wp-list-table widefat fixed striped">
                 <thead>
                     <tr>
-                        <th style="width: 80px;">Type</th>
-                        <th style="width: 200px;">Value</th>
+                        <th>Type</th>
+                        <th>Value</th>
                         <th>Reason</th>
-                        <th style="width: 150px;">Added By</th>
-                        <th style="width: 150px;">Added On</th>
-                        <th style="width: 100px;">Actions</th>
+                        <th>Added By</th>
+                        <th>Added On</th>
+                        <th>Actions</th>
                     </tr>
                 </thead>
                 <tbody>

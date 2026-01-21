@@ -79,12 +79,12 @@ $total_pages = ceil($total_logs / $per_page);
         <table class="wp-list-table widefat fixed striped">
             <thead>
                 <tr>
-                    <th style="width: 150px;">Time</th>
-                    <th style="width: 100px;">Severity</th>
-                    <th style="width: 150px;">Event Type</th>
+                    <th>Time</th>
+                    <th>Severity</th>
+                    <th>Event Type</th>
                     <th>Message</th>
-                    <th style="width: 120px;">IP Address</th>
-                    <th style="width: 80px;">Details</th>
+                    <th>IP Address</th>
+                    <th>Details</th>
                 </tr>
             </thead>
             <tbody>

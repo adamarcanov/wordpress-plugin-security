@@ -273,12 +273,12 @@ function format_action_type($action_type) {
             <table class="wp-list-table widefat fixed striped">
                 <thead>
                     <tr>
-                        <th style="width: 120px;">Date & Time</th>
-                        <th style="width: 180px;">Administrator</th>
-                        <th style="width: 150px;">Action Type</th>
+                        <th>Date & Time</th>
+                        <th>Administrator</th>
+                        <th>Action Type</th>
                         <th>Details</th>
-                        <th style="width: 100px;">IP Address</th>
-                        <th style="width: 100px;">Device</th>
+                        <th>IP Address</th>
+                        <th>Device</th>
                     </tr>
                 </thead>
                 <tbody>
