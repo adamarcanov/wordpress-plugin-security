@@ -45,6 +45,17 @@ User can now submit forms with complete security validation.
 - **Grace period:** 60 requests for new clients
 - **Normal limit:** 30 requests per 60 seconds  
 - **Smart cleanup:** Rate limits preserved for banned clients (decay integrity)
+- **Target:** REST API endpoints, AJAX calls, form submissions (NOT regular page views)
+- **Search Bot Bypass:** Verified crawlers (Google, Bing, etc.) skip rate limiting entirely
+- **Incremental counting:** Uses database `total_requests_lifetime` for permanent tracking
+
+#### Rate Limiter Behavior:
+```
+New Client (≤60 requests lifetime): Grace period - all requests allowed
+Established Client (>60 requests): 30 requests per 60-second window maximum
+Violation: Strike issued → Ban Level 1 (2 minutes) → Progressive escalation
+Search Bots: Complete bypass via DNS verification (googlebot.com, etc.)
+```
 
 ### Layer 3: CSRF Protection
 - Challenge-response system using SHA-256
@@ -223,15 +234,69 @@ Level 7: PERMANENT (null duration)
 
 ---
 
-## 🚫 What Gets Blocked
+## 🚫 Current Ban System - What Gets Blocked
+
+### **Ban Level Blocking Behavior:**
+```
+Level 1-2: Light violations
+- GET requests: ✅ ALLOWED (page views, assets, API calls)
+- POST/REST: ❌ BLOCKED (forms, AJAX, API endpoints)
+- Duration: 2-5 minutes
+
+Level 3+: Aggressive abuse  
+- GET requests: ❌ BLOCKED (complete site lockout)
+- POST/REST: ❌ BLOCKED (all interactive features)
+- Duration: 15 minutes → 30 days → PERMANENT
+
+Level 7: Permanent Ban
+- ALL requests: ❌ BLOCKED (complete site access denied)
+- Duration: No expiry (until manual removal)
+```
+
+### **What Each Ban Level Blocks:**
+
+#### **Level 1-2 (Light Punishment):**
+- ❌ **Forms** - Contact, comment, login forms blocked
+- ❌ **AJAX** - Dynamic content loading blocked  
+- ❌ **REST API** - All endpoint access blocked
+- ❌ **Admin** - Backend access blocked
+- ✅ **Page Views** - Can still browse website content
+- ✅ **Assets** - CSS, JS, images still load
+
+#### **Level 3+ (Heavy Punishment):**
+- ❌ **Complete Site Lockout** - No access to any content
+- ❌ **All HTTP Methods** - GET, POST, PUT, DELETE blocked
+- ❌ **Search Engine Impact** - Pages not accessible for indexing
+- ❌ **User Experience** - Total site unavailability
+
+### **Ban Triggers by Severity:**
+```php
+// Instant Level 7 (Permanent):
+'threat_detected', 'sql_injection', 'xss_attempt', 'path_traversal'
+
+// Progressive Escalation (Levels 1-6):
+'rate_limit_exceeded', 'csrf_failed', 'honeypot_filled', 'timing_too_fast'
+'no_user_interaction', 'behavioral_suspicious'
+```
+
+### **Search Bot Protection:**
+- ✅ **Verified Crawlers** - Complete bypass via reverse DNS verification
+- ✅ **Legitimate Traffic** - Google, Bing, Yandex automatically whitelisted
+- ❌ **Fake Crawlers** - Spoofed user-agents still get banned if they violate rules
+- 🔍 **DNS Verification** - `gethostbyaddr()` + `gethostbyname()` double-check
+
+---
+
+## 🚫 What Gets Blocked (Summary)
 
 - **Headless browsers** (no user interactions)
-- **Simple bots** (curl, wget - no JavaScript) - *if they try interactive features*
+- **Simple bots** (curl, wget) - *when accessing interactive features*
 - **Form spam** (honeypot violations)
-- **Rate limit abuse** (too many requests)
+- **Rate limit abuse** (too many API/form requests)
 - **Malicious payloads** (SQL injection, XSS)
 - **Timing anomalies** (too fast/slow submissions)
 - **CSRF attacks** (missing/invalid tokens)
+- **High-level bans** (Level 3+) - *complete site lockout*
 
 ---
 
@@ -280,6 +345,14 @@ Level 7: PERMANENT (null duration)
 - Automatic rule generation
 - Threat sharing between installations
 - ML-based anomaly detection
+
+### **DDoS Protection Module** (Planned)
+- Real-time traffic analysis per IP and site-wide
+- Automatic IP-level blocking for volumetric attacks
+- Emergency lockdown mode for severe attacks
+- Email notifications for administrators
+- Integration with CDN/reverse proxy solutions
+- *See DDoS Implementation Plan for details*
 
 ---
 
