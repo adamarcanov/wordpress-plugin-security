@@ -26,11 +26,11 @@ class Arcanov_Security_Timing_Analyzer {
         
         if (!$form_loaded_at || !$form_submitted_at) {
             // No timing data - let it pass but log
-            Arcanov_Security_Logger::log(
-                'timing_data_missing',
-                'No timing data in request',
-                'low'
-            );
+            // Arcanov_Security_Logger::log(
+            //     'timing_data_missing',
+            //     'No timing data in request',
+            //     'low'
+            // );
             return true;
         }
         

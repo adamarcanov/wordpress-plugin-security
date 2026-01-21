@@ -379,7 +379,7 @@ $stats = [
                                 <td class="client-fingerprint">
                                     <code><?php echo esc_html(substr($client->client_id, 0, 16)); ?>...</code>
                                     <div class="client-meta">
-                                        <small>First seen: <?php echo esc_html(date('M j, H:i', strtotime($client->first_seen))); ?></small>
+                                        <small>First seen: <?php echo esc_html(date('M j, Y H:i', strtotime($client->first_seen))); ?></small>
                                     </div>
                                 </td>
                                 

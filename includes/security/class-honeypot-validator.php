@@ -26,12 +26,12 @@ class Arcanov_Security_Honeypot_Validator {
         if (empty($honeypot_fields) || !is_array($honeypot_fields)) {
             // No honeypot data sent - suspicious but not definitive
             // Let it pass but log
-            Arcanov_Security_Logger::log(
-                'honeypot_missing',
-                'No honeypot data in request',
-                'low',
-                ['route' => $request->get_route()]
-            );
+            // Arcanov_Security_Logger::log(
+            //     'honeypot_missing',
+            //     'No honeypot data in request',
+            //     'low',
+            //     ['route' => $request->get_route()]
+            // );
             return true;
         }
         

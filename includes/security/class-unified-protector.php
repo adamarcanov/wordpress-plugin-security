@@ -607,16 +607,16 @@ class Arcanov_Security_Unified_Protector {
         }
         
         // All layers passed!
-        error_log("UNIFIED SECURITY - ALL LAYERS PASSED");
+        // error_log("UNIFIED SECURITY - ALL LAYERS PASSED");
         
-        Arcanov_Security_Logger::log(
-            'unified_security_passed',
-            "Request passed all security layers via $channel",
-            'info',
-            ['channel' => $channel, 'route' => $route],
-            $client_id,
-            true
-        );
+        // Arcanov_Security_Logger::log(
+        //     'unified_security_passed',
+        //     "Request passed all security layers via $channel",
+        //     'info',
+        //     ['channel' => $channel, 'route' => $route],
+        //     $client_id,
+        //     true
+        // );
         
         return $context['original_result'] ?? null;
     }
