@@ -372,7 +372,7 @@ Level 7: Permanent Ban
 - ✅ **Future Analytics Ready** (expansion hook prepared)
 
 ### **Database Efficiency**
-- **Logs:** Smart cleanup based on severity (30-90 days)
+- **Logs:** Smart cleanup based on severity (7-90 days)
 - **Bans:** Preserved for decay integrity (90 days post-expiry)  
 - **Rate Limits:** Cleaned only for non-banned clients (7 days)
 - **Fingerprints:** Permanent record with lightweight updates
