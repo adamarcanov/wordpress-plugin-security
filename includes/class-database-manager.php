@@ -235,13 +235,28 @@ class Arcanov_Security_Database_Manager {
     }
     
     /**
-     * Clean up old records with smart retention policy
+     * Check and run database migrations if needed
+     * Called automatically on plugin load
      */
+    public static function maybe_migrate() {
+        $db_version = get_option('arcanov_security_db_version', '0.0.0');
+        $current_version = ARCANOV_SECURITY_VERSION;
+        
+        if (version_compare($db_version, $current_version, '<')) {
+            // Version changed - run create_tables() to update schema
+            self::create_tables();
+            
+            // Update database version
+            update_option('arcanov_security_db_version', $current_version);
+            
+            error_log("Arcanov Security: Database schema updated from {$db_version} to {$current_version}");
+        }
+    }
     public static function cleanup_old_records() {
         global $wpdb;
         
         // Get log retention setting from panel (default 30 days)
-        $log_retention_days = (int) get_option('arcanov_security_log_retention_days', 7);
+        $log_retention_days = (int) get_option('arcanov_security_log_retention_days', 30);
         $security_retention_days = 90; // Fixed 90 days for security events
         
         // 1. NOISE CLEANUP - Delete info/low severity logs based on panel setting
