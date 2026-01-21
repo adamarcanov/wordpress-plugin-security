@@ -74,6 +74,9 @@ if ($status_filter === 'banned') {
     $current_wp_mysql_time = current_time('mysql');
     $where_conditions[] = "(b.id IS NULL OR (b.expires_at IS NOT NULL AND b.expires_at <= %s))";
     $query_params[] = $current_wp_mysql_time;
+} elseif ($status_filter === 'whitelisted') {
+    // Filter for whitelisted clients (IP or Fingerprint whitelist)
+    $where_conditions[] = "(w.id IS NOT NULL OR wf.id IS NOT NULL)";
 }
 
 // Verification filter - now uses is_verified column
@@ -114,7 +117,7 @@ $clients_query = "
     FROM {$wpdb->prefix}arcanov_security_fingerprints f
     LEFT JOIN {$wpdb->prefix}arcanov_security_bans b ON f.fingerprint_hash = b.client_id 
         AND (b.expires_at IS NULL OR b.expires_at > %s)
-    LEFT JOIN {$wpdb->prefix}arcanov_security_whitelist w ON f.client_ip = w.client_ip AND w.whitelist_type = 'ip'
+    LEFT JOIN {$wpdb->prefix}arcanov_security_whitelist w ON f.client_ip = w.whitelist_value AND w.whitelist_type = 'ip'
     LEFT JOIN {$wpdb->prefix}arcanov_security_whitelist wf ON f.fingerprint_hash = wf.whitelist_value AND wf.whitelist_type = 'fingerprint'
     LEFT JOIN {$wpdb->prefix}arcanov_security_log l ON f.fingerprint_hash = l.client_id
     WHERE $where_sql
@@ -147,7 +150,13 @@ $stats = [
         "SELECT COUNT(DISTINCT client_id) FROM {$wpdb->prefix}arcanov_security_bans WHERE (expires_at IS NULL OR expires_at > %s)",
         current_time('mysql')
     )),
-    'whitelisted_ips' => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_whitelist"),
+    'whitelisted_clients' => $wpdb->get_var("
+        SELECT COUNT(DISTINCT f.fingerprint_hash) 
+        FROM {$wpdb->prefix}arcanov_security_fingerprints f
+        LEFT JOIN {$wpdb->prefix}arcanov_security_whitelist w ON f.client_ip = w.whitelist_value AND w.whitelist_type = 'ip'
+        LEFT JOIN {$wpdb->prefix}arcanov_security_whitelist wf ON f.fingerprint_hash = wf.whitelist_value AND wf.whitelist_type = 'fingerprint'
+        WHERE w.id IS NOT NULL OR wf.id IS NOT NULL
+    "),
 ];
 
 ?>
@@ -196,7 +205,7 @@ $stats = [
                 <span class="dashicons dashicons-shield"></span>
             </div>
             <div class="stat-content">
-                <h3><?php echo number_format($stats['whitelisted_ips']); ?></h3>
+                <h3><?php echo number_format($stats['whitelisted_clients']); ?></h3>
                 <p>Whitelisted</p>
             </div>
         </div>
@@ -213,6 +222,7 @@ $stats = [
                     <option value="all" <?php selected($status_filter, 'all'); ?>>All Clients</option>
                     <option value="clean" <?php selected($status_filter, 'clean'); ?>>Clean (No Bans)</option>
                     <option value="banned" <?php selected($status_filter, 'banned'); ?>>Currently Banned</option>
+                    <option value="whitelisted" <?php selected($status_filter, 'whitelisted'); ?>>Whitelisted</option>
                 </select>
             </div>
             
@@ -268,7 +278,27 @@ $stats = [
                             <?php
                             // Determine status
                             $is_banned = !empty($client->ban_level);
-                            $is_whitelisted = !empty($client->is_whitelisted);
+                            
+                            // Enhanced whitelist checking - check all types
+                            $is_ip_whitelisted = !empty($client->is_whitelisted);
+                            $is_fingerprint_whitelisted = !empty($client->is_fingerprint_whitelisted);
+                            
+                            // Check domain whitelist via reverse DNS
+                            $is_domain_whitelisted = false;
+                            $is_search_bot = false;
+                            if ($client->domain && $client->domain !== 'No DNS') {
+                                require_once ARCANOV_SECURITY_PATH . 'includes/class-whitelist-manager.php';
+                                $is_domain_whitelisted = Arcanov_Security_Whitelist_Manager::is_domain_whitelisted($client->domain);
+                                
+                                // Check if it's a search bot specifically
+                                if ($is_domain_whitelisted && class_exists('Arcanov_Security_Search_Bots_Manager')) {
+                                    $is_search_bot = Arcanov_Security_Search_Bots_Manager::is_bot_domain_whitelisted($client->domain);
+                                }
+                            }
+                            
+                            // ANY type of whitelist counts as whitelisted
+                            $is_whitelisted = $is_ip_whitelisted || $is_fingerprint_whitelisted || $is_domain_whitelisted;
+                            
                             // Check actual verification status from database column
                             $is_verified = !empty($client->is_verified);
                             
@@ -276,15 +306,47 @@ $stats = [
                             $client->max_hits_per_minute = calculate_max_hits_per_minute($client->client_id);  
                             $client->time_to_decay = $is_banned ? calculate_time_to_decay($client) : null;
                             
-                            // Ban status
+                            // Enhanced status logic with specific whitelist labels
                             if ($is_banned) {
                                 $status_class = 'banned';
                                 $status_text = 'Level ' . $client->ban_level . ' Ban';
                                 $status_icon = '🚫';
+                                
+                                // Show if banned client is also whitelisted (unusual situation)
+                                if ($is_whitelisted) {
+                                    if ($is_search_bot) {
+                                        $status_text .= ' (Whitelisted Search Bot)';
+                                    } elseif ($is_fingerprint_whitelisted) {
+                                        $status_text .= ' (Whitelisted User)';
+                                    } elseif ($is_ip_whitelisted) {
+                                        $status_text .= ' (Whitelisted IP)';
+                                    } elseif ($is_domain_whitelisted) {
+                                        $status_text .= ' (Whitelisted Domain)';
+                                    }
+                                    $status_class .= ' whitelisted-banned';
+                                }
                             } elseif ($is_whitelisted) {
                                 $status_class = 'whitelisted';
-                                $status_text = 'Whitelisted';
                                 $status_icon = '✅';
+                                
+                                // Determine specific whitelist type with priority order
+                                if ($is_search_bot) {
+                                    $status_text = 'Whitelisted Search Bot';
+                                    $status_icon = '🔍';
+                                    $status_class .= ' search-bot';
+                                } elseif ($is_fingerprint_whitelisted) {
+                                    $status_text = 'Whitelisted User';
+                                    $status_icon = '👤';
+                                    $status_class .= ' user';
+                                } elseif ($is_ip_whitelisted) {
+                                    $status_text = 'Whitelisted IP';
+                                    $status_icon = '🌐';
+                                    $status_class .= ' ip';
+                                } elseif ($is_domain_whitelisted) {
+                                    $status_text = 'Whitelisted Domain';
+                                    $status_icon = '🏢';
+                                    $status_class .= ' domain';
+                                }
                             } else {
                                 $status_class = 'clean';
                                 $status_text = 'Clean';
@@ -1497,3 +1559,118 @@ jQuery(document).ready(function($) {
     }
 });
 </script>
+
+<style>
+/* Enhanced status badges for different whitelist types */
+.status-badge.whitelisted {
+    background: #d4edda;
+    color: #155724;
+    border: 1px solid #c3e6cb;
+    font-weight: 600;
+}
+
+/* Specific whitelist type badges */
+.status-badge.whitelisted.search-bot {
+    background: #e7f3ff;
+    color: #004085;
+    border: 1px solid #b8daff;
+}
+
+.status-badge.whitelisted.user {
+    background: #f3e5f5;
+    color: #4a148c;
+    border: 1px solid #e1bee7;
+}
+
+.status-badge.whitelisted.ip {
+    background: #e8f5e8;
+    color: #1b5e20;
+    border: 1px solid #c8e6c9;
+}
+
+.status-badge.whitelisted.domain {
+    background: #fff3e0;
+    color: #e65100;
+    border: 1px solid #ffcc02;
+}
+
+.status-badge.whitelisted-banned {
+    background: linear-gradient(135deg, #d4edda 50%, #f8d7da 50%);
+    color: #721c24;
+    border: 1px solid #f5c6cb;
+    font-weight: bold;
+}
+
+/* Improved client row styling for different whitelist types */
+.client-row.whitelisted {
+    background-color: #f8fff9;
+}
+
+.client-row.whitelisted.search-bot {
+    background-color: #f8fbff;
+    border-left: 3px solid #007bff;
+}
+
+.client-row.whitelisted.user {
+    background-color: #fdf8ff;
+    border-left: 3px solid #9c27b0;
+}
+
+.client-row.whitelisted.ip {
+    background-color: #f8fff8;
+    border-left: 3px solid #4caf50;
+}
+
+.client-row.whitelisted.domain {
+    background-color: #fffdf8;
+    border-left: 3px solid #ff9800;
+}
+
+.client-row.whitelisted-banned {
+    background-color: #fff8f8;
+    border-left: 3px solid #dc3545;
+}
+
+/* Enhanced filter styling */
+.filter-group select option[value="whitelisted"] {
+    color: #28a745;
+    font-weight: bold;
+}
+
+/* Stat card for whitelisted clients */
+.stat-card.whitelisted .stat-icon {
+    background: #28a745;
+    color: white;
+}
+
+/* Whitelist type indicators */
+.whitelist-type-indicator {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: bold;
+    text-transform: uppercase;
+    margin-left: 4px;
+}
+
+.whitelist-type-indicator.search-bot {
+    background: #007bff;
+    color: white;
+}
+
+.whitelist-type-indicator.user {
+    background: #9c27b0;
+    color: white;
+}
+
+.whitelist-type-indicator.ip {
+    background: #4caf50;
+    color: white;
+}
+
+.whitelist-type-indicator.domain {
+    background: #ff9800;
+    color: white;
+}
+</style>
