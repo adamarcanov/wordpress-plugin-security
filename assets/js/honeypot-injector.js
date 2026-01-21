@@ -169,7 +169,7 @@
     }
 
     function waitForCSRF() {
-        if (window.arcanovCSRF && window.arcanovCSRF.fingerprintingEnabled !== false) {
+        if (window.arcanovCSRF) {
             initialize();
         } else {
             setTimeout(waitForCSRF, 500);

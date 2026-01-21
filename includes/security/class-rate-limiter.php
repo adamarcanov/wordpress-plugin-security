@@ -44,7 +44,7 @@ class Arcanov_Security_Rate_Limiter {
             error_log("RATE LIMIT EXCEEDED - Lifetime requests: $lifetime_requests, Grace: $grace_period");
             error_log("RATE LIMITER: About to call add_strike('rate_limit_exceeded')");
             
-            // Exceeded - add strike TO THE CORRECT CLIENT
+            // Exceeded - add strike
             $strike_level = Arcanov_Security_IP_Blocker::add_strike('rate_limit_exceeded', $client_id);
             error_log("RATE LIMITER: Strike added, new level: $strike_level");
             

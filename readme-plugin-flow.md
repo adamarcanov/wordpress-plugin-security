@@ -5,8 +5,7 @@
 ### 1. WordPress Loads Scripts
 ```javascript
 window.arcanovCSRF = {
-    challenge: null,           // No challenge yet
-    fingerprintingEnabled: true
+    challenge: null, // No challenge yet
 }
 ```
 

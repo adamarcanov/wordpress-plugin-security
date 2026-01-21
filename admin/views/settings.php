@@ -23,7 +23,6 @@ function get_field_description($field_key) {
         'behavioral_enabled' => 'Behavioral Analysis',
         'behavioral_min_interactions' => 'Min Required Interactions',
         'behavioral_min_timespan' => 'Min Interaction Timespan (ms)',
-        'fingerprinting_enabled' => 'Device Fingerprinting',
         'recaptcha_enabled' => 'reCAPTCHA',
         'recaptcha_site_key' => 'reCAPTCHA Site Key',
         'recaptcha_secret_key' => 'reCAPTCHA Secret Key',
@@ -76,7 +75,6 @@ if (isset($_POST['arcanov_security_save_settings']) && check_admin_referer('arca
     $settings['behavioral_enabled'] = isset($_POST['behavioral_enabled']);
     $settings['behavioral_min_interactions'] = absint($_POST['behavioral_min_interactions'] ?? $defaults['behavioral_min_interactions']);
     $settings['behavioral_min_timespan'] = absint($_POST['behavioral_min_timespan'] ?? $defaults['behavioral_min_timespan']);
-    $settings['fingerprinting_enabled'] = isset($_POST['fingerprinting_enabled']);
     $settings['recaptcha_enabled'] = isset($_POST['recaptcha_enabled']);
     $settings['recaptcha_site_key'] = sanitize_text_field($_POST['recaptcha_site_key'] ?? $defaults['recaptcha_site_key']);
     $settings['recaptcha_secret_key'] = sanitize_text_field($_POST['recaptcha_secret_key'] ?? $defaults['recaptcha_secret_key']);
@@ -368,23 +366,6 @@ $settings = Arcanov_Security_Settings_Manager::get_all();
                             
                             <p class="description">
                                 Track mouse/touch/keyboard events (headless browsers have none).
-                            </p>
-                        </td>
-                    </tr>
-                    
-                    <!-- Fingerprinting -->
-                    <tr>
-                        <th scope="row">
-                            <label for="fingerprinting_enabled">Device Fingerprinting</label>
-                        </th>
-                        <td>
-                            <label class="toggle-switch">
-                                <input type="checkbox" name="fingerprinting_enabled" id="fingerprinting_enabled" value="1" 
-                                       <?php checked($settings['fingerprinting_enabled']); ?>>
-                                <span class="toggle-slider"></span>
-                            </label>
-                            <p class="description">
-                                Advanced fingerprinting using Canvas, WebGL, Audio, and more.
                             </p>
                         </td>
                     </tr>

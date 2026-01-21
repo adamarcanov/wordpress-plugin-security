@@ -52,9 +52,6 @@ class Arcanov_Security_Settings_Manager {
         'behavioral_min_interactions' => 3,
         'behavioral_min_timespan' => 1000,
         
-        // Fingerprinting
-        'fingerprinting_enabled' => true,
-        
         // reCAPTCHA
         'recaptcha_enabled' => false,
         'recaptcha_site_key' => '',
@@ -246,7 +243,6 @@ class Arcanov_Security_Settings_Manager {
                 case 'honeypot_enabled':
                 case 'timing_enabled':
                 case 'behavioral_enabled':
-                case 'fingerprinting_enabled':
                 case 'recaptcha_enabled':
                 case 'threat_detection_enabled':
                     // Convert to string for consistent database storage

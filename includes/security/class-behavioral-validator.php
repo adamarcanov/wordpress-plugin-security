@@ -46,7 +46,7 @@ class Arcanov_Security_Behavioral_Validator {
         $fingerprint = $behavioral['fingerprint'] ?? null;
         
         // Store/update fingerprint
-        if ($fingerprint && get_option('arcanov_security_fingerprinting_enabled', true)) {
+        if ($fingerprint) {
             $client_id = Arcanov_Security_Client_Identifier::get_client_id();
             $fingerprint_data = Arcanov_Security_Client_Fingerprint::generate($fingerprint);
             
