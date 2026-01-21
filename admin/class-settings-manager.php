@@ -81,6 +81,18 @@ class Arcanov_Security_Settings_Manager {
             return $default !== null ? $default : (self::DEFAULTS[$key] ?? null);
         }
         
+        // Convert string boolean fields back to actual booleans
+        $boolean_fields = [
+            'enabled', 'ip_blocker_enabled', 'rate_limit_enabled', 
+            'csrf_enabled', 'honeypot_enabled', 'timing_enabled', 
+            'behavioral_enabled', 'recaptcha_enabled', 'threat_detection_enabled'
+        ];
+        
+        if (in_array($key, $boolean_fields)) {
+            // Convert '1' to true, '' or '0' to false
+            return $value === '1' || $value === 1 || $value === true;
+        }
+        
         return $value;
     }
     

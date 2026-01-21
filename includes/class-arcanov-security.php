@@ -95,6 +95,11 @@ class Arcanov_Security {
     }
 
     private function enqueue_CSRF_scripts() {
+        // Skip if security is disabled
+        if (!get_option('arcanov_security_enabled', true)) {
+            return;
+        }
+        
         // CSRF protection
         wp_enqueue_script(
             'arcanov-csrf-protection',
@@ -112,6 +117,11 @@ class Arcanov_Security {
     }
     
     public function enqueue_frontend_scripts() {
+        // Skip all frontend scripts if security is disabled
+        if (!get_option('arcanov_security_enabled', true)) {
+            return;
+        }
+        
         $this->enqueue_CSRF_scripts();
         
         // Behavioral tracking + Fingerprinting (UPDATED)

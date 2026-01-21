@@ -195,6 +195,8 @@
             const match = ua.match(regex);
             return match ? match[1] : 'Unknown';
         };
+
+        console.log( ua )
     
         // 0. Brave (Wykrywanie przez API, wersja z UA jako Chromium)
         // Brave w UA udaje Chrome'a, więc pobieramy wersję silnika Chromium.

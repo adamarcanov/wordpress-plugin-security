@@ -38,12 +38,17 @@ function get_field_description($field_key) {
  * Helper function to format values for display
  */
 function format_value_for_display($value) {
+    // Handle boolean values (including string representations)
     if (is_bool($value)) {
         return $value ? 'Enabled' : 'Disabled';
     }
     
-    if ($value === '' || $value === null) {
-        return '(empty)';
+    // Handle string boolean representations from database
+    if ($value === '1' || $value === 1) {
+        return 'Enabled';
+    }
+    if ($value === '0' || $value === 0 || $value === '' || $value === null) {
+        return 'Disabled';
     }
     
     if (is_numeric($value)) {
