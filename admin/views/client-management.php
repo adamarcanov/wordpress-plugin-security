@@ -144,9 +144,13 @@ foreach ($clients as $client) {
     
     // Extract user-agent from fingerprint_data
     $client->user_agent_display = null;
+    $client->browser_name = null;
+    
     if ($client->fingerprint_data) {
         $fingerprint_data = json_decode($client->fingerprint_data, true);
         $ua = $fingerprint_data['last_user_agent'] ?? $fingerprint_data['user_agent'] ?? null;
+
+        $client->browser_name = isset($fingerprint_data['browserName']) ? $fingerprint_data['browserName'] : null;
         
         if ($ua) {
             // Shorten long user agents
@@ -486,6 +490,11 @@ $stats = [
                                         <?php elseif ($is_verified) : ?>
                                             <small class="verified-note">✓ Verified Browser</small>
                                         <?php endif; ?>
+                                        <?php if (!empty($client->browser_name)) : ?>
+                                            <div class="browser-name">
+                                                <?php echo esc_html($client->browser_name); ?>
+                                            </div>
+                                        <?php endif; ?>
                                     </div>
                                 </td>
                                 
@@ -820,6 +829,13 @@ function calculate_time_to_decay($client) {
     color: #135e96;
     font-family: monospace;
     font-size: 13px;
+}
+
+.browser-name {
+    font-size: 12px;
+    color: #135e96;
+    font-weight: 600;
+    margin-top: 2px;
 }
 
 .bot-details {

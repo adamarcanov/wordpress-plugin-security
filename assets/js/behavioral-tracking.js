@@ -237,6 +237,7 @@
             availScreen: `${screen.availWidth}x${screen.availHeight}`,
             
             // Browser
+            browserName: browserName,
             userAgent: navigator.userAgent,
             language: navigator.language,
             // languages: navigator.languages ? navigator.languages.join(',') : '', // incognito has only one language

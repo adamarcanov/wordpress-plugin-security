@@ -32,6 +32,7 @@ class Arcanov_Security_Client_Fingerprint {
             $stable_components = [
                 'screen' => $frontend_data['screen'] ?? '',
                 'availScreen' => $frontend_data['availScreen'] ?? '',
+                'browserName' => $frontend_data['browserName'] ?? '',
                 'userAgent' => $frontend_data['userAgent'] ?? '',
                 'language' => $frontend_data['language'] ?? '',
                 'platform' => $frontend_data['platform'] ?? '',
