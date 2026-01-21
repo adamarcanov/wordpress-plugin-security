@@ -185,12 +185,12 @@ $stats = [
     <h1>
         <span class="dashicons dashicons-groups"></span>
         Client Management
-        <span class="title-subtitle">Advanced client analytics & management</span>
+        <span class="title-subtitle"></span>
     </h1>
     
     <!-- Statistics Dashboard -->
     <div class="client-stats-grid">
-        <div class="stat-card total">
+        <a href="<?php echo admin_url('admin.php?page=arcanov-security-clients&status=all&verification=all'); ?>" class="stat-card total">
             <div class="stat-icon">
                 <span class="dashicons dashicons-admin-users"></span>
             </div>
@@ -198,9 +198,9 @@ $stats = [
                 <h3><?php echo number_format($stats['total_clients']); ?></h3>
                 <p>Total Clients</p>
             </div>
-        </div>
+        </a>
         
-        <div class="stat-card verified">
+        <a href="<?php echo admin_url('admin.php?page=arcanov-security-clients&status=all&verification=verified'); ?>" class="stat-card verified">
             <div class="stat-icon">
                 <span class="dashicons dashicons-yes-alt"></span>
             </div>
@@ -208,9 +208,9 @@ $stats = [
                 <h3><?php echo number_format($stats['verified_clients']); ?></h3>
                 <p>Verified</p>
             </div>
-        </div>
+        </a>
         
-        <div class="stat-card banned">
+        <a href="<?php echo admin_url('admin.php?page=arcanov-security-clients&status=banned&verification=all'); ?>" class="stat-card banned">
             <div class="stat-icon">
                 <span class="dashicons dashicons-warning"></span>
             </div>
@@ -218,9 +218,9 @@ $stats = [
                 <h3><?php echo number_format($stats['banned_clients']); ?></h3>
                 <p>Banned</p>
             </div>
-        </div>
+        </a>
         
-        <div class="stat-card whitelisted">
+        <a href="<?php echo admin_url('admin.php?page=arcanov-security-clients&status=whitelisted&verification=all'); ?>" class="stat-card whitelisted">
             <div class="stat-icon">
                 <span class="dashicons dashicons-shield"></span>
             </div>
@@ -228,7 +228,7 @@ $stats = [
                 <h3><?php echo number_format($stats['whitelisted_clients']); ?></h3>
                 <p>Whitelisted</p>
             </div>
-        </div>
+        </a>
     </div>
     
     <!-- Filters -->
@@ -617,8 +617,37 @@ function calculate_time_to_decay($client) {
     align-items: center;
     gap: 15px;
     box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+    
+    /* NOWE STYLE DLA KLIKALNOŚCI */
+    text-decoration: none; /* Usuwa podkreślenie linku */
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    cursor: pointer;
+    color: inherit; /* Zachowuje kolory tekstu */
 }
 
+/* Efekt Hover - uniesienie karty */
+.stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    border-color: #2271b1; /* Kolor główny WP */
+    text-decoration: none;
+}
+
+/* Efekt Focus dla dostępności */
+.stat-card:focus {
+    outline: 2px solid #2271b1;
+    box-shadow: 0 0 0 4px rgba(34, 113, 177, 0.2);
+}
+
+/* Nadpisanie kolorów tekstów wewnątrz linku (WordPress lubi narzucać niebieski) */
+.stat-card .stat-content h3 {
+    color: #1d2327; /* Standardowy ciemny kolor WP */
+}
+.stat-card .stat-content p {
+    color: #666;
+}
+
+/* Zachowanie kolorów ikon (bez zmian, ale dla pewności) */
 .stat-card.total .stat-icon { background: #2271b1; color: #fff; }
 .stat-card.verified .stat-icon { background: #00a32a; color: #fff; }
 .stat-card.banned .stat-icon { background: #d63638; color: #fff; }
@@ -665,6 +694,10 @@ function calculate_time_to_decay($client) {
     display: flex;
     align-items: center;
     gap: 8px;
+    padding: 6px;
+    border: none;
+    background: transparent;
+    box-shadow: none;
 }
 
 .filter-group label {

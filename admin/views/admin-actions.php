@@ -469,9 +469,19 @@ function format_action_type($action_type) {
     margin: 20px 0;
 }
 
+
+.admin-actions-filters form {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
 .filter-group {
-    display: inline-block;
-    margin-right: 15px;
+    float: none;
+    padding: 6px;
+    border: none;
+    background: transparent;
+    box-shadow: none;
 }
 
 .filter-group label {
