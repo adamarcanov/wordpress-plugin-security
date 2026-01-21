@@ -183,45 +183,97 @@
 
     async function detectBrowser() {
         const ua = navigator.userAgent.toLowerCase();
-
-        const isBrave = /chrome\/(\d+)/.test(ua) && 
-        navigator.brave && await navigator.brave.isBrave();
-                
-        // 1. Brave - API + UA
-        if (/chrome\/(\d+)/.test(ua) && navigator.brave && await navigator.brave.isBrave()) {
-            return { name: 'Brave', privacy: true };
+    
+        // Helper: Funkcja do wyciągania wersji na podstawie nazwy tokena (np. "chrome")
+        // Szuka wzorca: nazwa/cyfry.i.kropki
+        const getVersion = (token) => {
+            // Regex wyjaśnienie:
+            // ${token} -> wstawiamy np. "chrome"
+            // \/       -> szukamy ukośnika
+            // ([\d.]+) -> GRUPA PRZECHWYTUJĄCA: łapie cyfry i kropki (np. "126.0.6478.127")
+            const regex = new RegExp(`${token}\\/([\\d.]+)`);
+            const match = ua.match(regex);
+            return match ? match[1] : 'Unknown';
+        };
+    
+        // 0. Brave (Wykrywanie przez API, wersja z UA jako Chromium)
+        // Brave w UA udaje Chrome'a, więc pobieramy wersję silnika Chromium.
+        if (navigator.brave && await navigator.brave.isBrave?.()) {
+            return { 
+                name: 'Brave', 
+                privacy: true, 
+                version: getVersion('chrome') // Brave używa tokenu 'chrome' w UA
+            };
         }
-        
-        // 2. Firefox
-        if (/firefox\/(\d+)/.test(ua)) {
-            return { name: 'Firefox', privacy: true };
+    
+        // 1. Firefox (Desktop + iOS)
+        if (/firefox|fxios/.test(ua)) {
+            // Na iOS Firefox to 'fxios', na desktopie 'firefox'
+            const token = /fxios/.test(ua) ? 'fxios' : 'firefox';
+            return { 
+                name: 'Firefox', 
+                privacy: true, 
+                version: getVersion(token) 
+            };
         }
-        
-        // 3. Opera (desktop + GX mobile)
-        if (/opr\/(\d+)/.test(ua) || /opera.*version\/(\d+)/.test(ua)) {
-            return { name: 'Opera', privacy: false };
+    
+        // 2. Opera (Desktop + Mobile)
+        if (/opr\//.test(ua)) {
+            return { 
+                name: 'Opera', 
+                privacy: false, 
+                version: getVersion('opr') 
+            };
         }
-        
+        // Stara Opera lub specyficzne wersje
+        if (/opera/.test(ua)) {
+            return { 
+                name: 'Opera', 
+                privacy: false, 
+                version: getVersion('version') || getVersion('opera') // Czasem wersja jest po 'version/'
+            };
+        }
+    
+        // 3. Vivaldi
+        if (/vivaldi/.test(ua)) {
+            return { 
+                name: 'Vivaldi', 
+                privacy: true, 
+                version: getVersion('vivaldi') 
+            };
+        }
+    
         // 4. Edge (Chromium)
-        if (/edg\/(\d+)/.test(ua)) {
-            return { name: 'Edge', privacy: false };
+        if (/edg/.test(ua)) {
+            return { 
+                name: 'Edge', 
+                privacy: false, 
+                version: getVersion('edg') 
+            };
         }
-        
-        // 5. Chrome (czysta Chrome, bez Brave/Edge/Opera)
-        if (/chrome\/(\d+)/.test(ua) && !/edg|opr|brave/i.test(ua)) {
-            return { name: 'Chrome', privacy: false };
+    
+        // 5. Chrome (Desktop + Android + iOS)
+        if (/chrome|crios/.test(ua)) {
+            const token = /crios/.test(ua) ? 'crios' : 'chrome';
+            return { 
+                name: 'Chrome', 
+                privacy: false, 
+                version: getVersion(token) 
+            };
         }
-        
-        // 6. Safari (iOS/Mac, brak Chrome)
-        if (/safari\/(\d+)/.test(ua) && !/chrome|android/i.test(ua)) {
-            return { name: 'Safari', privacy: true };
+    
+        // 6. Safari (iOS/Mac)
+        // UWAGA: Safari podaje prawdziwą wersję po słowie "Version/", a nie "Safari/"
+        if (/safari/.test(ua)) {
+            return { 
+                name: 'Safari', 
+                privacy: true, 
+                // Najpierw szukamy 'version', jeśli nie ma, ostatecznie bierzemy 'safari' (choć to wersja WebKita)
+                version: getVersion('version') !== 'Unknown' ? getVersion('version') : getVersion('safari')
+            };
         }
-        
-        // 7. Privacy browsers
-        if (/tor browser/i.test(ua)) return { name: 'Tor', privacy: true };
-        if (/vivaldi\/(\d+)/.test(ua)) return { name: 'Vivaldi', privacy: true };
-        
-        return { name: 'Unknown', privacy: false };
+    
+        return { name: 'Unknown', privacy: false, version: 'Unknown' };
     }
     
     /**
@@ -230,6 +282,7 @@
     async function generateFingerprint() {
         const browser = await detectBrowser();
         const browserName = browser.name;
+        const browserVersion = browser.version;
         
         const fingerprint = {
             // Screen
@@ -238,6 +291,7 @@
             
             // Browser
             browserName: browserName,
+            browserVersion: browserVersion,
             userAgent: navigator.userAgent,
             language: navigator.language,
             // languages: navigator.languages ? navigator.languages.join(',') : '', // incognito has only one language

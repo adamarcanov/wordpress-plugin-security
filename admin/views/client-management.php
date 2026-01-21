@@ -145,12 +145,14 @@ foreach ($clients as $client) {
     // Extract user-agent from fingerprint_data
     $client->user_agent_display = null;
     $client->browser_name = null;
+    $client->browser_version = null;
     
     if ($client->fingerprint_data) {
         $fingerprint_data = json_decode($client->fingerprint_data, true);
         $ua = $fingerprint_data['last_user_agent'] ?? $fingerprint_data['user_agent'] ?? null;
 
         $client->browser_name = isset($fingerprint_data['browserName']) ? $fingerprint_data['browserName'] : null;
+        $client->browser_version = isset($fingerprint_data['browserVersion']) ? $fingerprint_data['browserVersion'] : null;
         
         if ($ua) {
             // Shorten long user agents
@@ -493,6 +495,9 @@ $stats = [
                                         <?php if (!empty($client->browser_name)) : ?>
                                             <div class="browser-name">
                                                 <?php echo esc_html($client->browser_name); ?>
+                                                <?php if (!empty($client->browser_version)) : ?>
+                                                    <?php echo esc_html($client->browser_version); ?>
+                                                <?php endif; ?>
                                             </div>
                                         <?php endif; ?>
                                     </div>

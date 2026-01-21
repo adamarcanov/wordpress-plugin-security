@@ -33,6 +33,7 @@ class Arcanov_Security_Client_Fingerprint {
                 'screen' => $frontend_data['screen'] ?? '',
                 'availScreen' => $frontend_data['availScreen'] ?? '',
                 'browserName' => $frontend_data['browserName'] ?? '',
+                'browserVersion' => $frontend_data['browserVersion'] ?? '',
                 'userAgent' => $frontend_data['userAgent'] ?? '',
                 'language' => $frontend_data['language'] ?? '',
                 'platform' => $frontend_data['platform'] ?? '',
