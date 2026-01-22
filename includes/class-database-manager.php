@@ -310,9 +310,6 @@ class Arcanov_Security_Database_Manager {
             $security_retention_days
         ));
         
-        // Update cleanup time
-        update_option('arcanov_security_storage_last_cleanup', time());
-        
         // // Log cleanup results
         // Arcanov_Security_Logger::log(
         //     'database_cleanup',
