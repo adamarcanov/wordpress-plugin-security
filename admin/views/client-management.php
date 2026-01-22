@@ -311,9 +311,9 @@ $stats = [
                             if ($client->domain && $client->domain !== 'No DNS') {
                                 require_once ARCANOV_SECURITY_PATH . 'includes/class-whitelist-manager.php';
                                 $is_domain_whitelisted = Arcanov_Security_Whitelist_Manager::is_domain_whitelisted($client->domain);
-                                
+
                                 // Check if it's a search bot specifically
-                                if ($is_domain_whitelisted && class_exists('Arcanov_Security_Search_Bots_Manager')) {
+                                if ($is_domain_whitelisted) {
                                     $is_search_bot = Arcanov_Security_Search_Bots_Manager::is_bot_domain_whitelisted($client->domain);
                                 }
                             }

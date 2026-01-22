@@ -32,7 +32,7 @@ if (isset($_POST['save_bot_settings']) && check_admin_referer('arcanov_save_bots
     }
     
     // One comprehensive log for all changes (same format as settings.php)
-    if (!empty($detailed_changes) && class_exists('Arcanov_Security_Logger')) {
+    if (!empty($detailed_changes)) {
         Arcanov_Security_Logger::log(
             'admin_search_bots_update',
             'Updated Search Bots configuration',

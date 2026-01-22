@@ -160,15 +160,9 @@ class Arcanov_Security_Whitelist_Manager {
             }
         }
         
-        // Check enabled search bots - ensure class is loaded
-        if (!class_exists('Arcanov_Security_Search_Bots_Manager')) {
-            require_once ARCANOV_SECURITY_PATH . 'includes/class-search-bots-manager.php';
-        }
-        
-        if (class_exists('Arcanov_Security_Search_Bots_Manager')) {
-            if (Arcanov_Security_Search_Bots_Manager::is_bot_domain_whitelisted($domain)) {
-                return true;
-            }
+        require_once ARCANOV_SECURITY_PATH . 'includes/class-search-bots-manager.php';
+        if (Arcanov_Security_Search_Bots_Manager::is_bot_domain_whitelisted($domain)) {
+            return true;
         }
         
         return false;

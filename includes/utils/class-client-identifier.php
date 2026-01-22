@@ -226,11 +226,9 @@ class Arcanov_Security_Client_Identifier {
         
         // Get fingerprint if available
         $fingerprint_hash = null;
-        if (class_exists('Arcanov_Security_Client_Fingerprint')) {
-            $cached_fingerprint = Arcanov_Security_Client_Fingerprint::get_cached_fingerprint();
-            if ($cached_fingerprint) {
-                $fingerprint_hash = $cached_fingerprint['hash'];
-            }
+        $cached_fingerprint = Arcanov_Security_Client_Fingerprint::get_cached_fingerprint();
+        if ($cached_fingerprint) {
+            $fingerprint_hash = $cached_fingerprint['hash'];
         }
         
         return Arcanov_Security_Whitelist_Manager::is_whitelisted($ip, $fingerprint_hash);

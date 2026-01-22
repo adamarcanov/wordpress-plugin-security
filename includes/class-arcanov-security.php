@@ -15,9 +15,9 @@ class Arcanov_Security {
     
     private function load_dependencies() {
         // Utils
+        require_once ARCANOV_SECURITY_PATH . 'includes/utils/class-client-fingerprint.php';
         require_once ARCANOV_SECURITY_PATH . 'includes/utils/class-logger.php';
         require_once ARCANOV_SECURITY_PATH . 'includes/utils/class-client-identifier.php';
-        require_once ARCANOV_SECURITY_PATH . 'includes/utils/class-client-fingerprint.php';
         require_once ARCANOV_SECURITY_PATH . 'includes/utils/class-storage-manager.php';
         require_once ARCANOV_SECURITY_PATH . 'includes/class-whitelist-manager.php';
         

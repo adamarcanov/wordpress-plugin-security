@@ -313,24 +313,22 @@ class Arcanov_Security_Database_Manager {
         // Update cleanup time
         update_option('arcanov_security_storage_last_cleanup', time());
         
-        // Log cleanup results
-        if (class_exists('Arcanov_Security_Logger')) {
-            Arcanov_Security_Logger::log(
-                'database_cleanup',
-                'Smart database cleanup completed',
-                'info',
-                [
-                    'noise_logs_deleted' => $deleted_noise,
-                    'security_logs_deleted' => $deleted_security,
-                    'rates_deleted' => $deleted_rates,
-                    'bans_deleted' => $deleted_bans, 
-                    'storage_deleted' => $deleted_storage,
-                    'threat_details_deleted' => $deleted_threat_details,
-                    'log_retention_days' => $log_retention_days,
-                    'security_retention_days' => $security_retention_days
-                ]
-            );
-        }
+        // // Log cleanup results
+        // Arcanov_Security_Logger::log(
+        //     'database_cleanup',
+        //     'Smart database cleanup completed',
+        //     'info',
+        //     [
+        //         'noise_logs_deleted' => $deleted_noise,
+        //         'security_logs_deleted' => $deleted_security,
+        //         'rates_deleted' => $deleted_rates,
+        //         'bans_deleted' => $deleted_bans, 
+        //         'storage_deleted' => $deleted_storage,
+        //         'threat_details_deleted' => $deleted_threat_details,
+        //         'log_retention_days' => $log_retention_days,
+        //         'security_retention_days' => $security_retention_days
+        //     ]
+        // );
         
         return [
             'noise_logs' => $deleted_noise,

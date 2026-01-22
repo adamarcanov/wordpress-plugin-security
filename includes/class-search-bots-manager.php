@@ -171,21 +171,19 @@ class Arcanov_Security_Search_Bots_Manager {
         }
         
         // Log admin action
-        if (class_exists('Arcanov_Security_Logger')) {
-            Arcanov_Security_Logger::log(
-                'admin_search_bot_added',
-                'Custom search bot added',
-                'info',
-                [
-                    'admin_user_id' => get_current_user_id(),
-                    'admin_username' => wp_get_current_user()->user_login,
-                    'admin_display_name' => wp_get_current_user()->display_name,
-                    'bot_name' => $bot_name,
-                    'domain' => $domain,
-                    'bot_id' => $wpdb->insert_id
-                ]
-            );
-        }
+        Arcanov_Security_Logger::log(
+            'admin_search_bot_added',
+            'Custom search bot added',
+            'info',
+            [
+                'admin_user_id' => get_current_user_id(),
+                'admin_username' => wp_get_current_user()->user_login,
+                'admin_display_name' => wp_get_current_user()->display_name,
+                'bot_name' => $bot_name,
+                'domain' => $domain,
+                'bot_id' => $wpdb->insert_id
+            ]
+        );
         
         return $wpdb->insert_id;
     }
@@ -262,7 +260,7 @@ class Arcanov_Security_Search_Bots_Manager {
         $result = $wpdb->delete($table, ['id' => $bot_id], ['%d']);
         
         // Log admin action
-        if ($result && class_exists('Arcanov_Security_Logger')) {
+        if ($result) {
             Arcanov_Security_Logger::log(
                 'admin_search_bot_deleted',
                 'Custom search bot deleted',

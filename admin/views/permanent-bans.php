@@ -27,24 +27,22 @@ if (isset($_POST['delete_ban']) && check_admin_referer('arcanov_security_delete_
         echo '<div class="notice notice-success is-dismissible"><p>Permanent ban deleted successfully.</p></div>';
         
         // Log the manual deletion with full admin info
-        if (class_exists('Arcanov_Security_Logger')) {
-            Arcanov_Security_Logger::log(
-                'admin_permanent_ban_deleted',
-                'Permanent ban manually deleted by admin',
-                'info',
-                [
-                    'admin_user_id' => get_current_user_id(),
-                    'admin_username' => wp_get_current_user()->user_login,
-                    'admin_display_name' => wp_get_current_user()->display_name,
-                    'ban_id' => $ban_id,
-                    'banned_client_id' => $ban_to_delete->client_id,
-                    'banned_ip' => $ban_to_delete->client_ip,
-                    'ban_level' => $ban_to_delete->ban_level,
-                    'ban_reason' => $ban_to_delete->reason,
-                    'ban_created_at' => $ban_to_delete->created_at
-                ]
-            );
-        }
+        Arcanov_Security_Logger::log(
+            'admin_permanent_ban_deleted',
+            'Permanent ban manually deleted by admin',
+            'info',
+            [
+                'admin_user_id' => get_current_user_id(),
+                'admin_username' => wp_get_current_user()->user_login,
+                'admin_display_name' => wp_get_current_user()->display_name,
+                'ban_id' => $ban_id,
+                'banned_client_id' => $ban_to_delete->client_id,
+                'banned_ip' => $ban_to_delete->client_ip,
+                'ban_level' => $ban_to_delete->ban_level,
+                'ban_reason' => $ban_to_delete->reason,
+                'ban_created_at' => $ban_to_delete->created_at
+            ]
+        );
     } else {
         echo '<div class="notice notice-error is-dismissible"><p>Failed to delete permanent ban.</p></div>';
     }

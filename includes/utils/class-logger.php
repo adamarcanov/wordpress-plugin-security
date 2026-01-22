@@ -35,11 +35,10 @@ class Arcanov_Security_Logger {
         
         // Get fingerprint if available
         $fingerprint_hash = null;
-        if (class_exists('Arcanov_Security_Client_Fingerprint')) {
-            $fingerprint = Arcanov_Security_Client_Fingerprint::get_cached_fingerprint();
-            if ($fingerprint) {
-                $fingerprint_hash = $fingerprint['hash'];
-            }
+
+        $fingerprint = Arcanov_Security_Client_Fingerprint::get_cached_fingerprint();
+        if ($fingerprint) {
+            $fingerprint_hash = $fingerprint['hash'];
         }
         
         // Insert log
