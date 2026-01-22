@@ -50,6 +50,7 @@ $current_stats = [
     </h1>
     
     <!-- Current Status Panel -->
+    <?php if (!empty($cleanup_logs)): ?>
     <div class="arcanov-stats-grid" style="margin: 20px 0;">
         <div class="arcanov-stat-card">
             <div class="stat-icon info">
@@ -62,7 +63,7 @@ $current_stats = [
         </div>
         
         <div class="arcanov-stat-card">
-            <div class="stat-icon warning">
+            <div class="stat-icon <?php echo $current_stats['total_logs'] > 10000 ? 'error' : ($current_stats['total_logs'] > 1000 ? 'warning' : 'info'); ?>">
                 <span class="dashicons dashicons-admin-post"></span>
             </div>
             <div class="stat-content">
@@ -72,7 +73,7 @@ $current_stats = [
         </div>
         
         <div class="arcanov-stat-card">
-            <div class="stat-icon success">
+            <div class="stat-icon <?php echo $current_stats['total_rates'] > 5000 ? 'warning' : 'info'; ?>">
                 <span class="dashicons dashicons-performance"></span>
             </div>
             <div class="stat-content">
@@ -82,8 +83,8 @@ $current_stats = [
         </div>
         
         <div class="arcanov-stat-card">
-            <div class="stat-icon error">
-                <span class="dashicons dashicons-warning"></span>
+            <div class="stat-icon <?php echo $current_stats['total_threats'] > 100 ? 'error' : ($current_stats['total_threats'] > 10 ? 'warning' : 'success'); ?>">
+                <span class="dashicons dashicons-shield-alt"></span>
             </div>
             <div class="stat-content">
                 <h3><?php echo number_format($current_stats['total_threats']); ?></h3>
@@ -91,6 +92,7 @@ $current_stats = [
             </div>
         </div>
     </div>
+    <?php endif; ?>
     
     <!-- Manual Cleanup Panel -->
     <div class="arcanov-panel" style="margin-top: 20px;">
@@ -98,6 +100,12 @@ $current_stats = [
             <h2>Manual Cleanup</h2>
         </div>
         <div class="panel-content">
+            <?php if (empty($cleanup_logs)): ?>
+                <div class="notice notice-info inline" style="margin: 0 0 15px 0;">
+                    <p><strong>No cleanup history found.</strong> Database cleanup runs automatically every 24 hours or can be triggered manually below. Once cleanup runs, you'll see detailed statistics and history here.</p>
+                </div>
+            <?php endif; ?>
+            
             <p>
                 <strong>Automatic cleanup runs every 24 hours.</strong> 
                 <?php if ($time_until_next > 0): ?>
