@@ -78,6 +78,16 @@ class Arcanov_Security_Admin_Menu {
             [$this, 'render_search_bots']
         );
         
+        // Database Cleanup
+        add_submenu_page(
+            'arcanov-security-clients',   // Parent slug
+            'Database Cleanup',
+            'Database Cleanup',
+            'manage_options',
+            'arcanov-security-database-cleanup',
+            [$this, 'render_database_cleanup']
+        );
+        
         // Settings
         add_submenu_page(
             'arcanov-security-clients',   // Parent slug
@@ -142,6 +152,17 @@ class Arcanov_Security_Admin_Menu {
         }
         
         require_once ARCANOV_SECURITY_PATH . 'admin/views/search-bots.php';
+    }
+    
+    /**
+     * Render database cleanup page
+     */
+    public function render_database_cleanup() {
+        if (!current_user_can('manage_options')) {
+            wp_die(__('You do not have sufficient permissions to access this page.'));
+        }
+        
+        require_once ARCANOV_SECURITY_PATH . 'admin/views/database-cleanup.php';
     }
     
     /**
