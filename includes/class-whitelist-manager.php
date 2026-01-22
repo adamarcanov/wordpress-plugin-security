@@ -11,22 +11,6 @@ class Arcanov_Security_Whitelist_Manager {
     const TYPE_FINGERPRINT = 'fingerprint';
     
     /**
-     * Default search engine domains
-     */
-    const DEFAULT_SEARCH_ENGINES = [
-        'googlebot.com' => 'Google Search Bot',
-        'google.com' => 'Google Services',
-        'bingbot.com' => 'Bing Search Bot',
-        'search.msn.com' => 'Microsoft Search',
-        'yandex.ru' => 'Yandex Search Bot',
-        'baidu.com' => 'Baidu Search Bot',
-        'yahoo.net' => 'Yahoo Search Bot',
-        'duckduckbot.com' => 'DuckDuckGo Bot',
-        'facebookexternalhit.com' => 'Facebook Crawler',
-        'twitterbot.com' => 'Twitter Bot'
-    ];
-    
-    /**
      * Add entry to whitelist
      * 
      * @param string $type Type: 'ip', 'domain', or 'fingerprint'
@@ -176,7 +160,11 @@ class Arcanov_Security_Whitelist_Manager {
             }
         }
         
-        // Check enabled search bots
+        // Check enabled search bots - ensure class is loaded
+        if (!class_exists('Arcanov_Security_Search_Bots_Manager')) {
+            require_once ARCANOV_SECURITY_PATH . 'includes/class-search-bots-manager.php';
+        }
+        
         if (class_exists('Arcanov_Security_Search_Bots_Manager')) {
             if (Arcanov_Security_Search_Bots_Manager::is_bot_domain_whitelisted($domain)) {
                 return true;
@@ -237,47 +225,5 @@ class Arcanov_Security_Whitelist_Manager {
         $sql .= " ORDER BY w.created_at DESC";
         
         return $wpdb->get_results($sql);
-    }
-    
-    /**
-     * Install default search engine domains
-     * 
-     * @return int Number of domains added
-     */
-    public static function install_default_search_engines() {
-        global $wpdb;
-        $added = 0;
-        
-        foreach (self::DEFAULT_SEARCH_ENGINES as $domain => $description) {
-            // Check if domain already exists
-            $exists = $wpdb->get_var($wpdb->prepare(
-                "SELECT id FROM {$wpdb->prefix}arcanov_security_whitelist 
-                 WHERE whitelist_type = 'domain' AND whitelist_value = %s",
-                $domain
-            ));
-            
-            if (!$exists) {
-                $result = self::add(
-                    self::TYPE_DOMAIN,
-                    $domain,
-                    "Default search engine: {$description}"
-                );
-                
-                if (!is_wp_error($result)) {
-                    $added++;
-                }
-            }
-        }
-        
-        return $added;
-    }
-    
-    /**
-     * Get search engine domain suggestions
-     * 
-     * @return array Domain suggestions
-     */
-    public static function get_search_engine_suggestions() {
-        return self::DEFAULT_SEARCH_ENGINES;
     }
 }

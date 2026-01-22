@@ -756,7 +756,7 @@ function calculate_time_to_decay($client) {
     border-radius: 12px;
     font-size: 12px;
     font-weight: 600;
-    white-space: nowrap;
+    /* white-space: nowrap; */
 }
 
 .status-badge.clean { background: #e7f5e7; color: #2e7d2e; }

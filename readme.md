@@ -85,6 +85,7 @@ DELETE FROM wp_arcanov_security_bans;
 DELETE FROM wp_arcanov_security_fingerprints;
 
 DELETE FROM wp_arcanov_security_log;DELETE FROM wp_arcanov_security_rate_limits;DELETE FROM wp_arcanov_security_storage;DELETE FROM wp_options WHERE option_name LIKE '_transient_arc_fp_%';DELETE FROM wp_options WHERE option_name LIKE '_transient_timeout_arc_fp_%';
+DELETE FROM wp_arcanov_security_search_bots WHERE domain = 'localhost';
 ```
 
 ```
