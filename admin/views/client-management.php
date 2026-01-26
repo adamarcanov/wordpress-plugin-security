@@ -20,9 +20,7 @@ if (isset($_POST['unban_client']) && check_admin_referer('arcanov_security_clien
 if (isset($_POST['add_to_whitelist']) && check_admin_referer('arcanov_security_client_action')) {
     $client_ip = sanitize_text_field($_POST['client_ip']);
     $client_id = sanitize_text_field($_POST['client_id']); // This is fingerprint hash
-    
-    require_once ARCANOV_SECURITY_PATH . 'includes/class-whitelist-manager.php';
-    
+
     $result = Arcanov_Security_Whitelist_Manager::add(
         Arcanov_Security_Whitelist_Manager::TYPE_FINGERPRINT,
         $client_id, // Fingerprint hash
@@ -54,6 +52,148 @@ if (isset($_POST['add_to_whitelist']) && check_admin_referer('arcanov_security_c
         echo '<div class="notice notice-success is-dismissible"><p>Client fingerprint added to whitelist successfully.</p></div>';
     } else {
         echo '<div class="notice notice-error is-dismissible"><p>Failed to add fingerprint to whitelist: ' . $result->get_error_message() . '</p></div>';
+    }
+}
+
+// Handle manual ban action
+if (isset($_POST['manual_ban']) && check_admin_referer('arcanov_security_manual_ban')) {
+    $ban_scope = sanitize_text_field($_POST['ban_scope']); // client, ip, domain
+    $ban_duration = sanitize_text_field($_POST['ban_duration']); // permanent or temporary level
+    $ban_reason = sanitize_textarea_field($_POST['ban_reason']);
+    $client_id = sanitize_text_field($_POST['client_id']);
+    $client_ip = sanitize_text_field($_POST['client_ip']);
+    $domain = sanitize_text_field($_POST['domain']);
+    
+    // Determine banned_value based on scope
+    switch ($ban_scope) {
+        case 'ip':
+            $banned_value = $client_ip;
+            break;
+        case 'domain':
+            $banned_value = $domain ?: gethostbyaddr($client_ip);
+            break;
+        case 'client':
+        default:
+            $banned_value = $client_id;
+            break;
+    }
+    
+    // Determine ban level
+    if ($ban_duration === 'permanent') {
+        $ban_level = Arcanov_Security_IP_Blocker::get_max_level(); // Dynamic max level
+    } else {
+        $ban_level = intval($ban_duration); // Temporary level from ban_ladder
+    }
+    
+    // Get ban ladder from Settings Manager (single source of truth)
+    require_once ARCANOV_SECURITY_PATH . 'admin/class-settings-manager.php';
+    $ban_ladder = Arcanov_Security_Settings_Manager::DEFAULTS['ban_ladder'];
+    $max_level = Arcanov_Security_IP_Blocker::get_max_level();
+    
+    global $wpdb;
+    
+    // Calculate expiry
+    if ($ban_level >= $max_level) {
+        $ban_type = 'permanent';
+        $expires_at = null;
+    } else {
+        $ban_type = 'temporary';
+        $duration = $ban_ladder[$ban_level];
+        $current_wp_timestamp = current_time('timestamp');
+        $expires_at = date('Y-m-d H:i:s', $current_wp_timestamp + $duration);
+    }
+    
+    // Check if client already has an active ban
+    $existing_ban = $wpdb->get_row($wpdb->prepare(
+        "SELECT id, ban_level FROM {$wpdb->prefix}arcanov_security_bans 
+         WHERE banned_value = %s AND ban_scope = %s 
+         AND (expires_at IS NULL OR expires_at > %s)
+         ORDER BY created_at DESC LIMIT 1",
+        $banned_value, $ban_scope, current_time('mysql')
+    ));
+    
+    if ($existing_ban) {
+        // UPDATE existing ban
+        $result = $wpdb->update(
+            $wpdb->prefix . 'arcanov_security_bans',
+            [
+                'ban_type' => $ban_type,
+                'ban_level' => $ban_level,
+                'reason' => 'manual_admin_ban',
+                'ban_reason' => $ban_reason,
+                'action_type' => 'manual_ban_update',
+                'expires_at' => $expires_at,
+                'created_at' => current_time('mysql'), // Update timestamp
+                'block_type' => 'endpoint', // Start with endpoint only for ETAP 1
+                'created_by' => get_current_user_id()
+            ],
+            ['id' => $existing_ban->id],
+            [
+                '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%d'
+            ],
+            ['%d']
+        );
+        
+        $action_type = 'updated';
+        $previous_level = $existing_ban->ban_level;
+    } else {
+        // INSERT new ban
+        $result = $wpdb->insert(
+            $wpdb->prefix . 'arcanov_security_bans',
+            [
+                'client_id' => $client_id,
+                'client_ip' => $client_ip,
+                'fingerprint_hash' => $client_id,
+                'ban_type' => $ban_type,
+                'ban_level' => $ban_level,
+                'reason' => 'manual_admin_ban',
+                'ban_reason' => $ban_reason,
+                'action_type' => 'manual_ban',
+                'expires_at' => $expires_at,
+                'created_at' => current_time('mysql'),
+                'block_type' => 'endpoint', // Start with endpoint only for ETAP 1
+                'ban_scope' => $ban_scope,
+                'banned_value' => $banned_value,
+                'created_by' => get_current_user_id()
+            ],
+            [
+                '%s', '%s', '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%d'
+            ]
+        );
+        
+        $action_type = 'created';
+        $previous_level = null;
+    }
+    
+    if ($result !== false) {
+        // Log admin action with update/create context
+        Arcanov_Security_Logger::log(
+            'admin_manual_ban',
+            "Manual ban {$action_type} via Client Management",
+            'info',
+            [
+                'admin_user_id' => get_current_user_id(),
+                'admin_username' => wp_get_current_user()->user_login,
+                'admin_display_name' => wp_get_current_user()->display_name,
+                'action_type' => $action_type, // 'created' or 'updated'
+                'previous_level' => $previous_level,
+                'ban_scope' => $ban_scope,
+                'banned_value' => $banned_value,
+                'ban_level' => $ban_level,
+                'ban_duration' => $ban_duration,
+                'ban_reason' => $ban_reason,
+                'client_id' => $client_id,
+                'client_ip' => $client_ip,
+                'domain' => $domain
+            ]
+        );
+        
+        $scope_label = ucfirst($ban_scope);
+        $duration_label = $ban_duration === 'permanent' ? 'Permanent' : "Level {$ban_level}";
+        $action_label = $action_type === 'updated' ? 'updated' : 'applied';
+        echo '<div class="notice notice-success is-dismissible"><p>Manual ban ' . $action_label . ' successfully! ' . $scope_label . ' banned with ' . $duration_label . ' restriction.</p></div>';
+    } else {
+        echo '<div class="notice notice-error is-dismissible"><p>Failed to apply manual ban. Please try again.</p></div>';
     }
 }
 
@@ -103,6 +243,9 @@ $clients_query = "
         b.reason as ban_reason,
         b.expires_at as ban_expires_at,
         b.created_at as ban_created_at,
+        b.block_type,
+        b.ban_scope,
+        b.banned_value,
         w.id as is_whitelisted,
         wf.id as is_fingerprint_whitelisted,
         COUNT(CASE WHEN l.created_at > DATE_SUB(%s, INTERVAL 24 HOUR) THEN l.id END) as recent_events,
@@ -298,8 +441,8 @@ $stats = [
                     <?php else : ?>
                         <?php foreach ($clients as $client) : ?>
                             <?php
-                            // Determine status
-                            $is_banned = !empty($client->ban_level);
+                            // Determine status - include all ban types
+                            $is_banned = !empty($client->ban_level) || $client->ban_type === 'permanent' || !empty($client->block_type);
                             
                             // Enhanced whitelist checking - check all types
                             $is_ip_whitelisted = !empty($client->is_whitelisted);
@@ -309,7 +452,6 @@ $stats = [
                             $is_domain_whitelisted = false;
                             $is_search_bot = false;
                             if ($client->domain && $client->domain !== 'No DNS') {
-                                require_once ARCANOV_SECURITY_PATH . 'includes/class-whitelist-manager.php';
                                 $is_domain_whitelisted = Arcanov_Security_Whitelist_Manager::is_domain_whitelisted($client->domain);
 
                                 // Check if it's a search bot specifically
@@ -328,11 +470,68 @@ $stats = [
                             $client->max_hits_per_minute = calculate_max_hits_per_minute($client->client_id);  
                             $client->time_to_decay = $is_banned ? calculate_time_to_decay($client) : null;
                             
-                            // Enhanced status logic with specific whitelist labels
-                            if ($is_banned) {
-                                $status_class = 'banned';
-                                $status_text = 'Level ' . $client->ban_level . ' Ban';
-                                $status_icon = '🚫';
+                            // Check for bans affecting this client (IP/domain/client) 
+                            $affecting_ban = check_full_ban_for_client($client);
+                            $is_affected_by_ban = $affecting_ban !== null;
+                            
+                            // Enhanced status logic with ban scope display
+                            if ($is_banned || $is_affected_by_ban) {
+                                $ban_info = '';
+                                
+                                // Determine which ban to show (direct client ban has priority)
+                                $display_ban = $is_banned ? $client : $affecting_ban;
+                                
+                                // Check if it's a full ban 
+                                if ($display_ban->block_type === 'full') {
+                                    $status_class = 'full-banned';
+                                    $status_icon = '🔒';
+                                    $ban_info = 'FULL BAN';
+                                } else {
+                                    $status_class = 'banned';
+                                    $status_icon = '🚫';
+                                    $ban_info = 'BANNED';
+                                }
+                                
+                                // Show scope and value for indirect bans (IP/domain)
+                                if ($is_affected_by_ban && !$is_banned) {
+                                    // This client is affected by IP/domain ban
+                                    $ban_scope = $affecting_ban->ban_scope;
+                                    $banned_value = $affecting_ban->banned_value;
+                                    
+                                    switch ($ban_scope) {
+                                        case 'ip':
+                                            $ban_info .= ' (IP: ' . substr($banned_value, 0, 15) . ')';
+                                            break;
+                                        case 'domain':
+                                            $ban_info .= ' (Domain: ' . $banned_value . ')';
+                                            break;
+                                        default:
+                                            $ban_info .= ' (Client)';
+                                            break;
+                                    }
+                                    $status_text = $ban_info;
+                                } else {
+                                    // Direct client ban or show level
+                                    if ($display_ban->block_type === 'full') {
+                                        $ban_scope = $affecting_ban ? $affecting_ban->ban_scope : ($client->ban_scope ?: 'client');
+                                        $banned_value = $affecting_ban ? $affecting_ban->banned_value : ($client->banned_value ?: $client->client_id);
+                                        
+                                        switch ($ban_scope) {
+                                            case 'ip':
+                                                $ban_info .= ' (IP: ' . substr($banned_value, 0, 15) . ')';
+                                                break;
+                                            case 'domain':
+                                                $ban_info .= ' (Domain: ' . $banned_value . ')';
+                                                break;
+                                            default:
+                                                $ban_info .= ' (Client)';
+                                                break;
+                                        }
+                                        $status_text = $ban_info;
+                                    } else {
+                                        $status_text = 'Level ' . ($display_ban->ban_level ?? $client->ban_level) . ' Ban';
+                                    }
+                                }
                                 
                                 // Show if banned client is also whitelisted (unusual situation)
                                 if ($is_whitelisted) {
@@ -458,7 +657,7 @@ $stats = [
                                                 <small>to Level <?php echo max(1, $client->ban_level - 1); ?></small>
                                             <?php endif; ?>
                                         </div>
-                                    <?php elseif ($client->ban_level >= 7) : ?>
+                                    <?php elseif ($client->ban_level >= Arcanov_Security_IP_Blocker::get_max_level()) : ?>
                                         <span class="no-decay">No decay</span>
                                         <small>Permanent</small>
                                     <?php else : ?>
@@ -516,6 +715,13 @@ $stats = [
                                         <button class="button button-small button-primary view-details" 
                                                 data-client-id="<?php echo esc_attr($client->client_id); ?>">
                                             📊 Details
+                                        </button>
+                                        
+                                        <button class="button button-small button-ban ban-client" 
+                                                data-client-id="<?php echo esc_attr($client->client_id); ?>"
+                                                data-client-ip="<?php echo esc_attr($client->client_ip); ?>"
+                                                data-domain="<?php echo esc_attr($client->domain ?? ''); ?>">
+                                            🚫 Ban
                                         </button>
                                         
                                         <?php if ($is_banned) : ?>
@@ -599,6 +805,42 @@ function calculate_time_to_decay($client) {
     
     $time_remaining = $decay_time - $time_since_ban;
     return max(0, $time_remaining);
+}
+
+/**
+ * Check if client is affected by any full ban (IP/domain/client)
+ * 
+ * @param object $client Client data with IP, domain, client_id
+ * @return object|null Full ban data if found
+ */
+function check_full_ban_for_client($client) {
+    global $wpdb;
+    
+    $client_ip = $client->client_ip;
+    $client_id = $client->client_id;
+    $domain = gethostbyaddr($client_ip);
+    
+    // Check for active bans affecting this client (any block_type)
+    $affecting_ban = $wpdb->get_row($wpdb->prepare("
+        SELECT id, ban_scope, banned_value, block_type, ban_type, reason, ban_level
+        FROM {$wpdb->prefix}arcanov_security_bans 
+        WHERE (expires_at IS NULL OR expires_at > NOW())
+        AND (
+            (ban_scope = 'client' AND banned_value = %s) OR
+            (ban_scope = 'ip' AND banned_value = %s) OR  
+            (ban_scope = 'domain' AND banned_value = %s)
+        )
+        ORDER BY 
+            CASE ban_scope 
+                WHEN 'client' THEN 1  -- Client-specific bans have highest priority
+                WHEN 'ip' THEN 2      -- IP bans have medium priority  
+                WHEN 'domain' THEN 3  -- Domain bans have lowest priority
+            END,
+            ban_level DESC            -- Higher level bans take precedence
+        LIMIT 1
+    ", $client_id, $client_ip, $domain));
+    
+    return $affecting_ban;
 }
 ?>
 
@@ -761,6 +1003,7 @@ function calculate_time_to_decay($client) {
 
 .status-badge.clean { background: #e7f5e7; color: #2e7d2e; }
 .status-badge.banned { background: #fdeaea; color: #d63638; }
+.status-badge.full-banned { background: #f5c6cb; color: #721c24; font-weight: bold; }
 .status-badge.whitelisted { background: #e7f2fa; color: #135e96; }
 
 .verification-badge {
@@ -1744,4 +1987,351 @@ jQuery(document).ready(function($) {
     background: #ff9800;
     color: white;
 }
+
+/* Ban Button Styling */
+.button-ban {
+    border-color: #dc3545 !important;
+}
+
+/* Ban Modal Styling */
+#ban-modal .modal-content {
+    max-width: 500px;
+}
+
+.ban-form-group {
+    margin-bottom: 15px;
+}
+
+.ban-form-group label {
+    display: block;
+    font-weight: bold;
+    margin-bottom: 5px;
+}
+
+.ban-form-group select,
+.ban-form-group input,
+.ban-form-group textarea {
+    width: 100%;
+    padding: 8px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+}
+
+.ban-form-group.radio-group {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+
+.ban-form-group.radio-group label {
+    display: flex;
+    align-items: center;
+    font-weight: normal;
+    margin-bottom: 0;
+}
+
+.ban-form-group.radio-group input[type="radio"] {
+    width: auto;
+    margin-right: 8px;
+}
+
+.ban-warning {
+    background: #fff3cd;
+    border: 1px solid #ffeaa7;
+    border-radius: 4px;
+    padding: 12px;
+    margin: 15px 0;
+    color: #856404;
+}
+
+.ban-warning.danger {
+    background: #f8d7da;
+    border-color: #f5c6cb;
+    color: #721c24;
+}
 </style>
+
+<!-- Ban Modal -->
+<div id="ban-modal" class="modal" style="display: none;">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2>Ban Client</h2>
+            <button type="button" class="close-modal">&times;</button>
+        </div>
+        <div class="modal-body">
+            <form id="ban-form">
+                <div class="ban-form-group radio-group">
+                    <label>Ban Type:</label>
+                    <div>
+                        <label>
+                            <input type="radio" name="block_type" value="endpoint" checked>
+                            Endpoints Only (current behavior)
+                        </label>
+                        <label>
+                            <input type="radio" name="block_type" value="full" style="display: none;">
+                            <span style="display: none;">Complete HTTP Block (403 immediately)</span>
+                        </label>
+                    </div>
+                </div>
+                
+                <div class="ban-form-group radio-group">
+                    <label>Ban Scope:</label>
+                    <div>
+                        <label>
+                            <input type="radio" name="ban_scope" value="client" checked>
+                            Client Fingerprint
+                        </label>
+                        <label>
+                            <input type="radio" name="ban_scope" value="ip">
+                            IP Address
+                        </label>
+                        <label>
+                            <input type="radio" name="ban_scope" value="domain">
+                            Domain
+                        </label>
+                    </div>
+                </div>
+                
+                <div class="ban-form-group radio-group">
+                    <label>Duration:</label>
+                    <div>
+                        <label>
+                            <input type="radio" name="ban_type" value="temporary">
+                            Temporary (Level based)
+                        </label>
+                        <label>
+                            <input type="radio" name="ban_type" value="permanent" checked>
+                            Permanent
+                        </label>
+                    </div>
+                </div>
+                
+                <div class="ban-form-group" id="ban-level-group" style="display: none;">
+                    <label for="ban_level">Ban Level:</label>
+                    <select name="ban_level" id="ban_level">
+                        <?php 
+                        // Generate options dynamically from Settings Manager
+                        require_once ARCANOV_SECURITY_PATH . 'admin/class-settings-manager.php';
+                        $ban_ladder = Arcanov_Security_Settings_Manager::DEFAULTS['ban_ladder'];
+                        $max_level = Arcanov_Security_IP_Blocker::get_max_level();
+                        
+                        foreach ($ban_ladder as $level => $duration) {
+                            if ($level >= $max_level) continue; // Skip permanent level
+                            
+                            // Convert duration to human readable
+                            $duration_text = '';
+                            if ($duration < 60) {
+                                $duration_text = $duration . ' seconds';
+                            } elseif ($duration < 3600) {
+                                $minutes = $duration / 60;
+                                $duration_text = $minutes . ' minutes';
+                            } elseif ($duration < 86400) {
+                                $hours = $duration / 3600;
+                                $duration_text = $hours . ' hours';
+                            } else {
+                                $days = $duration / 86400;
+                                $duration_text = $days . ' days';
+                            }
+                            
+                            echo '<option value="' . $level . '">Level ' . $level . ' - ' . $duration_text . '</option>';
+                        }
+                        ?>
+                    </select>
+                </div>
+                
+                <div class="ban-form-group">
+                    <label for="ban_reason">Reason:</label>
+                    <textarea name="ban_reason" id="ban_reason" rows="3" placeholder="DDoS Attack / Malicious Behavior / Manual Admin Decision"></textarea>
+                </div>
+                
+                <div class="ban-warning" id="ban-warning">
+                    <strong>Warning:</strong> This will ban the selected scope. Choose carefully.
+                </div>
+                
+                <input type="hidden" name="banned_value" id="banned_value">
+            </form>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="button" id="cancel-ban">Cancel</button>
+            <button type="button" class="button button-primary" id="confirm-ban">Create Ban</button>
+        </div>
+    </div>
+</div>
+
+<script>
+jQuery(document).ready(function($) {
+    // Ban client button click
+    $('.ban-client').on('click', function(e) {
+        e.preventDefault();
+        
+        const clientId = $(this).data('client-id');
+        const clientIp = $(this).data('client-ip');
+        const domain = $(this).data('domain');
+        
+        // Store data for form
+        window.banClientData = {
+            clientId: clientId,
+            clientIp: clientIp,
+            domain: domain
+        };
+        
+        // Reset form to defaults
+        $('#ban-form')[0].reset();
+        $('input[name="block_type"][value="endpoint"]').prop('checked', true);
+        $('input[name="ban_scope"][value="client"]').prop('checked', true);
+        $('input[name="ban_type"][value="permanent"]').prop('checked', true);
+        $('#ban-level-group').hide();
+        
+        // Update banned value
+        updateBannedValue();
+        
+        // Show modal
+        $('#ban-modal').show().addClass('show');
+        $('body').addClass('modal-open');
+    });
+    
+    // Update banned value when scope changes
+    $('input[name="ban_scope"]').on('change', function() {
+        updateBannedValue();
+        updateWarning();
+    });
+    
+    // Show/hide level selection for temporary bans
+    $('input[name="ban_type"]').on('change', function() {
+        if ($(this).val() === 'temporary') {
+            $('#ban-level-group').show();
+        } else {
+            $('#ban-level-group').hide();
+        }
+        updateWarning();
+    });
+    
+    // Update warning when block type changes
+    $('input[name="block_type"]').on('change', function() {
+        updateWarning();
+    });
+    
+    function updateBannedValue() {
+        const scope = $('input[name="ban_scope"]:checked').val();
+        let value = '';
+        
+        switch (scope) {
+            case 'client':
+                value = window.banClientData.clientId;
+                break;
+            case 'ip':
+                value = window.banClientData.clientIp;
+                break;
+            case 'domain':
+                value = window.banClientData.domain || window.banClientData.clientIp;
+                break;
+        }
+        
+        $('#banned_value').val(value);
+    }
+    
+    function updateWarning() {
+        const blockType = $('input[name="block_type"]:checked').val();
+        const banType = $('input[name="ban_type"]:checked').val();
+        const scope = $('input[name="ban_scope"]:checked').val();
+        
+        let warning = '';
+        let isError = false;
+        
+        if (blockType === 'full') {
+            warning = '<strong>FULL BLOCK:</strong> This will completely block HTTP access (403 error) for all ';
+            isError = true;
+        } else {
+            warning = '<strong>ENDPOINT BLOCK:</strong> This will block API/form access for all ';
+        }
+        
+        switch (scope) {
+            case 'client':
+                warning += 'requests from this client fingerprint.';
+                break;
+            case 'ip':
+                warning += 'requests from this IP address.';
+                break;
+            case 'domain':
+                warning += 'requests from this domain.';
+                break;
+        }
+        
+        if (banType === 'permanent') {
+            warning += ' <strong>PERMANENT</strong> - will not expire automatically.';
+            isError = true;
+        }
+        
+        const warningEl = $('#ban-warning');
+        warningEl.html(warning);
+        
+        if (isError) {
+            warningEl.addClass('danger');
+        } else {
+            warningEl.removeClass('danger');
+        }
+    }
+    
+    // Close modal handlers (X button and backdrop)
+    $('#cancel-ban, .close-modal').on('click', function() {
+        $('#ban-modal').removeClass('show').hide();
+        $('body').removeClass('modal-open');
+    });
+    
+    // Close ban modal on backdrop click (same as details modal)
+    $(document).on('click', '#ban-modal .modal-backdrop', function() {
+        $('#ban-modal').removeClass('show').hide();
+        $('body').removeClass('modal-open');
+    });
+    
+    // Prevent closing when clicking inside ban modal content
+    $(document).on('click', '#ban-modal .modal-content', function(e) {
+        e.stopPropagation();
+    });
+    
+    // ESC key to close ban modal (consistency with details modal)
+    $(document).on('keyup', function(e) {
+        if (e.key === 'Escape' && $('#ban-modal').is(':visible')) {
+            $('#ban-modal').removeClass('show').hide();
+            $('body').removeClass('modal-open');
+        }
+    });
+    
+    // Confirm ban
+    $('#confirm-ban').on('click', function() {
+        // Create hidden form with all data
+        const banScope = $('input[name="ban_scope"]:checked').val();
+        const banType = $('input[name="ban_type"]:checked').val();
+        const banDuration = banType === 'permanent' ? 'permanent' : $('#ban_level').val();
+        const banReason = $('#ban_reason').val() || 'Manual admin ban';
+        const bannedValue = $('#banned_value').val();
+        
+        // Create form dynamically 
+        const form = $('<form>', {
+            method: 'POST',
+            action: window.location.href
+        });
+        
+        // Add nonce
+        form.append($('<input>', {
+            type: 'hidden',
+            name: '_wpnonce',
+            value: '<?php echo wp_create_nonce('arcanov_security_manual_ban'); ?>'
+        }));
+        
+        // Add form fields
+        form.append($('<input>', {type: 'hidden', name: 'manual_ban', value: '1'}));
+        form.append($('<input>', {type: 'hidden', name: 'ban_scope', value: banScope}));
+        form.append($('<input>', {type: 'hidden', name: 'ban_duration', value: banDuration}));
+        form.append($('<input>', {type: 'hidden', name: 'ban_reason', value: banReason}));
+        form.append($('<input>', {type: 'hidden', name: 'client_id', value: window.banClientData.clientId}));
+        form.append($('<input>', {type: 'hidden', name: 'client_ip', value: window.banClientData.clientIp}));
+        form.append($('<input>', {type: 'hidden', name: 'domain', value: window.banClientData.domain || ''}));
+        
+        // Submit form
+        $('body').append(form);
+        form.submit();
+    });
+});
+</script>
