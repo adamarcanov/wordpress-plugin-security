@@ -42,7 +42,7 @@ class Arcanov_Security_Database_Manager {
         $table_bans = $wpdb->prefix . 'arcanov_security_bans';
         $sql_bans = "CREATE TABLE {$table_bans} (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-            client_id VARCHAR(64) NOT NULL,
+            client_id VARCHAR(64),
             client_ip VARCHAR(45),
             fingerprint_hash VARCHAR(64),
             ban_type ENUM('temporary','permanent') DEFAULT 'temporary',

@@ -48,29 +48,69 @@ if (isset($_POST['delete_ban']) && check_admin_referer('arcanov_security_delete_
     }
 }
 
-// Get permanent bans (max level+ or permanent type)
-$max_level = Arcanov_Security_IP_Blocker::get_max_level();
-$permanent_bans_query = "
+// Get filter parameters  
+$status_filter = isset($_GET['status']) ? sanitize_text_field($_GET['status']) : 'active';
+
+// Build query based on filter
+$where_clause = '';
+switch ($status_filter) {
+    case 'all':
+        // No filter - show all bans
+        break;
+    case 'active':
+    default:
+        $where_clause = 'WHERE (b.expires_at IS NULL OR b.expires_at > NOW())';
+        break;
+    case 'temporary':
+        $where_clause = 'WHERE b.ban_type = "temporary" AND b.expires_at IS NOT NULL AND b.expires_at > NOW()';
+        break;
+    case 'expired':
+        $where_clause = 'WHERE b.ban_type = "temporary" AND b.expires_at IS NOT NULL AND b.expires_at <= NOW()';
+        break;
+    case 'permanent':
+        $where_clause = 'WHERE (b.ban_level >= ' . Arcanov_Security_IP_Blocker::get_max_level() . ' OR b.ban_type = "permanent")';
+        break;
+}
+
+// Get all bans with active/expired status and filtering
+$all_bans_query = "
     SELECT 
         b.*,
-        f.fingerprint_data,
-        MAX(l.user_agent) as user_agent
+        CASE 
+            WHEN b.expires_at IS NULL THEN 'permanent'
+            WHEN b.expires_at > NOW() THEN 'active'
+            ELSE 'expired'
+        END as ban_status,
+        CASE
+            WHEN b.expires_at IS NULL THEN NULL
+            WHEN b.expires_at > NOW() THEN TIMESTAMPDIFF(SECOND, NOW(), b.expires_at)
+            ELSE TIMESTAMPDIFF(SECOND, b.expires_at, NOW())
+        END as time_diff_seconds
     FROM {$wpdb->prefix}arcanov_security_bans b
-    LEFT JOIN {$wpdb->prefix}arcanov_security_fingerprints f ON b.client_id = f.fingerprint_hash
-    LEFT JOIN {$wpdb->prefix}arcanov_security_log l ON b.client_id = l.client_id
-    WHERE (b.ban_level >= {$max_level} OR b.ban_type = 'permanent')
-    GROUP BY b.id
-    ORDER BY b.created_at DESC
-    LIMIT 100
+    {$where_clause}
+    ORDER BY 
+        CASE 
+            WHEN b.expires_at IS NULL THEN 1  -- Permanent first
+            WHEN b.expires_at > NOW() THEN 2  -- Active temporary second  
+            ELSE 3                            -- Expired last
+        END,
+        b.created_at DESC
+    LIMIT 200
 ";
 
-$permanent_bans = $wpdb->get_results($permanent_bans_query);
+$all_bans = $wpdb->get_results($all_bans_query);
 
-// Calculate statistics
+// Calculate statistics for all bans with status breakdown
+$max_level = Arcanov_Security_IP_Blocker::get_max_level();
+$security_retention_days = 90; // From Database Manager cleanup logic
 $stats = [
-    'total_permanent' => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans WHERE (ban_level >= {$max_level} OR ban_type = 'permanent')"),
-    'last_24h' => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans WHERE (ban_level >= {$max_level} OR ban_type = 'permanent') AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)"),
-    'last_7d' => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans WHERE (ban_level >= {$max_level} OR ban_type = 'permanent') AND created_at > DATE_SUB(NOW(), INTERVAL 7 DAY)"),
+    'total_bans' => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans"),
+    'active_bans' => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans WHERE (expires_at IS NULL OR expires_at > NOW())"),
+    'permanent_bans' => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans WHERE (ban_level >= {$max_level} OR ban_type = 'permanent')"),
+    'temporary_bans' => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans WHERE ban_type = 'temporary' AND expires_at IS NOT NULL AND expires_at > NOW()"),
+    'expired_bans' => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans WHERE ban_type = 'temporary' AND expires_at IS NOT NULL AND expires_at <= NOW()"),
+    'last_24h' => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans WHERE created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)"),
+    'retention_days' => $security_retention_days
 ];
 
 // Helper function to format ban reason
@@ -96,48 +136,69 @@ function format_ban_reason($reason) {
 <div class="wrap arcanov-security-admin">
     <h1>
         <span class="dashicons dashicons-warning"></span>
-        Permanent Bans
-        <span class="title-subtitle">Max level+ permanent security bans</span>
+        All Bans
+        <span class="title-subtitle">Complete ban management overview</span>
     </h1>
     
     <!-- Statistics Dashboard -->
     <div class="ban-stats-grid">
-        <div class="stat-card total">
+        <a href="<?php echo esc_url(add_query_arg('status', 'all', remove_query_arg('paged'))); ?>" class="stat-card total">
             <div class="stat-icon">
                 <span class="dashicons dashicons-hammer"></span>
             </div>
             <div class="stat-content">
-                <h3><?php echo number_format($stats['total_permanent']); ?></h3>
-                <p>Total Permanent Bans</p>
+                <h3><?php echo number_format($stats['total_bans']); ?></h3>
+                <p>Total Bans</p>
             </div>
-        </div>
+        </a>
         
-        <div class="stat-card recent">
+        <a href="<?php echo esc_url(add_query_arg('status', 'active', remove_query_arg('paged'))); ?>" class="stat-card active">
+            <div class="stat-icon">
+                <span class="dashicons dashicons-shield-alt"></span>
+            </div>
+            <div class="stat-content">
+                <h3><?php echo number_format($stats['active_bans']); ?></h3>
+                <p>Active Bans</p>
+            </div>
+        </a>
+        
+        <a href="<?php echo esc_url(add_query_arg('status', 'temporary', remove_query_arg('paged'))); ?>" class="stat-card temporary">
             <div class="stat-icon">
                 <span class="dashicons dashicons-clock"></span>
             </div>
             <div class="stat-content">
-                <h3><?php echo number_format($stats['last_24h']); ?></h3>
-                <p>Last 24 Hours</p>
+                <h3><?php echo number_format($stats['temporary_bans']); ?></h3>
+                <p>Temporary Bans</p>
             </div>
-        </div>
+        </a>
         
-        <div class="stat-card weekly">
+        <a href="<?php echo esc_url(add_query_arg('status', 'permanent', remove_query_arg('paged'))); ?>" class="stat-card permanent">
             <div class="stat-icon">
-                <span class="dashicons dashicons-calendar-alt"></span>
+                <span class="dashicons dashicons-lock"></span>
             </div>
             <div class="stat-content">
-                <h3><?php echo number_format($stats['last_7d']); ?></h3>
-                <p>Last 7 Days</p>
+                <h3><?php echo number_format($stats['permanent_bans']); ?></h3>
+                <p>Permanent Bans</p>
             </div>
-        </div>
+        </a>
+        
+        <a href="<?php echo esc_url(add_query_arg('status', 'expired', remove_query_arg('paged'))); ?>" class="stat-card expired">
+            <div class="stat-icon">
+                <span class="dashicons dashicons-clock"></span>
+            </div>
+            <div class="stat-content">
+                <h3><?php echo number_format($stats['expired_bans']); ?></h3>
+                <p>Expired Bans</p>
+                <small>Cleaned after <?php echo $stats['retention_days']; ?> days</small>
+            </div>
+        </a>
     </div>
     
     <!-- Info Panel -->
     <div class="arcanov-panel info-panel">
         <div class="panel-content">
             <h3>ℹ️ About Permanent Bans</h3>
-            <p>This page shows clients that have been permanently banned (Level 7+) due to repeated security violations. These bans do not expire automatically and can only be removed manually.</p>
+            <p>This page shows clients that have been permanently banned (Max level+) due to repeated security violations. These bans do not expire automatically and can only be removed manually.</p>
             <p><strong>⚠️ Warning:</strong> Deleting permanent bans will immediately restore access for these clients. Only remove bans if you're certain the threat has been resolved.</p>
         </div>
     </div>
@@ -145,8 +206,19 @@ function format_ban_reason($reason) {
     <!-- Permanent Bans Table -->
     <div class="bans-panel">
         <div class="panel-header">
-            <h2>Permanent Security Bans</h2>
-            <span class="ban-count"><?php echo count($permanent_bans); ?> bans shown</span>
+            <h2>
+                <?php
+                $filter_labels = [
+                    'active' => 'Active Security Bans',
+                    'all' => 'All Security Bans', 
+                    'temporary' => 'Temporary Security Bans',
+                    'permanent' => 'Permanent Security Bans',
+                    'expired' => 'Expired Security Bans'
+                ];
+                echo $filter_labels[$status_filter] ?? 'All Security Bans';
+                ?>
+            </h2>
+            <span class="ban-count"><?php echo count($all_bans); ?> bans shown</span>
         </div>
         
         <div class="panel-content">
@@ -159,21 +231,20 @@ function format_ban_reason($reason) {
                         <th>Ban Type</th>
                         <th>Reason</th>
                         <th>Date Banned</th>
-                        <th>User Agent</th>
                         <th>Actions</th>
                     </tr>
                 </thead>
                 <tbody>
-                    <?php if (empty($permanent_bans)) : ?>
+                    <?php if (empty($all_bans)) : ?>
                         <tr>
-                            <td colspan="8" class="no-bans">
+                            <td colspan="7" class="no-bans">
                                 <span class="dashicons dashicons-yes-alt"></span>
-                                <p>No permanent bans found. Your security system is working well!</p>
+                                <p>No bans found. Your security system is working well!</p>
                             </td>
                         </tr>
                     <?php else : ?>
-                        <?php foreach ($permanent_bans as $ban) : ?>
-                            <tr class="ban-row level-<?php echo esc_attr($ban->ban_level); ?>">
+                        <?php foreach ($all_bans as $ban) : ?>
+                            <tr class="ban-row level-<?php echo esc_attr($ban->ban_level); ?> <?php echo esc_attr($ban->ban_status); ?>">
                                 <td class="ban-target">
                                     <?php
                                     // Show the actual banned value and scope
@@ -200,7 +271,7 @@ function format_ban_reason($reason) {
                                     echo '<div class="scope-info">';
                                     echo '<small><strong>IP:</strong> ' . esc_html($ban->client_ip) . '</small><br>';
                                     
-                                    if ($ban->fingerprint_hash && $ban_scope !== 'client') {
+                                    if ($ban->fingerprint_hash && $ban_scope !== 'client' && $ban->client_id) {
                                         echo '<small><strong>Client:</strong> ' . esc_html(substr($ban->client_id, 0, 12)) . '...</small>';
                                     }
                                     
@@ -214,6 +285,20 @@ function format_ban_reason($reason) {
                                 <td class="ban-level">
                                     <span class="level-badge level-<?php echo esc_attr($ban->ban_level); ?>">
                                         Level <?php echo esc_html($ban->ban_level); ?>
+                                    </span>
+                                    <span class="ban-status-badge <?php echo esc_attr($ban->ban_status); ?>">
+                                        <?php 
+                                        echo ucfirst($ban->ban_status);
+                                        if ($ban->ban_status === 'active' && $ban->time_diff_seconds) {
+                                            if ($ban->time_diff_seconds < 3600) {
+                                                echo ' (' . ceil($ban->time_diff_seconds / 60) . 'm)';
+                                            } elseif ($ban->time_diff_seconds < 86400) {
+                                                echo ' (' . ceil($ban->time_diff_seconds / 3600) . 'h)';
+                                            } else {
+                                                echo ' (' . ceil($ban->time_diff_seconds / 86400) . 'd)';
+                                            }
+                                        }
+                                        ?>
                                     </span>
                                 </td>
                                 
@@ -246,16 +331,6 @@ function format_ban_reason($reason) {
                                     echo '<strong>' . esc_html(date('Y-m-d', $created)) . '</strong><br>';
                                     echo '<small>' . esc_html(date('H:i:s', $created)) . '</small>';
                                     ?>
-                                </td>
-                                
-                                <td class="ban-user-agent">
-                                    <?php if ($ban->user_agent) : ?>
-                                        <span title="<?php echo esc_attr($ban->user_agent); ?>">
-                                            <?php echo esc_html(substr($ban->user_agent, 0, 40) . (strlen($ban->user_agent) > 40 ? '...' : '')); ?>
-                                        </span>
-                                    <?php else : ?>
-                                        <em class="no-data">No data</em>
-                                    <?php endif; ?>
                                 </td>
                                 
                                 <td class="ban-actions">
@@ -294,18 +369,55 @@ function format_ban_reason($reason) {
     align-items: center;
     gap: 15px;
     box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+    
+    /* Clickable styling from Client Management */
+    text-decoration: none;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    cursor: pointer;
+    color: inherit;
+}
+
+/* Hover effect - lift card like Client Management */
+.ban-stats-grid .stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    border-color: #2271b1;
+    text-decoration: none;
+}
+
+/* Focus effect for accessibility */
+.ban-stats-grid .stat-card:focus {
+    outline: 2px solid #2271b1;
+    box-shadow: 0 0 0 4px rgba(34, 113, 177, 0.2);
+}
+
+/* Preserve text colors inside links */
+.ban-stats-grid .stat-card .stat-content h3 {
+    color: #1d2327;
+}
+
+.ban-stats-grid .stat-card .stat-content p {
+    color: #646970;
 }
 
 .ban-stats-grid .stat-card.total {
     border-left: 4px solid #d63638;
 }
 
-.ban-stats-grid .stat-card.recent {
+.ban-stats-grid .stat-card.active {
+    border-left: 4px solid #46b450;
+}
+
+.ban-stats-grid .stat-card.temporary {
     border-left: 4px solid #dba617;
 }
 
-.ban-stats-grid .stat-card.weekly {
-    border-left: 4px solid #135e96;
+.ban-stats-grid .stat-card.permanent {
+    border-left: 4px solid #d63638;
+}
+
+.ban-stats-grid .stat-card.expired {
+    border-left: 4px solid #a7aaad;
 }
 
 .ban-stats-grid .stat-icon {
@@ -422,6 +534,59 @@ function format_ban_reason($reason) {
 .bans-table .button-link-delete:hover {
     background: #b32d2e;
     color: white;
+}
+
+/* Ban Status Row Styling */
+.ban-row.expired {
+    opacity: 0.6;
+    background-color: #f6f7f7 !important;
+}
+
+.ban-row.active {
+    /* Normal styling for active bans */
+}
+
+.ban-row.permanent {
+    border-left: 3px solid #d63638;
+}
+
+/* Ban Status Badges */
+.ban-status-badge {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    margin-left: 8px;
+}
+
+.ban-status-badge.permanent {
+    background: #d63638;
+    color: white;
+}
+
+.ban-status-badge.active {
+    background: #46b450;
+    color: white;
+}
+
+.ban-status-badge.expired {
+    background: #a7aaad;
+    color: white;
+}
+
+/* Table Header Context */
+.table-context {
+    background: #f8f9fa;
+    padding: 15px 20px;
+    border-bottom: 1px solid #ccd0d4;
+    font-size: 14px;
+    color: #646970;
+}
+
+.table-context strong {
+    color: #1d2327;
 }
 
 /* Ban Type Badges */

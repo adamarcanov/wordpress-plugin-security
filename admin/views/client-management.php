@@ -20,7 +20,7 @@ if (isset($_POST['unban_client']) && check_admin_referer('arcanov_security_clien
 if (isset($_POST['add_to_whitelist']) && check_admin_referer('arcanov_security_client_action')) {
     $client_ip = sanitize_text_field($_POST['client_ip']);
     $client_id = sanitize_text_field($_POST['client_id']); // This is fingerprint hash
-
+    
     $result = Arcanov_Security_Whitelist_Manager::add(
         Arcanov_Security_Whitelist_Manager::TYPE_FINGERPRINT,
         $client_id, // Fingerprint hash
@@ -64,17 +64,20 @@ if (isset($_POST['manual_ban']) && check_admin_referer('arcanov_security_manual_
     $client_ip = sanitize_text_field($_POST['client_ip']);
     $domain = sanitize_text_field($_POST['domain']);
     
-    // Determine banned_value based on scope
+    // Determine banned_value and client_id based on scope
     switch ($ban_scope) {
         case 'ip':
             $banned_value = $client_ip;
+            $ban_client_id = null; // IP bans don't belong to specific client
             break;
         case 'domain':
             $banned_value = $domain ?: gethostbyaddr($client_ip);
+            $ban_client_id = null; // Domain bans don't belong to specific client
             break;
         case 'client':
         default:
             $banned_value = $client_id;
+            $ban_client_id = $client_id; // Client ban belongs to this client
             break;
     }
     
@@ -103,7 +106,7 @@ if (isset($_POST['manual_ban']) && check_admin_referer('arcanov_security_manual_
         $expires_at = date('Y-m-d H:i:s', $current_wp_timestamp + $duration);
     }
     
-    // Check if client already has an active ban
+    // Check if there's already an active ban for this scope/value combination
     $existing_ban = $wpdb->get_row($wpdb->prepare(
         "SELECT id, ban_level FROM {$wpdb->prefix}arcanov_security_bans 
          WHERE banned_value = %s AND ban_scope = %s 
@@ -141,7 +144,7 @@ if (isset($_POST['manual_ban']) && check_admin_referer('arcanov_security_manual_
         $result = $wpdb->insert(
             $wpdb->prefix . 'arcanov_security_bans',
             [
-                'client_id' => $client_id,
+                'client_id' => $ban_client_id,
                 'client_ip' => $client_ip,
                 'fingerprint_hash' => $client_id,
                 'ban_type' => $ban_type,
@@ -492,44 +495,61 @@ $stats = [
                                     $ban_info = 'BANNED';
                                 }
                                 
-                                // Show scope and value for indirect bans (IP/domain)
-                                if ($is_affected_by_ban && !$is_banned) {
-                                    // This client is affected by IP/domain ban
-                                    $ban_scope = $affecting_ban->ban_scope;
-                                    $banned_value = $affecting_ban->banned_value;
-                                    
-                                    switch ($ban_scope) {
+                                // Determine what type of ban to display
+                                $primary_ban = null;
+                                $display_scope = null;
+                                $display_value = null;
+                                
+                                if ($is_banned && $client->ban_scope && $client->banned_value) {
+                                    // Direct ban - check if it matches client or is scope-based
+                                    $primary_ban = $client;
+                                    if ($client->ban_scope === 'client' && $client->banned_value === $client->client_id) {
+                                        // True client ban
+                                        $display_scope = 'client';
+                                        $display_value = $client->client_id;
+                                    } else {
+                                        // Scope ban (IP/domain) that this client is caught by
+                                        $display_scope = $client->ban_scope;
+                                        $display_value = $client->banned_value;
+                                    }
+                                } elseif ($is_affected_by_ban) {
+                                    // Indirect ban via IP/domain
+                                    $primary_ban = $affecting_ban;
+                                    $display_scope = $affecting_ban->ban_scope;
+                                    $display_value = $affecting_ban->banned_value;
+                                }
+                                
+                                // Show appropriate ban information
+                                if ($primary_ban->block_type === 'full') {
+                                    $ban_info .= ' (';
+                                    switch ($display_scope) {
                                         case 'ip':
-                                            $ban_info .= ' (IP: ' . substr($banned_value, 0, 15) . ')';
+                                            $ban_info .= 'IP: ' . substr($display_value, 0, 15);
                                             break;
                                         case 'domain':
-                                            $ban_info .= ' (Domain: ' . $banned_value . ')';
+                                            $ban_info .= 'Domain: ' . $display_value;
                                             break;
                                         default:
-                                            $ban_info .= ' (Client)';
+                                            $ban_info .= 'Client';
                                             break;
                                     }
+                                    $ban_info .= ')';
                                     $status_text = $ban_info;
                                 } else {
-                                    // Direct client ban or show level
-                                    if ($display_ban->block_type === 'full') {
-                                        $ban_scope = $affecting_ban ? $affecting_ban->ban_scope : ($client->ban_scope ?: 'client');
-                                        $banned_value = $affecting_ban ? $affecting_ban->banned_value : ($client->banned_value ?: $client->client_id);
-                                        
-                                        switch ($ban_scope) {
+                                    // For endpoint bans, show scope info or level
+                                    if ($display_scope === 'client') {
+                                        $status_text = 'Level ' . ($primary_ban->ban_level ?? $client->ban_level) . ' Ban';
+                                    } else {
+                                        // IP/Domain ban - show scope
+                                        switch ($display_scope) {
                                             case 'ip':
-                                                $ban_info .= ' (IP: ' . substr($banned_value, 0, 15) . ')';
+                                                $ban_info .= ' (IP: ' . substr($display_value, 0, 15) . ')';
                                                 break;
                                             case 'domain':
-                                                $ban_info .= ' (Domain: ' . $banned_value . ')';
-                                                break;
-                                            default:
-                                                $ban_info .= ' (Client)';
+                                                $ban_info .= ' (Domain: ' . $display_value . ')';
                                                 break;
                                         }
                                         $status_text = $ban_info;
-                                    } else {
-                                        $status_text = 'Level ' . ($display_ban->ban_level ?? $client->ban_level) . ' Ban';
                                     }
                                 }
                                 
