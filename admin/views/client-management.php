@@ -1343,6 +1343,10 @@ function check_full_ban_for_client($client) {
     background: #a8a8a8;
 } */
 
+.modal-footer {
+    padding: 0 30px 30px;
+}
+
 /* LOADING STATE */
 .modal-loading {
     text-align: center;
