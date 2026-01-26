@@ -90,6 +90,93 @@ Search Bots: Complete bypass via DNS verification (googlebot.com, etc.)
 
 ---
 
+## 🚫 Manual Ban System (Admin Control)
+
+### **Ban Creation Flow**
+```
+Admin Panel → Client Management → Ban Button → Modal Selection → Database Insert
+```
+
+### **Ban Scopes**
+```
+CLIENT   → Fingerprint hash (device-specific)
+IP       → IP address (affects all devices from IP)  
+DOMAIN   → Domain name (affects all requests from domain)
+```
+
+### **Ban Types**
+```
+ENDPOINT → Blocks API/forms/admin (normal site browsing allowed)
+FULL     → Complete HTTP block (403 immediately, no WordPress processing)
+```
+
+### **Ban Duration Options**
+- **Temporary:** Level 1-7 (2min → permanent) based on ban ladder
+- **Permanent:** Direct Level 7 (never expires automatically)
+
+### **Manual Ban Processing**
+1. **Form Submission** - Admin selects scope, type, duration, reason
+2. **Database Logic** - UPDATE existing ban OR INSERT new ban (no stacking)
+3. **Immediate Effect** - Next request applies block based on type
+4. **Admin Logging** - Action recorded with admin context
+
+### **Ban Application Flow**
+
+#### **Endpoint Bans:**
+```
+Request → Channel Protection → Security Layers → Block or Allow
+```
+- GET requests: ✅ Allowed (page views work)
+- POST/API: ❌ Blocked (interactive features disabled)
+
+#### **Full Bans (Emergency):**
+```
+Request → emergency_full_block() [Priority 1] → 403 Die
+```
+- ALL requests: ❌ Blocked (complete site lockout)
+- Processed BEFORE all security layers
+- Immediate 403 response, no WordPress execution
+
+### **Cross-Scope Detection**
+```php
+// Client Management shows ban status for all matching clients
+IP Ban → All clients from that IP show "🚫 BANNED (IP: 192.168.1.100)"
+Domain Ban → All clients from domain show "🚫 BANNED (Domain: evil.com)"
+Client Ban → Specific client shows "🚫 Level X Ban"
+```
+
+### **Ban Management Interface**
+
+#### **All Bans View** (permanent-bans.php)
+- **Filter Tabs:** Active (default) | All | Temporary | Permanent | Expired  
+- **Clickable Stats:** Cards filter table on click
+- **Visual Status:** Active (normal) | Permanent (red border) | Expired (grayed)
+- **Retention:** Expired bans cleaned after 90 days (for history)
+
+#### **Client Management View**
+- **Ban Button:** Per-client ban creation with full modal
+- **Status Badges:** Shows ban type and scope 
+- **Cross-scope Display:** IP bans affect all clients from that IP
+- **Action Buttons:** Unban, Whitelist, Ban options
+
+### **Manual Ban Database Schema**
+```sql
+wp_arcanov_security_bans:
+  - ban_scope: 'client' | 'ip' | 'domain'
+  - banned_value: fingerprint | IP | domain (what's actually banned)
+  - block_type: 'endpoint' | 'full' 
+  - client_id: fingerprint | NULL (for IP/domain bans)
+  - user_agent: admin/attacker user agent (for analysis)
+  - created_by: admin user ID (audit trail)
+```
+
+### **Priority & Enforcement**
+1. **Full Bans** - Emergency blocking (Priority 1, bypasses all layers)
+2. **Endpoint Bans** - Channel-specific blocking (integrated with security layers)
+3. **Scope Priority** - Client > IP > Domain (most specific wins)
+
+---
+
 ## 🎯 Key Features
 
 ### Progressive Enhancement
