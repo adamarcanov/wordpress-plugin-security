@@ -207,6 +207,9 @@ if (isset($_POST['manual_ban']) && check_admin_referer('arcanov_security_manual_
 $status_filter = isset($_GET['status']) ? sanitize_text_field($_GET['status']) : 'all';
 $verification_filter = isset($_GET['verification']) ? sanitize_text_field($_GET['verification']) : 'all';
 
+// Get log retention setting for activity period (default 30 days)
+$log_retention_days = (int) get_option('arcanov_security_log_retention_days', 30);
+
 // Build comprehensive client query
 $where_conditions = ['1=1'];
 $query_params = [];
@@ -254,7 +257,7 @@ $clients_query = "
         b.banned_value,
         w.id as is_whitelisted,
         wf.id as is_fingerprint_whitelisted,
-        COUNT(CASE WHEN l.created_at > DATE_SUB(%s, INTERVAL 24 HOUR) THEN l.id END) as recent_events,
+        COUNT(CASE WHEN l.created_at > DATE_SUB(%s, INTERVAL %d DAY) THEN l.id END) as recent_events,
         -- Additional info for unverified clients
         MAX(CASE WHEN l.event_type LIKE '%unverified%' THEN l.event_type END) as unverified_event_type,
         MAX(CASE WHEN l.event_type LIKE '%unverified%' THEN 
@@ -277,12 +280,12 @@ $clients_query = "
 ";
 
 $current_time = current_time('mysql');
-$all_params = array_merge([$current_time, $current_time], $query_params);
+$all_params = array_merge([$current_time, $log_retention_days, $current_time], $query_params);
 
 if (!empty($query_params)) {
     $clients = $wpdb->get_results($wpdb->prepare($clients_query, ...$all_params));
 } else {
-    $clients = $wpdb->get_results($wpdb->prepare($clients_query, $current_time, $current_time));
+    $clients = $wpdb->get_results($wpdb->prepare($clients_query, $current_time, $log_retention_days, $current_time));
 }
 
 // ATOMIC CHANGE: Add domain resolution and user-agent extraction for each client  
@@ -429,7 +432,7 @@ $stats = [
                         <th>IP Address</th>
                         <th>Status</th>
                         <th>Verification</th>
-                        <th>Activity (last 7 days)</th>
+                        <th>Activity (last <?php echo $log_retention_days; ?> days)</th>
                         <th>Time to Decay</th>
                         <th>Domain / Origin</th>
                         <th>Last Seen</th>
@@ -614,14 +617,35 @@ $stats = [
                                         <?php echo $status_icon; ?> <?php echo esc_html($status_text); ?>
                                     </span>
                                     
-                                    <?php if ($is_banned && $client->ban_expires_at) : ?>
+                                    <?php 
+                                    // Show ban timer for ANY active ban (client/IP/domain)
+                                    $timer_expires_at = null;
+                                    $timer_ban_scope = null;
+                                    
+                                    if ($is_banned && $client->ban_expires_at) {
+                                        // Direct client ban
+                                        $timer_expires_at = $client->ban_expires_at;
+                                        $timer_ban_scope = 'client';
+                                    } elseif ($is_affected_by_ban && $affecting_ban && $affecting_ban->expires_at) {
+                                        // IP/domain ban affecting this client
+                                        $timer_expires_at = $affecting_ban->expires_at;
+                                        $timer_ban_scope = $affecting_ban->ban_scope;
+                                    }
+                                    
+                                    if ($timer_expires_at) :
+                                    ?>
                                         <div class="ban-timer">
                                             <?php
-                                            $expires = strtotime($client->ban_expires_at);
+                                            $expires = strtotime($timer_expires_at);
                                             $now = current_time('timestamp');
                                             if ($expires > $now) {
                                                 $time_left = human_time_diff($now, $expires);
-                                                echo '<small>' . esc_html($time_left . ' left') . '</small>';
+                                                $scope_label = ucfirst($timer_ban_scope);
+                                                if ($timer_ban_scope === 'client') {
+                                                    echo '<small>' . esc_html($time_left . ' left') . '</small>';
+                                                } else {
+                                                    echo '<small>' . esc_html($time_left . ' left (' . $scope_label . ' ban)') . '</small>';
+                                                }
                                             }
                                             ?>
                                         </div>
@@ -715,7 +739,7 @@ $stats = [
                                                     </div>
                                                 <?php endif; ?>
                                             </div>
-                                        <?php elseif ($is_verified) : ?>
+                                            <?php elseif ($is_verified) : ?>
                                             <small class="verified-note">✓ Verified Browser</small>
                                         <?php endif; ?>
                                         <?php if (!empty($client->browser_name)) : ?>
@@ -845,7 +869,7 @@ function check_full_ban_for_client($client) {
     
     // Check for active bans affecting this client (any block_type)
     $affecting_ban = $wpdb->get_row($wpdb->prepare("
-        SELECT id, ban_scope, banned_value, block_type, ban_type, reason, ban_level
+        SELECT id, ban_scope, banned_value, block_type, ban_type, reason, ban_level, expires_at
         FROM {$wpdb->prefix}arcanov_security_bans 
         WHERE (expires_at IS NULL OR expires_at > NOW())
         AND (
