@@ -17,7 +17,7 @@ class Arcanov_Security_IP_Blocker {
     /**
      * Get maximum ban level from Settings Manager BAN_LADDER
      */
-    private static function get_max_level() {
+    public static function get_max_level() {
         return max(array_keys(self::get_ban_ladder()));
     }
     

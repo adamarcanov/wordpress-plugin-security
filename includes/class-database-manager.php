@@ -48,14 +48,21 @@ class Arcanov_Security_Database_Manager {
             ban_type ENUM('temporary','permanent') DEFAULT 'temporary',
             ban_level TINYINT UNSIGNED DEFAULT 1,
             reason VARCHAR(100),
+            ban_reason TEXT,
             action_type VARCHAR(50),
             expires_at DATETIME,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            block_type ENUM('endpoint','full') DEFAULT 'endpoint',
+            ban_scope ENUM('client','ip','domain') DEFAULT 'client',
+            banned_value VARCHAR(255),
+            created_by BIGINT UNSIGNED,
             PRIMARY KEY (id),
             INDEX idx_client_id (client_id),
             INDEX idx_fingerprint (fingerprint_hash),
             INDEX idx_expires (expires_at),
-            INDEX idx_active (client_id, expires_at)
+            INDEX idx_active (client_id, expires_at),
+            INDEX idx_banned_value (banned_value, ban_scope),
+            INDEX idx_block_type (block_type)
         ) {$charset_collate};";
         dbDelta($sql_bans);
         

@@ -1,7 +1,7 @@
 <?php
 /**
  * Permanent Bans View
- * Shows only level 7+ permanent bans with manual delete option
+ * Shows only max level+ permanent bans with manual delete option
  */
 
 // Get permanent bans data
@@ -48,7 +48,8 @@ if (isset($_POST['delete_ban']) && check_admin_referer('arcanov_security_delete_
     }
 }
 
-// Get permanent bans (level 7+)
+// Get permanent bans (max level+ or permanent type)
+$max_level = Arcanov_Security_IP_Blocker::get_max_level();
 $permanent_bans_query = "
     SELECT 
         b.*,
@@ -57,7 +58,7 @@ $permanent_bans_query = "
     FROM {$wpdb->prefix}arcanov_security_bans b
     LEFT JOIN {$wpdb->prefix}arcanov_security_fingerprints f ON b.client_id = f.fingerprint_hash
     LEFT JOIN {$wpdb->prefix}arcanov_security_log l ON b.client_id = l.client_id
-    WHERE b.ban_level >= 7
+    WHERE (b.ban_level >= {$max_level} OR b.ban_type = 'permanent')
     GROUP BY b.id
     ORDER BY b.created_at DESC
     LIMIT 100
@@ -67,9 +68,9 @@ $permanent_bans = $wpdb->get_results($permanent_bans_query);
 
 // Calculate statistics
 $stats = [
-    'total_permanent' => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans WHERE ban_level >= 7"),
-    'last_24h' => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans WHERE ban_level >= 7 AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)"),
-    'last_7d' => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans WHERE ban_level >= 7 AND created_at > DATE_SUB(NOW(), INTERVAL 7 DAY)"),
+    'total_permanent' => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans WHERE (ban_level >= {$max_level} OR ban_type = 'permanent')"),
+    'last_24h' => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans WHERE (ban_level >= {$max_level} OR ban_type = 'permanent') AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)"),
+    'last_7d' => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans WHERE (ban_level >= {$max_level} OR ban_type = 'permanent') AND created_at > DATE_SUB(NOW(), INTERVAL 7 DAY)"),
 ];
 
 // Helper function to format ban reason
@@ -96,7 +97,7 @@ function format_ban_reason($reason) {
     <h1>
         <span class="dashicons dashicons-warning"></span>
         Permanent Bans
-        <span class="title-subtitle">Level 7+ permanent security bans</span>
+        <span class="title-subtitle">Max level+ permanent security bans</span>
     </h1>
     
     <!-- Statistics Dashboard -->
@@ -152,9 +153,10 @@ function format_ban_reason($reason) {
             <table class="wp-list-table widefat fixed striped bans-table">
                 <thead>
                     <tr>
-                        <th>Client Fingerprint</th>
-                        <th>IP Address</th>
+                        <th>Banned Target</th>
+                        <th>Scope & Details</th>
                         <th>Level</th>
+                        <th>Ban Type</th>
                         <th>Reason</th>
                         <th>Date Banned</th>
                         <th>User Agent</th>
@@ -164,7 +166,7 @@ function format_ban_reason($reason) {
                 <tbody>
                     <?php if (empty($permanent_bans)) : ?>
                         <tr>
-                            <td colspan="7" class="no-bans">
+                            <td colspan="8" class="no-bans">
                                 <span class="dashicons dashicons-yes-alt"></span>
                                 <p>No permanent bans found. Your security system is working well!</p>
                             </td>
@@ -172,27 +174,66 @@ function format_ban_reason($reason) {
                     <?php else : ?>
                         <?php foreach ($permanent_bans as $ban) : ?>
                             <tr class="ban-row level-<?php echo esc_attr($ban->ban_level); ?>">
-                                <td class="ban-fingerprint">
-                                    <code title="<?php echo esc_attr($ban->client_id); ?>">
-                                        <?php echo esc_html(substr($ban->client_id, 0, 16)); ?>...
-                                    </code>
+                                <td class="ban-target">
+                                    <?php
+                                    // Show the actual banned value and scope
+                                    $ban_scope = $ban->ban_scope ?: 'client';
+                                    $banned_value = $ban->banned_value ?: $ban->client_id;
                                     
-                                    <?php if ($ban->fingerprint_hash && $ban->fingerprint_hash !== $ban->client_id) : ?>
-                                        <br>
-                                        <small class="fingerprint-info" title="<?php echo esc_attr($ban->fingerprint_hash); ?>">
-                                            FP: <?php echo esc_html(substr($ban->fingerprint_hash, 0, 12)); ?>...
-                                        </small>
-                                    <?php endif; ?>
+                                    echo '<strong>' . ucfirst($ban_scope) . ':</strong><br>';
+                                    echo '<code title="' . esc_attr($banned_value) . '">';
+                                    
+                                    if ($ban_scope === 'client') {
+                                        echo esc_html(substr($banned_value, 0, 16)) . '...';
+                                    } elseif ($ban_scope === 'ip') {
+                                        echo esc_html($banned_value);
+                                    } elseif ($ban_scope === 'domain') {
+                                        echo esc_html($banned_value);
+                                    }
+                                    
+                                    echo '</code>';
+                                    ?>
                                 </td>
                                 
-                                <td class="ban-ip">
-                                    <code><?php echo esc_html($ban->client_ip); ?></code>
+                                <td class="ban-scope-details">
+                                    <?php
+                                    echo '<div class="scope-info">';
+                                    echo '<small><strong>IP:</strong> ' . esc_html($ban->client_ip) . '</small><br>';
+                                    
+                                    if ($ban->fingerprint_hash && $ban_scope !== 'client') {
+                                        echo '<small><strong>Client:</strong> ' . esc_html(substr($ban->client_id, 0, 12)) . '...</small>';
+                                    }
+                                    
+                                    if (!empty($ban->banned_value) && $ban->banned_value !== $ban->client_id && $ban_scope === 'client') {
+                                        echo '<br><small><strong>Value:</strong> ' . esc_html(substr($ban->banned_value, 0, 20)) . '...</small>';
+                                    }
+                                    echo '</div>';
+                                    ?>
                                 </td>
                                 
                                 <td class="ban-level">
                                     <span class="level-badge level-<?php echo esc_attr($ban->ban_level); ?>">
                                         Level <?php echo esc_html($ban->ban_level); ?>
                                     </span>
+                                </td>
+                                
+                                <td class="ban-type">
+                                    <?php
+                                    $block_type = !empty($ban->block_type) ? $ban->block_type : 'endpoint';
+                                    $ban_scope = !empty($ban->ban_scope) ? $ban->ban_scope : 'client';
+                                    
+                                    if ($block_type === 'full') {
+                                        echo '<span class="ban-type-badge full">🔒 Full Block</span>';
+                                    } else {
+                                        echo '<span class="ban-type-badge endpoint">🚫 Endpoint</span>';
+                                    }
+                                    
+                                    echo '<br><small class="ban-scope">' . ucfirst($ban_scope);
+                                    if (!empty($ban->banned_value) && $ban->banned_value !== $ban->client_id) {
+                                        echo ': ' . substr($ban->banned_value, 0, 20) . '...';
+                                    }
+                                    echo '</small>';
+                                    ?>
                                 </td>
                                 
                                 <td class="ban-reason">
@@ -381,5 +422,32 @@ function format_ban_reason($reason) {
 .bans-table .button-link-delete:hover {
     background: #b32d2e;
     color: white;
+}
+
+/* Ban Type Badges */
+.ban-type-badge {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.ban-type-badge.full {
+    background: #f5c6cb;
+    color: #721c24;
+    border: 1px solid #f1aeb5;
+}
+
+.ban-type-badge.endpoint {
+    background: #fdeaea;
+    color: #d63638;
+    border: 1px solid #f5c6cb;
+}
+
+.ban-scope {
+    color: #666;
+    font-size: 10px;
 }
 </style>

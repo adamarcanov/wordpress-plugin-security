@@ -14,6 +14,7 @@ $admin_action_types = [
     'admin_whitelist_added',
     'admin_whitelist_removed',
     'admin_manual_unban',
+    'admin_manual_ban',
     'admin_permanent_ban_deleted',
     'admin_search_bots_update',
     'admin_search_bot_added',
@@ -151,6 +152,29 @@ function format_admin_action_details($action, $event_data) {
             $level = $event_data['previous_ban_level'] ?? 'Unknown';
             return "Unbanned client $client (was level $level)";
             
+        case 'admin_manual_ban':
+            $scope = $event_data['ban_scope'] ?? 'unknown';
+            $value = $event_data['banned_value'] ?? 'Unknown';
+            $level = $event_data['ban_level'] ?? 'Unknown';
+            $action_type = $event_data['action_type'] ?? 'created';
+            $previous_level = $event_data['previous_level'] ?? null;
+            $reason = $event_data['ban_reason'] ?? '';
+            
+            $action_verb = $action_type === 'updated' ? 'Updated' : 'Created';
+            $details = "$action_verb " . ucfirst($scope) . " ban: " . substr($value, 0, 20);
+            if (strlen($value) > 20) $details .= "...";
+            
+            if ($action_type === 'updated' && $previous_level) {
+                $details .= " (Level $previous_level → $level)";
+            } else {
+                $details .= " (Level $level)";
+            }
+            
+            if ($reason) {
+                $details .= " - Reason: " . $reason;
+            }
+            return $details;
+            
         case 'admin_permanent_ban_deleted':
             $client = substr($event_data['banned_client_id'] ?? '', 0, 12) . '...';
             $level = $event_data['ban_level'] ?? 'Unknown';
@@ -176,6 +200,7 @@ function format_action_type($action_type) {
         'admin_whitelist_added' => '✅ Whitelist Added',
         'admin_whitelist_removed' => '❌ Whitelist Removed',
         'admin_manual_unban' => '🔓 Manual Unban',
+        'admin_manual_ban' => '🚫 Manual Ban',
         'admin_permanent_ban_deleted' => '🗑️ Ban Deleted',
         'admin_search_bots_update' => '🤖 Search Bots Updated',
         'admin_search_bot_added' => '➕ Search Bot Added',
