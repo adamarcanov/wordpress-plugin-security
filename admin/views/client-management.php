@@ -60,6 +60,7 @@ if (isset($_POST['manual_ban']) && check_admin_referer('arcanov_security_manual_
     $ban_scope = sanitize_text_field($_POST['ban_scope']); // client, ip, domain
     $ban_duration = sanitize_text_field($_POST['ban_duration']); // permanent or temporary level
     $ban_reason = sanitize_textarea_field($_POST['ban_reason']);
+    $block_type = sanitize_text_field($_POST['block_type']); // endpoint or full
     $client_id = sanitize_text_field($_POST['client_id']);
     $client_ip = sanitize_text_field($_POST['client_ip']);
     $domain = sanitize_text_field($_POST['domain']);
@@ -127,7 +128,7 @@ if (isset($_POST['manual_ban']) && check_admin_referer('arcanov_security_manual_
                 'action_type' => 'manual_ban_update',
                 'expires_at' => $expires_at,
                 'created_at' => current_time('mysql'), // Update timestamp
-                'block_type' => 'endpoint', // Start with endpoint only for ETAP 1
+                'block_type' => $block_type,
                 'created_by' => get_current_user_id(),
                 'user_agent' => isset($_SERVER['HTTP_USER_AGENT']) ? sanitize_text_field($_SERVER['HTTP_USER_AGENT']) : ''
             ],
@@ -155,7 +156,7 @@ if (isset($_POST['manual_ban']) && check_admin_referer('arcanov_security_manual_
                 'action_type' => 'manual_ban',
                 'expires_at' => $expires_at,
                 'created_at' => current_time('mysql'),
-                'block_type' => 'endpoint', // Start with endpoint only for ETAP 1
+                'block_type' => $block_type,
                 'ban_scope' => $ban_scope,
                 'banned_value' => $banned_value,
                 'created_by' => get_current_user_id(),
@@ -2088,11 +2089,11 @@ jQuery(document).ready(function($) {
                     <div>
                         <label>
                             <input type="radio" name="block_type" value="endpoint" checked>
-                            Endpoints Only (current behavior)
+                            Endpoints Only (API, forms, admin actions)
                         </label>
                         <label>
-                            <input type="radio" name="block_type" value="full" style="display: none;">
-                            <span style="display: none;">Complete HTTP Block (403 immediately)</span>
+                            <input type="radio" name="block_type" value="full">
+                            🔒 Complete HTTP Block (403 immediately)
                         </label>
                     </div>
                 </div>
@@ -2325,6 +2326,7 @@ jQuery(document).ready(function($) {
         // Create hidden form with all data
         const banScope = $('input[name="ban_scope"]:checked').val();
         const banType = $('input[name="ban_type"]:checked').val();
+        const blockType = $('input[name="block_type"]:checked').val(); // ETAP 2
         const banDuration = banType === 'permanent' ? 'permanent' : $('#ban_level').val();
         const banReason = $('#ban_reason').val() || 'Manual admin ban';
         const bannedValue = $('#banned_value').val();
@@ -2347,6 +2349,7 @@ jQuery(document).ready(function($) {
         form.append($('<input>', {type: 'hidden', name: 'ban_scope', value: banScope}));
         form.append($('<input>', {type: 'hidden', name: 'ban_duration', value: banDuration}));
         form.append($('<input>', {type: 'hidden', name: 'ban_reason', value: banReason}));
+        form.append($('<input>', {type: 'hidden', name: 'block_type', value: blockType})); // ETAP 2
         form.append($('<input>', {type: 'hidden', name: 'client_id', value: window.banClientData.clientId}));
         form.append($('<input>', {type: 'hidden', name: 'client_ip', value: window.banClientData.clientIp}));
         form.append($('<input>', {type: 'hidden', name: 'domain', value: window.banClientData.domain || ''}));

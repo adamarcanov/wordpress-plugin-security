@@ -10,6 +10,9 @@ class Arcanov_Security_Unified_Protector {
      * Initialize unified protection for all channels
      */
     public static function init() {
+        // === EMERGENCY FULL BLOCK (highest priority) ===
+        add_action('init', [__CLASS__, 'emergency_full_block'], 1);
+        
         // === CHANNEL 1: REST API ===
         add_filter('rest_pre_dispatch', [__CLASS__, 'protect_rest_api'], 1, 3);
         add_action('rest_api_init', [__CLASS__, 'register_endpoints']);
@@ -1150,5 +1153,43 @@ class Arcanov_Security_Unified_Protector {
             'message'    => 'Fingerprint established',
             'csrf_token' => $existing_token // Use existing/stable token
         ], 200);
+    }
+    
+    /**
+     * EMERGENCY FULL BLOCK - najwyższy priorytet, wykonuje się przed wszystkimi innymi zabezpieczeniami
+     */
+    public static function emergency_full_block() {
+        if (self::is_full_banned()) {
+            status_header(403);
+            nocache_headers();
+            die('Access Denied - Security Block');
+        }
+    }
+    
+    /**
+     * Check if client is full banned (client/ip/domain scope)
+     */
+    private static function is_full_banned() {
+        global $wpdb;
+        
+        $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
+        $client_id = Arcanov_Security_Client_Identifier::get_client_id();
+        $domain = gethostbyaddr($client_ip);
+        
+        // Check active full bans
+        $ban_check = $wpdb->get_row($wpdb->prepare("
+            SELECT id, ban_scope, banned_value, block_type 
+            FROM {$wpdb->prefix}arcanov_security_bans 
+            WHERE block_type = 'full'
+            AND (expires_at IS NULL OR expires_at > NOW())
+            AND (
+                (ban_scope = 'client' AND banned_value = %s) OR
+                (ban_scope = 'ip' AND banned_value = %s) OR  
+                (ban_scope = 'domain' AND banned_value = %s)
+            )
+            LIMIT 1
+        ", $client_id, $client_ip, $domain));
+        
+        return $ban_check !== null;
     }
 }
