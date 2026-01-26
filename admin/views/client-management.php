@@ -128,11 +128,12 @@ if (isset($_POST['manual_ban']) && check_admin_referer('arcanov_security_manual_
                 'expires_at' => $expires_at,
                 'created_at' => current_time('mysql'), // Update timestamp
                 'block_type' => 'endpoint', // Start with endpoint only for ETAP 1
-                'created_by' => get_current_user_id()
+                'created_by' => get_current_user_id(),
+                'user_agent' => isset($_SERVER['HTTP_USER_AGENT']) ? sanitize_text_field($_SERVER['HTTP_USER_AGENT']) : ''
             ],
             ['id' => $existing_ban->id],
             [
-                '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%d'
+                '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%s'
             ],
             ['%d']
         );
@@ -157,10 +158,11 @@ if (isset($_POST['manual_ban']) && check_admin_referer('arcanov_security_manual_
                 'block_type' => 'endpoint', // Start with endpoint only for ETAP 1
                 'ban_scope' => $ban_scope,
                 'banned_value' => $banned_value,
-                'created_by' => get_current_user_id()
+                'created_by' => get_current_user_id(),
+                'user_agent' => isset($_SERVER['HTTP_USER_AGENT']) ? sanitize_text_field($_SERVER['HTTP_USER_AGENT']) : ''
             ],
             [
-                '%s', '%s', '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%d'
+                '%s', '%s', '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%s'
             ]
         );
         

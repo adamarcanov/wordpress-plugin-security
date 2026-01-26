@@ -231,13 +231,14 @@ function format_ban_reason($reason) {
                         <th>Ban Type</th>
                         <th>Reason</th>
                         <th>Date Banned</th>
+                        <th>User Agent</th>
                         <th>Actions</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (empty($all_bans)) : ?>
                         <tr>
-                            <td colspan="7" class="no-bans">
+                            <td colspan="8" class="no-bans">
                                 <span class="dashicons dashicons-yes-alt"></span>
                                 <p>No bans found. Your security system is working well!</p>
                             </td>
@@ -331,6 +332,16 @@ function format_ban_reason($reason) {
                                     echo '<strong>' . esc_html(date('Y-m-d', $created)) . '</strong><br>';
                                     echo '<small>' . esc_html(date('H:i:s', $created)) . '</small>';
                                     ?>
+                                </td>
+                                
+                                <td class="ban-user-agent">
+                                    <?php if (!empty($ban->user_agent)) : ?>
+                                        <span title="<?php echo esc_attr($ban->user_agent); ?>">
+                                            <?php echo esc_html(strlen($ban->user_agent) > 40 ? substr($ban->user_agent, 0, 40) . '...' : $ban->user_agent); ?>
+                                        </span>
+                                    <?php else : ?>
+                                        <em class="no-data">No data</em>
+                                    <?php endif; ?>
                                 </td>
                                 
                                 <td class="ban-actions">

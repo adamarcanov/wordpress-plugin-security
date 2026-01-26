@@ -56,6 +56,7 @@ class Arcanov_Security_Database_Manager {
             ban_scope ENUM('client','ip','domain') DEFAULT 'client',
             banned_value VARCHAR(255),
             created_by BIGINT UNSIGNED,
+            user_agent VARCHAR(255),
             PRIMARY KEY (id),
             INDEX idx_client_id (client_id),
             INDEX idx_fingerprint (fingerprint_hash),
