@@ -11,7 +11,7 @@ class Arcanov_Security_Unified_Protector {
      */
     public static function init() {
         // === EMERGENCY FULL BLOCK (highest priority) ===
-        add_action('init', [__CLASS__, 'emergency_full_block'], 1);
+        add_action('muplugins_loaded', [__CLASS__, 'emergency_full_block'], 1);
         
         // === CHANNEL 1: REST API ===
         add_filter('rest_pre_dispatch', [__CLASS__, 'protect_rest_api'], 1, 3);
