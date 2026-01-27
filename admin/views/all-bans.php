@@ -1,10 +1,10 @@
 <?php
 /**
- * Permanent Bans View
- * Shows only max level+ permanent bans with manual delete option
+ * All Bans View
+ * Shows all bans with manual delete option
  */
 
-// Get permanent bans data
+// Get bans data
 global $wpdb;
 
 // Handle manual delete action
@@ -24,12 +24,12 @@ if (isset($_POST['delete_ban']) && check_admin_referer('arcanov_security_delete_
     );
     
     if ($result !== false && $ban_to_delete) {
-        echo '<div class="notice notice-success is-dismissible"><p>Permanent ban deleted successfully.</p></div>';
+        echo '<div class="notice notice-success is-dismissible"><p>Ban deleted successfully.</p></div>';
         
         // Log the manual deletion with full admin info
         Arcanov_Security_Logger::log(
-            'admin_permanent_ban_deleted',
-            'Permanent ban manually deleted by admin',
+            'admin_ban_deleted',
+            'Ban manually deleted by admin',
             'info',
             [
                 'admin_user_id' => get_current_user_id(),
@@ -44,7 +44,7 @@ if (isset($_POST['delete_ban']) && check_admin_referer('arcanov_security_delete_
             ]
         );
     } else {
-        echo '<div class="notice notice-error is-dismissible"><p>Failed to delete permanent ban.</p></div>';
+        echo '<div class="notice notice-error is-dismissible"><p>Failed to delete ban.</p></div>';
     }
 }
 
@@ -337,7 +337,7 @@ function format_ban_reason($reason) {
                                 <td class="ban-user-agent">
                                     <?php if (!empty($ban->user_agent)) : ?>
                                         <span title="<?php echo esc_attr($ban->user_agent); ?>">
-                                            <?php echo esc_html(strlen($ban->user_agent) > 40 ? substr($ban->user_agent, 0, 40) . '...' : $ban->user_agent); ?>
+                                            <?php echo esc_html(strlen($ban->user_agent) > 40 ? substr($ban->user_agent, 0, 120) . '...' : $ban->user_agent); ?>
                                         </span>
                                     <?php else : ?>
                                         <em class="no-data">No data</em>
@@ -345,7 +345,7 @@ function format_ban_reason($reason) {
                                 </td>
                                 
                                 <td class="ban-actions">
-                                    <form method="post" style="display: inline;" onsubmit="return confirm('Are you sure you want to delete this permanent ban? This will immediately restore access for this client.')">
+                                    <form method="post" style="display: inline;" onsubmit="return confirm('Are you sure you want to delete this ban? This will immediately restore access for this client.')">
                                         <?php wp_nonce_field('arcanov_security_delete_ban'); ?>
                                         <input type="hidden" name="ban_id" value="<?php echo esc_attr($ban->id); ?>">
                                         <button type="submit" name="delete_ban" class="button button-small button-link-delete">

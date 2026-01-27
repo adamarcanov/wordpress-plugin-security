@@ -146,7 +146,7 @@ function detect_impact_sequence($admin_actions) {
             'admin_whitelist_added' => '>5 in 10 minutes'
         ],
         'ban_purge' => [
-            'admin_permanent_ban_deleted' => '>3 in 5 minutes'
+            'admin_ban_deleted' => '>3 in 5 minutes'
         ]
     ];
     

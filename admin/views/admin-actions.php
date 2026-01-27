@@ -15,7 +15,7 @@ $admin_action_types = [
     'admin_whitelist_removed',
     'admin_manual_unban',
     'admin_manual_ban',
-    'admin_permanent_ban_deleted',
+    'admin_ban_deleted',
     'admin_search_bots_update',
     'admin_search_bot_added',
     'admin_search_bot_deleted'
@@ -175,10 +175,10 @@ function format_admin_action_details($action, $event_data) {
             }
             return $details;
             
-        case 'admin_permanent_ban_deleted':
+        case 'admin_ban_deleted':
             $client = substr($event_data['banned_client_id'] ?? '', 0, 12) . '...';
             $level = $event_data['ban_level'] ?? 'Unknown';
-            return "Deleted level $level permanent ban for $client";
+            return "Deleted level $level ban for $client";
             
         case 'admin_plugin_activated':
             $version = $event_data['plugin_version'] ?? '';
@@ -201,7 +201,7 @@ function format_action_type($action_type) {
         'admin_whitelist_removed' => '❌ Whitelist Removed',
         'admin_manual_unban' => '🔓 Manual Unban',
         'admin_manual_ban' => '🚫 Manual Ban',
-        'admin_permanent_ban_deleted' => '🗑️ Ban Deleted',
+        'admin_ban_deleted' => '🗑️ Ban Deleted',
         'admin_search_bots_update' => '🤖 Search Bots Updated',
         'admin_search_bot_added' => '➕ Search Bot Added',
         'admin_search_bot_deleted' => '➖ Search Bot Deleted'

@@ -6,7 +6,7 @@
 * admin_whitelist_added
 * admin_whitelist_removed
 * admin_manual_unban
-* admin_permanent_ban_deleted
+* admin_ban_deleted
 
 ## clearing admin actions with WP CLI
 ```
