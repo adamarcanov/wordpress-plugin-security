@@ -112,6 +112,7 @@ class Arcanov_Security_Database_Manager {
             fingerprint_hash VARCHAR(64) NOT NULL,
             client_id VARCHAR(64) NOT NULL,
             client_ip VARCHAR(45) NOT NULL,
+            session_id VARCHAR(255) DEFAULT NULL,
             fingerprint_data JSON,
             first_seen DATETIME DEFAULT CURRENT_TIMESTAMP,
             last_seen DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -121,6 +122,7 @@ class Arcanov_Security_Database_Manager {
             UNIQUE KEY unique_fingerprint (fingerprint_hash),
             INDEX idx_client_id (client_id),
             INDEX idx_ip (client_ip),
+            INDEX idx_session (session_id),
             INDEX idx_last_seen (last_seen),
             INDEX idx_verified (is_verified)
         ) {$charset_collate};";
