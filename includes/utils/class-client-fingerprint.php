@@ -107,7 +107,34 @@ class Arcanov_Security_Client_Fingerprint {
         
         $client_id = $fingerprint_hash; // Client ID = fingerprint hash
         $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
+        
+        // FORCE COOKIE CREATION - Direct implementation (bypass cache)
         $session_id = $_COOKIE['arc_bid'] ?? null;
+        if (!$session_id) {
+            // Create cookie immediately if not exists
+            $browser_id = bin2hex(random_bytes(16));
+            
+            $is_secure = is_ssl(); 
+            $cookie_domain = $_SERVER['HTTP_HOST'] ?? '';
+            if (strpos($cookie_domain, ':') !== false) {
+                $cookie_domain = explode(':', $cookie_domain)[0];
+            }
+
+            setcookie('arc_bid', $browser_id, [
+                'expires' => time() + (30 * DAY_IN_SECONDS), // Long lived
+                'path' => '/',
+                'domain' => $cookie_domain,
+                'secure' => $is_secure,
+                'httponly' => true,
+                'samesite' => $is_secure ? 'None' : 'Lax',
+            ]);
+            
+            // Set in $_COOKIE for this request
+            $_COOKIE['arc_bid'] = $browser_id;
+            $session_id = $browser_id;
+            
+            error_log("COOKIE DEBUG - FORCED cookie creation: " . substr($browser_id, 0, 8) . "...");
+        }
         
         // Detect fingerprint type if not specified
         if ($is_js_fingerprint === null) {
