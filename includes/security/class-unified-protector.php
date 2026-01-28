@@ -1076,26 +1076,10 @@ class Arcanov_Security_Unified_Protector {
             $full_hash = $fingerprint_data['hash'];
         }
 
-        // 1. Set or refresh the Browser ID cookie
-        $browser_id = $_COOKIE['arc_bid'] ?? bin2hex(random_bytes(16));
-        $is_new_cookie = !isset($_COOKIE['arc_bid']);
-
-        $is_secure = is_ssl(); 
-        $cookie_domain = $_SERVER['HTTP_HOST'] ?? '';
-        if (strpos($cookie_domain, ':') !== false) {
-            $cookie_domain = explode(':', $cookie_domain)[0];
-        }
-
-        setcookie('arc_bid', $browser_id, [
-            'expires' => time() + (30 * DAY_IN_SECONDS), // Long lived
-            'path' => '/',
-            'domain' => $cookie_domain,
-            'secure' => $is_secure,
-            'httponly' => true,
-            'samesite' => $is_secure ? 'None' : 'Lax',
-        ]);
+        // 1. Read existing browser cookie (must exist - created in fingerprint store)
+        $browser_id = $_COOKIE['arc_bid'];
         
-        error_log("COOKIE DEBUG - Browser ID: $browser_id | New: " . ($is_new_cookie ? 'YES' : 'NO') . " | Domain: $cookie_domain");
+        error_log("COOKIE DEBUG - Browser ID: $browser_id | Created earlier | Domain: " . ($_SERVER['HTTP_HOST'] ?? ''));
 
         // 2. Link this specific browser/cookie to the Full Hash in Transients (ONLY if new)
         $ip = Arcanov_Security_Client_Identifier::get_client_ip();
@@ -1148,12 +1132,11 @@ class Arcanov_Security_Unified_Protector {
         Arcanov_Security_Storage_Manager::reset_client_id_cache();
 
         // 2. POST-HANDSHAKE CLEANUP - Delete orphaned PHP fingerprint if exists
-        if (method_exists('Arcanov_Security_Client_Fingerprint', 'post_handshake_cleanup')) {
-            error_log("HANDSHAKE DEBUG - post_handshake_cleanup method EXISTS");
-            $cleanup_result = Arcanov_Security_Client_Fingerprint::post_handshake_cleanup();
-            error_log("HANDSHAKE DEBUG - Cleanup result: " . ($cleanup_result ? 'SUCCESS' : 'NO_CLEANUP_NEEDED'));
+        $cleanup_result = Arcanov_Security_Client_Fingerprint::post_handshake_cleanup();
+        if ($cleanup_result) {
+            error_log("HANDSHAKE DEBUG - Orphaned PHP record cleaned up successfully");
         } else {
-            error_log("HANDSHAKE DEBUG - post_handshake_cleanup method NOT FOUND");
+            error_log("HANDSHAKE DEBUG - No orphaned PHP record found for cleanup");
         }
 
         // 3. Return response with CSRF token
