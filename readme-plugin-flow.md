@@ -391,72 +391,92 @@ Level 7: PERMANENT (null duration)
 'log_retention_days' => 30          // Configurable noise cleanup
 ```
 
-### **Fingerprint Cleanup Logic (Final Session-Based Solution)**
+### **Fingerprint Cleanup Logic (True Session Separation)**
 ```php
-// STEP 1: Store PHP record ID for cleanup (session-based only)
-if (!$is_js_fingerprint) {
-    $session_id = $_COOKIE['arc_bid'] ?? null;
+// STEP 1: Store fingerprint with NULL session_id (identification only)
+public static function store($fingerprint_hash, $components, $is_js_fingerprint = null) {
+    // Ensure cookie exists for identification
+    self::ensure_browser_cookie();
     
-    if ($session_id) {
-        // Browser with session → store with session key (safe and precise)
-        $cleanup_key = 'arc_cleanup_' . $session_id;
+    // SESSION ID STAYS NULL UNTIL HANDSHAKE (true separation)
+    $session_id = null;
+    
+    // Store in database with NULL session_id
+    $wpdb->insert([
+        'fingerprint_hash' => $fingerprint_hash,
+        'session_id' => null, // NULL until handshake assigns session
+        'is_verified' => $is_js_fingerprint ? 1 : 0
+    ]);
+    
+    // Store PHP record ID for cleanup using COOKIE (not session)
+    if (!$is_js_fingerprint) {
+        $cookie = $_COOKIE['arc_bid'];
+        $cleanup_key = 'arc_cleanup_' . $cookie;
         set_transient($cleanup_key, $new_record_id, 10 * MINUTE_IN_SECONDS);
-        error_log("Stored PHP record ID " . $new_record_id . " with session key");
-    } else {
-        // Session: NONE (API/cURL) → no cleanup storage (records preserved)
-        error_log("PHP record ID not stored (Session: NONE - no cleanup possible)");
     }
 }
 
-// STEP 2: Post-handshake cleanup (session-isolated)
-public static function post_handshake_cleanup() {
-    $session_id = $_COOKIE['arc_bid'] ?? null;
+// STEP 2: Session assignment and cleanup in handshake (after JS verification)
+public static function handle_handshake_ready($request) {
+    // FIRST-TIME SESSION ASSIGNMENT after successful JS verification
+    $session_id = $_COOKIE['arc_bid']; // TRUE session assignment!
     
+    // POST-HANDSHAKE CLEANUP using newly assigned session
+    $cleanup_result = post_handshake_cleanup($session_id);
+    
+    // UPDATE DATABASE with session_id for client management display
+    $wpdb->update(
+        'arcanov_security_fingerprints',
+        ['session_id' => $session_id],
+        ['fingerprint_hash' => $full_hash]
+    );
+}
+
+// STEP 3: Cleanup method with session parameter
+public static function post_handshake_cleanup($session_id = null) {
     if (!$session_id) {
-        error_log("POST-HANDSHAKE DEBUG - No session ID available, cleanup not possible");
-        return false; // API/cURL records remain untouched
+        $session_id = $_COOKIE['arc_bid'] ?? null; // Backward compatibility
     }
     
-    // Lookup by session ID only - no IP fallbacks
     $cleanup_key = 'arc_cleanup_' . $session_id;
     $php_record_id = get_transient($cleanup_key);
     
     if ($php_record_id) {
-        // Delete exact orphaned PHP record by ID
         $wpdb->delete(['id' => $php_record_id, 'is_verified' => 0]);
         delete_transient($cleanup_key);
-        error_log("POST-HANDSHAKE CLEANUP - Deleted orphaned PHP record ID: " . $php_record_id);
         return true;
     }
-    
-    return false; // No cleanup needed
+    return false;
 }
 ```
 
-**Session-Based Implementation:**
-- ✅ **Session Isolation** - Each browser session manages only its own orphaned records
-- ✅ **API Protection** - cURL/API calls (Session: NONE) remain completely untouched
-- ✅ **Zero Cross-Interference** - No browser session can delete records from other clients
-- ✅ **Transient Persistence** - Record IDs survive page load → handshake request boundary
-- ✅ **Precise Targeting** - Exact record ID deletion by primary key
-- ✅ **Post-Handshake Timing** - Cleanup occurs after cookie is available
-- ✅ **Self-Cleaning** - Transients auto-expire after 10 minutes (fail-safe cleanup)
+**True Session Separation Architecture:**
+- 🍪 **Cookie Creation** - Early page load for browser identification
+- ❌ **Session = NULL** - No session assignment until handshake success
+- ✅ **Session Assignment** - First-time assignment only in handshake endpoint
+- 🧹 **Cleanup Logic** - Uses cookie for transient key, session for lookup
+- 📊 **Database Storage** - session_id = NULL initially, updated after handshake
+- 🔒 **API Protection** - Non-browsers never get session assignment
+
+**Cookie vs Session Conceptual Separation:**
+- ✅ **Cookie** - Browser identification (exists immediately)
+- ✅ **Session** - Verified browser state (exists only after JS handshake)
+- ✅ **Database** - Stores NULL session_id until verification
+- ✅ **Client Manager** - Shows session_id only for verified browsers
 
 **Cleanup Triggers:**
-- ✅ **Browser sessions**: PHP fingerprint → JS handshake → POST-HANDSHAKE CLEANUP → orphaned PHP deleted
-- ✅ **Session isolation**: Each browser session cleans only its own orphaned records
-- ✅ **Incognito sessions**: Independent cleanup per session using separate session-based transient keys
-- ✅ **API/cURL protection**: Session: NONE clients remain untouched (no cleanup storage or processing)
-- ✅ **Cross-client safety**: No browser session can delete records from other clients (cURL, API, other browsers)
-- ✅ **Automatic expiry**: Transient keys expire after 10 minutes (fail-safe cleanup)
+- ✅ **Browser sessions**: Cookie created → JS handshake → Session assigned → Cleanup executed
+- ✅ **Session isolation**: Each session cleans only its own orphaned records
+- ✅ **API/cURL protection**: No handshake = no session = no cleanup interference
+- ✅ **Database integrity**: session_id = NULL for unverified, actual value for verified
+- ✅ **True separation**: session_id meaningless until handshake success
 
 **Integration Point:**
 ```php
-// In handle_handshake_ready() endpoint - AFTER cookie is set
-$cleanup_result = Arcanov_Security_Client_Fingerprint::post_handshake_cleanup();
-if ($cleanup_result) {
-    error_log("HANDSHAKE DEBUG - Orphaned PHP record cleaned up successfully");
-}
+// In handle_handshake_ready() endpoint - AFTER JS verification
+$session_id = $_COOKIE['arc_bid']; // First-time session assignment
+$cleanup_result = Arcanov_Security_Client_Fingerprint::post_handshake_cleanup($session_id);
+$wpdb->update('fingerprints', ['session_id' => $session_id], ['fingerprint_hash' => $hash]);
 ```
 
 ---
