@@ -14,52 +14,77 @@ window.arcanovCSRF = {
 - POST to `/wp-json/arcanov-security/v1/secure-handshake`
 - Server responds with CSRF challenge token
 
-#### **Fingerprint Database Flow**
+#### **Fingerprint Database Flow & Post-Handshake Cleanup**
 
 **Initial PHP Fingerprint (Page Load):**
 ```php
 1. PHP creates basic fingerprint (IP + UserAgent + timing)
-2. INSERT into fingerprints table → Record ID: 123 (is_verified: 0)
-3. Cookie set: arc_bid = session_abc123...
+2. INSERT into fingerprints table → Record ID: 827 (is_verified: 0)
+3. Store record ID in transient:
+   - If session exists: set_transient('arc_cleanup_' . $session_id, 827)
+   - If Session: NONE: set_transient('arc_cleanup_ip_' . md5($ip), 827)
+4. Log: "Stored PHP record ID 827 with IP key: arc_cleanup_ip_abc123... (Session: NONE)"
 ```
 
-**JavaScript Fingerprint (Handshake):**
+**JavaScript Fingerprint Processing (Handshake):**
 ```php
-1. JS generates rich fingerprint (Canvas + WebGL + Fonts + Hardware)
-2. $exists = $wpdb->get_var("SELECT id FROM fingerprints WHERE fingerprint_hash = %s", $js_hash);
+1. JS generates rich fingerprint → INSERT new record → Record ID: 828 
+2. Cookie set → Session: 5569d725... (NOW available)
+3. POST-HANDSHAKE CLEANUP triggers automatically
+4. Lookup stored PHP record ID:
+   - Primary: get_transient('arc_cleanup_' . $session_id)
+   - Fallback: get_transient('arc_cleanup_ip_' . md5($ip))
+5. DELETE PHP record 827 by exact record ID
+6. Clean up transient reference
+7. RESULT: Only verified JS record 828 remains
+```
 
-// CASE A: New JS Fingerprint  
-3a. if (!$exists) {
-    $wpdb->insert('fingerprints', [...], ['is_verified' => 1]);
-    $new_record_id = $wpdb->insert_id;
-}
-
-// CASE B: Existing JS Fingerprint (same device, new session)
-3b. if ($exists && $is_js_fingerprint) {
-    // Update existing record
-    $wpdb->query("UPDATE fingerprints SET last_seen = NOW(), request_count = request_count + 1 WHERE fingerprint_hash = %s");
+**Post-Handshake Cleanup Logic:**
+```php
+// Called after cookie is set and session is available
+public static function post_handshake_cleanup() {
+    $session_id = $_COOKIE['arc_bid'] ?? null;
+    $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
     
-    // CLEANUP: Find orphaned PHP fingerprint from same IP (last 10 min)
-    $orphaned_record = $wpdb->get_row("SELECT id FROM fingerprints WHERE client_ip = %s AND is_verified = 0 AND id != %d");
-    
-    // DELETE orphaned PHP record
-    if ($orphaned_record) {
-        $wpdb->delete('fingerprints', ['id' => $orphaned_record->id]);
+    // Dual lookup strategy
+    if ($session_id) {
+        $php_record_id = get_transient('arc_cleanup_' . $session_id);
     }
+    if (!$php_record_id) {
+        $php_record_id = get_transient('arc_cleanup_ip_' . md5($client_ip));
+    }
+    
+    if ($php_record_id) {
+        $wpdb->delete(['id' => $php_record_id, 'is_verified' => 0]);
+        delete_transient($cleanup_key);
+        error_log("POST-HANDSHAKE CLEANUP - Deleted orphaned PHP record ID: " . $php_record_id);
+        return true;
+    }
+    return false; // No cleanup needed
 }
 ```
 
 **Orphaned Record Prevention:**
-- **Problem:** Multiple browser sessions (normal + incognito) create duplicate PHP fingerprints
-- **Solution:** When JS fingerprint exists, automatically delete competing PHP fingerprints  
-- **Logic:** `SELECT id WHERE client_ip = ? AND is_verified = 0 AND id != existing_js_record`
-- **Result:** One device = One verified fingerprint record (clean database)
+- **Problem:** Multiple browser sessions + cookie timing issues create orphaned PHP fingerprints
+- **Solution:** Post-handshake cleanup using persistent transient storage for record ID tracking
+- **Trigger:** Automatic cleanup during legitimate JS handshake (after cookie is available)
+- **Precision:** Exact record ID targeting via transient key-value storage
+- **Scope:** Only legitimate browsers with JS handshake capability get cleanup
+- **Result:** One device = One verified fingerprint record (zero orphans for real users)
+
+**Browser Detection Logic:**
+- **Real Browser:** PHP fingerprint → JS handshake → Automatic cleanup → Clean database ✅
+- **Headless/Bot:** PHP fingerprint only → No handshake → No cleanup → Orphaned record (intended) ✅
+- **Cross-session safe:** Transient storage bridges page load → handshake request boundary
+- **Session isolation:** Each browser session manages only its own orphaned records
 
 **Expected Database State:**
 ```
-✅ Single verified record per device (regardless of session count)
-❌ No orphaned unverified PHP fingerprints  
+✅ Single verified record per legitimate device 
+❌ No orphaned PHP fingerprints for real users
+✅ Orphaned PHP records remain for bots/scrapers (proper filtering)
 ✅ Clean fingerprint→client mapping
+✅ Automatic cleanup across normal/incognito/multiple sessions
 ```
 
 ### 3. Challenge Setup
@@ -366,44 +391,73 @@ Level 7: PERMANENT (null duration)
 'log_retention_days' => 30          // Configurable noise cleanup
 ```
 
-### **Fingerprint Cleanup Logic**
+### **Fingerprint Cleanup Logic (Final Session-Based Solution)**
 ```php
-// Automatic orphaned record cleanup (during JS fingerprint processing)
-if ($is_js_fingerprint) {
-    // Find competing unverified PHP fingerprints from same IP
-    $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
-    $orphaned_record = $wpdb->get_row($wpdb->prepare(
-        "SELECT id FROM {$wpdb->prefix}arcanov_security_fingerprints 
-         WHERE client_ip = %s 
-         AND is_verified = 0 
-         AND id != %d
-         AND first_seen > DATE_SUB(NOW(), INTERVAL 10 MINUTE)
-         ORDER BY first_seen DESC 
-         LIMIT 1",
-        $client_ip,
-        $exists  // existing JS record ID
-    ));
+// STEP 1: Store PHP record ID for cleanup (session-based only)
+if (!$is_js_fingerprint) {
+    $session_id = $_COOKIE['arc_bid'] ?? null;
     
-    // Clean up orphaned record immediately
-    if ($orphaned_record) {
-        $deleted = $wpdb->delete(
-            $wpdb->prefix . 'arcanov_security_fingerprints',
-            ['id' => $orphaned_record->id, 'is_verified' => 0],
-            ['%d', '%d']
-        );
-        
-        if ($deleted) {
-            error_log("FINGERPRINT CLEANUP - Deleted orphaned PHP record ID: " . $orphaned_record->id . " (JS fingerprint already exists)");
-        }
+    if ($session_id) {
+        // Browser with session → store with session key (safe and precise)
+        $cleanup_key = 'arc_cleanup_' . $session_id;
+        set_transient($cleanup_key, $new_record_id, 10 * MINUTE_IN_SECONDS);
+        error_log("Stored PHP record ID " . $new_record_id . " with session key");
+    } else {
+        // Session: NONE (API/cURL) → no cleanup storage (records preserved)
+        error_log("PHP record ID not stored (Session: NONE - no cleanup possible)");
     }
+}
+
+// STEP 2: Post-handshake cleanup (session-isolated)
+public static function post_handshake_cleanup() {
+    $session_id = $_COOKIE['arc_bid'] ?? null;
+    
+    if (!$session_id) {
+        error_log("POST-HANDSHAKE DEBUG - No session ID available, cleanup not possible");
+        return false; // API/cURL records remain untouched
+    }
+    
+    // Lookup by session ID only - no IP fallbacks
+    $cleanup_key = 'arc_cleanup_' . $session_id;
+    $php_record_id = get_transient($cleanup_key);
+    
+    if ($php_record_id) {
+        // Delete exact orphaned PHP record by ID
+        $wpdb->delete(['id' => $php_record_id, 'is_verified' => 0]);
+        delete_transient($cleanup_key);
+        error_log("POST-HANDSHAKE CLEANUP - Deleted orphaned PHP record ID: " . $php_record_id);
+        return true;
+    }
+    
+    return false; // No cleanup needed
 }
 ```
 
+**Session-Based Implementation:**
+- ✅ **Session Isolation** - Each browser session manages only its own orphaned records
+- ✅ **API Protection** - cURL/API calls (Session: NONE) remain completely untouched
+- ✅ **Zero Cross-Interference** - No browser session can delete records from other clients
+- ✅ **Transient Persistence** - Record IDs survive page load → handshake request boundary
+- ✅ **Precise Targeting** - Exact record ID deletion by primary key
+- ✅ **Post-Handshake Timing** - Cleanup occurs after cookie is available
+- ✅ **Self-Cleaning** - Transients auto-expire after 10 minutes (fail-safe cleanup)
+
 **Cleanup Triggers:**
-- ✅ **JS fingerprint updates** - Immediate orphaned PHP cleanup
-- ✅ **Database cleanup job** - Removes old unverified records (24h cycle)
-- ✅ **10-minute window** - Only recent PHP fingerprints eligible for cleanup
-- ✅ **IP-based matching** - Safe cross-session cleanup without cookie dependency
+- ✅ **Browser sessions**: PHP fingerprint → JS handshake → POST-HANDSHAKE CLEANUP → orphaned PHP deleted
+- ✅ **Session isolation**: Each browser session cleans only its own orphaned records
+- ✅ **Incognito sessions**: Independent cleanup per session using separate session-based transient keys
+- ✅ **API/cURL protection**: Session: NONE clients remain untouched (no cleanup storage or processing)
+- ✅ **Cross-client safety**: No browser session can delete records from other clients (cURL, API, other browsers)
+- ✅ **Automatic expiry**: Transient keys expire after 10 minutes (fail-safe cleanup)
+
+**Integration Point:**
+```php
+// In handle_handshake_ready() endpoint - AFTER cookie is set
+$cleanup_result = Arcanov_Security_Client_Fingerprint::post_handshake_cleanup();
+if ($cleanup_result) {
+    error_log("HANDSHAKE DEBUG - Orphaned PHP record cleaned up successfully");
+}
+```
 
 ---
 

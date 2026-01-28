@@ -1060,7 +1060,7 @@ class Arcanov_Security_Unified_Protector {
         // Update behavioral data with sanitized fingerprint
         $behavioral['fingerprint'] = $sanitized_fingerprint;
         
-        // Generate and store fingerprint - ONLY if not already established
+        // Generate and store fingerprint - ONLY if not already established (OLD LOGIC)
         $client_id = Arcanov_Security_Client_Identifier::get_client_id();
         
         // Check if client already has established fingerprint
@@ -1071,7 +1071,7 @@ class Arcanov_Security_Unified_Protector {
             $full_hash = $existing_fingerprint;
             $fingerprint_data = ['hash' => $existing_fingerprint];
         } else {
-            error_log("HANDSHAKE DEBUG - Generating NEW fingerprint");
+            error_log("HANDSHAKE DEBUG - Generating NEW fingerprint (first time for session)");
             $fingerprint_data = Arcanov_Security_Client_Fingerprint::generate($behavioral['fingerprint'], true);
             $full_hash = $fingerprint_data['hash'];
         }
@@ -1102,7 +1102,7 @@ class Arcanov_Security_Unified_Protector {
         $ua = Arcanov_Security_Client_Identifier::get_user_agent();
         $context_key = 'arc_fp_' . md5($ip . $ua . $browser_id);
 
-        // Only update transient if this is a NEW fingerprint
+        // Only update transient if this is a NEW fingerprint (OLD LOGIC)
         if (!$existing_fingerprint) {
             set_transient($context_key, $full_hash, 12 * HOUR_IN_SECONDS);
             error_log("TRANSIENT DEBUG - UPDATED Key: $context_key | Hash: " . substr($full_hash, 0, 16) . "...");
@@ -1147,7 +1147,16 @@ class Arcanov_Security_Unified_Protector {
         // 1. Reset Client ID Cache
         Arcanov_Security_Storage_Manager::reset_client_id_cache();
 
-        // 2. Return response with CSRF token
+        // 2. POST-HANDSHAKE CLEANUP - Delete orphaned PHP fingerprint if exists
+        if (method_exists('Arcanov_Security_Client_Fingerprint', 'post_handshake_cleanup')) {
+            error_log("HANDSHAKE DEBUG - post_handshake_cleanup method EXISTS");
+            $cleanup_result = Arcanov_Security_Client_Fingerprint::post_handshake_cleanup();
+            error_log("HANDSHAKE DEBUG - Cleanup result: " . ($cleanup_result ? 'SUCCESS' : 'NO_CLEANUP_NEEDED'));
+        } else {
+            error_log("HANDSHAKE DEBUG - post_handshake_cleanup method NOT FOUND");
+        }
+
+        // 3. Return response with CSRF token
         return new WP_REST_Response([
             'success'    => true,
             'message'    => 'Fingerprint established',

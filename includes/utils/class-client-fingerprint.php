@@ -126,32 +126,6 @@ class Arcanov_Security_Client_Fingerprint {
         if ($exists) {
             error_log("1.1. FINGERPRINT STORE DEBUG - Fingerprint EXISTS, updating record ID: " . $exists);
             
-            // CLEANUP: Check for orphaned PHP record during UPDATE (incognito case)
-            if ($is_js_fingerprint && $session_id) {
-                $upgrade_key = 'arc_upgrade_' . $session_id;
-                $php_record_id = get_transient($upgrade_key);
-                
-                if ($php_record_id) {
-                    // Found PHP record to cleanup during JS fingerprint UPDATE
-                    $deleted = $wpdb->delete(
-                        $wpdb->prefix . 'arcanov_security_fingerprints',
-                        ['id' => $php_record_id],
-                        ['%d']
-                    );
-                    
-                    if ($deleted) {
-                        error_log("1.2. FINGERPRINT CLEANUP - Deleted orphaned PHP record ID: " . $php_record_id . " (updated existing JS record " . $exists . ")");
-                    } else {
-                        error_log("1.2. FINGERPRINT CLEANUP FAILED - Could not delete PHP record ID: " . $php_record_id);
-                    }
-                    
-                    // Clean up transient
-                    delete_transient($upgrade_key);
-                } else {
-                    error_log("1.2. FINGERPRINT STORE DEBUG - No orphaned PHP record found for cleanup during UPDATE");
-                }
-            }
-            
             // Update existing fingerprint
             $update_data = [
                 'last_seen' => current_time('mysql'),
@@ -213,36 +187,18 @@ class Arcanov_Security_Client_Fingerprint {
                 $new_record_id = $wpdb->insert_id;
                 error_log("1.1. FINGERPRINT STORE DEBUG - INSERT SUCCESS, new record ID: " . $new_record_id);
                 
-                // Store record ID for JS upgrade (only for PHP fingerprints)
-                if (!$is_js_fingerprint && $session_id) {
-                    $upgrade_key = 'arc_upgrade_' . $session_id;
-                    set_transient($upgrade_key, $new_record_id, 30 * MINUTE_IN_SECONDS);
-                    error_log("1.2. FINGERPRINT STORE DEBUG - Stored PHP record ID " . $new_record_id . " for upgrade with key: " . $upgrade_key);
-                }
-                
-                // CLEANUP LOGIC for JS fingerprints - delete associated PHP record
-                if ($is_js_fingerprint && $session_id) {
-                    $upgrade_key = 'arc_upgrade_' . $session_id;
-                    $php_record_id = get_transient($upgrade_key);
+                // Store PHP record ID for post-handshake cleanup using transient (session-based only)
+                if (!$is_js_fingerprint) {
+                    $session_id = $_COOKIE['arc_bid'] ?? null;
                     
-                    if ($php_record_id) {
-                        // Found PHP record to cleanup - JS record is already created and final
-                        $deleted = $wpdb->delete(
-                            $wpdb->prefix . 'arcanov_security_fingerprints',
-                            ['id' => $php_record_id],
-                            ['%d']
-                        );
-                        
-                        if ($deleted) {
-                            error_log("1.2. FINGERPRINT CLEANUP - Deleted PHP record ID: " . $php_record_id . " (JS record " . $new_record_id . " is the final one)");
-                        } else {
-                            error_log("1.2. FINGERPRINT CLEANUP FAILED - Could not delete PHP record ID: " . $php_record_id);
-                        }
-                        
-                        // Clean up transient
-                        delete_transient($upgrade_key);
+                    if ($session_id) {
+                        // Store with session ID only - no fallbacks
+                        $cleanup_key = 'arc_cleanup_' . $session_id;
+                        set_transient($cleanup_key, $new_record_id, 10 * MINUTE_IN_SECONDS);
+                        error_log("1.2. FINGERPRINT STORE DEBUG - Stored PHP record ID " . $new_record_id . " with session key: " . $cleanup_key);
                     } else {
-                        error_log("1.2. FINGERPRINT STORE DEBUG - JS record " . $new_record_id . " kept (no PHP record found to cleanup)");
+                        // Session: NONE - no cleanup possible, no storage
+                        error_log("1.2. FINGERPRINT STORE DEBUG - PHP record ID " . $new_record_id . " not stored (Session: NONE - no cleanup possible)");
                     }
                 }
             } else {
@@ -251,6 +207,54 @@ class Arcanov_Security_Client_Fingerprint {
             
             return $insert_result;
         }
+    }
+    
+    /**
+     * Post-handshake cleanup of orphaned PHP fingerprint
+     * Called after cookie is set and session is available
+     * Uses session-based transient storage for exact record ID targeting
+     * 
+     * @return bool True if cleanup occurred, false if no cleanup needed
+     */
+    public static function post_handshake_cleanup() {
+        global $wpdb;
+        
+        $session_id = $_COOKIE['arc_bid'] ?? null;
+        
+        if (!$session_id) {
+            error_log("POST-HANDSHAKE DEBUG - No session ID available, cleanup not possible");
+            return false;
+        }
+        
+        // Lookup by session ID only - no fallbacks
+        $cleanup_key = 'arc_cleanup_' . $session_id;
+        $php_record_id = get_transient($cleanup_key);
+        
+        error_log("POST-HANDSHAKE DEBUG - Checking session key: " . $cleanup_key . " → " . ($php_record_id ? "Found: " . $php_record_id : "Not found"));
+        
+        if ($php_record_id) {
+            // Delete the exact orphaned PHP record by record ID
+            $deleted = $wpdb->delete(
+                $wpdb->prefix . 'arcanov_security_fingerprints',
+                ['id' => $php_record_id, 'is_verified' => 0],
+                ['%d', '%d']
+            );
+            
+            if ($deleted) {
+                error_log("POST-HANDSHAKE CLEANUP - Deleted orphaned PHP record ID: " . $php_record_id . " (exact match)");
+                
+                // Clean up the transient
+                delete_transient($cleanup_key);
+                
+                return true;
+            } else {
+                error_log("POST-HANDSHAKE CLEANUP FAILED - Could not delete PHP record ID: " . $php_record_id);
+                return false;
+            }
+        }
+        
+        error_log("POST-HANDSHAKE DEBUG - No orphaned PHP record found for cleanup");
+        return false; // No cleanup needed
     }
     
     /**
