@@ -114,7 +114,7 @@ class Arcanov_Security_Client_Fingerprint {
             $is_js_fingerprint = !isset($components['fallback']) || $components['fallback'] !== 'php_only_fingerprint';
         }
         
-        error_log("FINGERPRINT STORE DEBUG - Hash: " . substr($fingerprint_hash, 0, 16) . "... | Session: " . ($session_id ? substr($session_id, 0, 8) . '...' : 'NONE') . " | JS: " . ($is_js_fingerprint ? 'YES' : 'NO'));
+        error_log("1.0. FINGERPRINT STORE DEBUG - Hash: " . substr($fingerprint_hash, 0, 16) . "... | Session: " . ($session_id ? substr($session_id, 0, 8) . '...' : 'NONE') . " | JS: " . ($is_js_fingerprint ? 'YES' : 'NO'));
         
         // Check if fingerprint exists
         $exists = $wpdb->get_var($wpdb->prepare(
@@ -124,36 +124,31 @@ class Arcanov_Security_Client_Fingerprint {
         ));
         
         if ($exists) {
-            error_log("FINGERPRINT STORE DEBUG - Fingerprint EXISTS, updating record ID: " . $exists);
+            error_log("1.1. FINGERPRINT STORE DEBUG - Fingerprint EXISTS, updating record ID: " . $exists);
             
-            // CLEANUP: If this is a JS fingerprint and we're updating an existing record,
-            // clean up any orphaned PHP fingerprints by record ID approach
-            if ($is_js_fingerprint) {
-                // Look for recent unverified PHP fingerprint from same IP that should be cleaned up
-                $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
-                $orphaned_record = $wpdb->get_row($wpdb->prepare(
-                    "SELECT id FROM {$wpdb->prefix}arcanov_security_fingerprints 
-                     WHERE client_ip = %s 
-                     AND is_verified = 0 
-                     AND id != %d
-                     AND first_seen > DATE_SUB(NOW(), INTERVAL 10 MINUTE)
-                     ORDER BY first_seen DESC 
-                     LIMIT 1",
-                    $client_ip,
-                    $exists
-                ));
+            // CLEANUP: Check for orphaned PHP record during UPDATE (incognito case)
+            if ($is_js_fingerprint && $session_id) {
+                $upgrade_key = 'arc_upgrade_' . $session_id;
+                $php_record_id = get_transient($upgrade_key);
                 
-                if ($orphaned_record) {
-                    // Delete the orphaned PHP fingerprint record
+                if ($php_record_id) {
+                    // Found PHP record to cleanup during JS fingerprint UPDATE
                     $deleted = $wpdb->delete(
                         $wpdb->prefix . 'arcanov_security_fingerprints',
-                        ['id' => $orphaned_record->id, 'is_verified' => 0],
-                        ['%d', '%d']
+                        ['id' => $php_record_id],
+                        ['%d']
                     );
                     
                     if ($deleted) {
-                        error_log("FINGERPRINT CLEANUP - Deleted orphaned PHP record ID: " . $orphaned_record->id . " (JS fingerprint already exists)");
+                        error_log("1.2. FINGERPRINT CLEANUP - Deleted orphaned PHP record ID: " . $php_record_id . " (updated existing JS record " . $exists . ")");
+                    } else {
+                        error_log("1.2. FINGERPRINT CLEANUP FAILED - Could not delete PHP record ID: " . $php_record_id);
                     }
+                    
+                    // Clean up transient
+                    delete_transient($upgrade_key);
+                } else {
+                    error_log("1.2. FINGERPRINT STORE DEBUG - No orphaned PHP record found for cleanup during UPDATE");
                 }
             }
             
@@ -172,7 +167,7 @@ class Arcanov_Security_Client_Fingerprint {
                 $update_data['fingerprint_data'] = json_encode($components);
                 $update_format[] = '%d';
                 $update_format[] = '%s';
-                error_log("FINGERPRINT STORE DEBUG - Marking existing fingerprint as VERIFIED");
+                error_log("1.2. FINGERPRINT STORE DEBUG - Marking existing fingerprint as VERIFIED");
             }
             
             // Build UPDATE SQL manually to handle request_count increment
@@ -196,18 +191,10 @@ class Arcanov_Security_Client_Fingerprint {
             $prepare_values[] = $fingerprint_hash;
             
             $result = $wpdb->query($wpdb->prepare($sql, ...$prepare_values));
-            error_log("FINGERPRINT STORE DEBUG - UPDATE result: " . ($result ? 'SUCCESS' : 'FAILED'));
+            error_log("1.3. FINGERPRINT STORE DEBUG - UPDATE result: " . ($result ? 'SUCCESS' : 'FAILED'));
             return $result;
             
         } else {
-            error_log("FINGERPRINT STORE DEBUG - Fingerprint does NOT exist");
-            
-            // Check if we should UPDATE an existing PHP fingerprint instead of INSERT
-            // NOTE: This is now handled by the cleanup logic in the JS fingerprint EXISTS section above
-            
-            // Insert new fingerprint
-            error_log("FINGERPRINT STORE DEBUG - Inserting NEW fingerprint record");
-            
             $insert_result = $wpdb->insert(
                 $wpdb->prefix . 'arcanov_security_fingerprints',
                 [
@@ -224,71 +211,45 @@ class Arcanov_Security_Client_Fingerprint {
             
             if ($insert_result) {
                 $new_record_id = $wpdb->insert_id;
-                error_log("FINGERPRINT STORE DEBUG - INSERT SUCCESS, new record ID: " . $new_record_id);
+                error_log("1.1. FINGERPRINT STORE DEBUG - INSERT SUCCESS, new record ID: " . $new_record_id);
+                
+                // Store record ID for JS upgrade (only for PHP fingerprints)
+                if (!$is_js_fingerprint && $session_id) {
+                    $upgrade_key = 'arc_upgrade_' . $session_id;
+                    set_transient($upgrade_key, $new_record_id, 30 * MINUTE_IN_SECONDS);
+                    error_log("1.2. FINGERPRINT STORE DEBUG - Stored PHP record ID " . $new_record_id . " for upgrade with key: " . $upgrade_key);
+                }
+                
+                // CLEANUP LOGIC for JS fingerprints - delete associated PHP record
+                if ($is_js_fingerprint && $session_id) {
+                    $upgrade_key = 'arc_upgrade_' . $session_id;
+                    $php_record_id = get_transient($upgrade_key);
+                    
+                    if ($php_record_id) {
+                        // Found PHP record to cleanup - JS record is already created and final
+                        $deleted = $wpdb->delete(
+                            $wpdb->prefix . 'arcanov_security_fingerprints',
+                            ['id' => $php_record_id],
+                            ['%d']
+                        );
+                        
+                        if ($deleted) {
+                            error_log("1.2. FINGERPRINT CLEANUP - Deleted PHP record ID: " . $php_record_id . " (JS record " . $new_record_id . " is the final one)");
+                        } else {
+                            error_log("1.2. FINGERPRINT CLEANUP FAILED - Could not delete PHP record ID: " . $php_record_id);
+                        }
+                        
+                        // Clean up transient
+                        delete_transient($upgrade_key);
+                    } else {
+                        error_log("1.2. FINGERPRINT STORE DEBUG - JS record " . $new_record_id . " kept (no PHP record found to cleanup)");
+                    }
+                }
             } else {
-                error_log("FINGERPRINT STORE DEBUG - INSERT FAILED: " . $wpdb->last_error);
+                error_log("1.1. FINGERPRINT STORE DEBUG - INSERT FAILED: " . $wpdb->last_error);
             }
             
             return $insert_result;
-        }
-    }
-    
-    /**
-     * Try to update existing PHP fingerprint with JS fingerprint
-     * Uses hybrid matching: session_id first, then IP+time fallback
-     * 
-     * @param string $js_fingerprint_hash New JS fingerprint hash
-     * @param array $js_components JS fingerprint components  
-     * @param string $client_ip Client IP
-     * @return bool True if updated existing record, false if no match found
-     */
-    private static function try_update_php_fingerprint($js_fingerprint_hash, $js_components, $client_ip) {
-        global $wpdb;
-        
-        $session_id = $_COOKIE['arc_bid'] ?? null;
-        if (!$session_id) {
-            error_log("FINGERPRINT UPGRADE FAILED - No arc_bid cookie found");
-            return false;
-        }
-        
-        // Get record ID from transient
-        $upgrade_key = 'arc_upgrade_' . $session_id;
-        $record_id = get_transient($upgrade_key);
-        
-        if (!$record_id) {
-            error_log("FINGERPRINT UPGRADE FAILED - No record ID found for session: " . substr($session_id, 0, 8) . "...");
-            return false;
-        }
-        
-        error_log("FINGERPRINT UPGRADE ATTEMPT - Record ID: " . $record_id . " | Session: " . substr($session_id, 0, 8) . "... | New JS Hash: " . substr($js_fingerprint_hash, 0, 16) . "...");
-        
-        // Direct UPDATE by primary key - fastest and most reliable
-        $result = $wpdb->query($wpdb->prepare(
-            "UPDATE {$wpdb->prefix}arcanov_security_fingerprints 
-             SET fingerprint_hash = %s,
-                 client_id = %s,
-                 fingerprint_data = %s,
-                 is_verified = 1,
-                 last_seen = NOW(),
-                 client_ip = %s
-             WHERE id = %d AND is_verified = 0",
-            $js_fingerprint_hash,
-            $js_fingerprint_hash,
-            json_encode($js_components),
-            $client_ip,
-            $record_id
-        ));
-        
-        if ($result) {
-            error_log("FINGERPRINT UPGRADE SUCCESS - Record ID: " . $record_id . " upgraded to: " . substr($js_fingerprint_hash, 0, 16) . "...");
-            
-            // Clean up transient since upgrade is complete
-            delete_transient($upgrade_key);
-            
-            return true;
-        } else {
-            error_log("FINGERPRINT UPGRADE FAILED - Record ID: " . $record_id . " | SQL error: " . $wpdb->last_error);
-            return false;
         }
     }
     
