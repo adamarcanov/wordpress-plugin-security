@@ -481,49 +481,126 @@ $wpdb->update('fingerprints', ['session_id' => $session_id], ['fingerprint_hash'
 
 ---
 
-## 🚫 Current Ban System - What Gets Blocked
+## 🚫 Split Ban System - Early + Post-Verification Blocking
 
-### **Ban Level Blocking Behavior:**
+### **Two-Phase Ban Checking Architecture:**
+
+#### **Phase 1: Early Emergency Block (No Side Effects)**
+```php
+// Called immediately on request arrival - before fingerprint verification
+emergency_full_block() → is_full_banned_early()
+
+// Checks ONLY:
+- IP bans (banned_value = client IP)
+- Domain bans (banned_value = reverse DNS domain)
+
+// DOES NOT check:
+- Client fingerprint bans (avoids get_client_id() side effects)
+- Requires completed fingerprint verification
 ```
-Level 1-2: Light violations
-- GET requests: ✅ ALLOWED (page views, assets, API calls)
-- POST/REST: ❌ BLOCKED (forms, AJAX, API endpoints)
+
+#### **Phase 2: Post-Verification Block (After Handshake)**
+```php
+// Called after fingerprint verification is complete
+handle_handshake_ready() → is_full_banned_fingerprint($verified_hash)
+
+// Checks:
+- Client fingerprint bans (banned_value = verified fingerprint hash)
+- Requires successful JS handshake and session assignment
+```
+
+### **Ban Scope Implementation:**
+
+#### **IP Bans (Early Check):**
+```sql
+WHERE ban_scope = 'ip' AND banned_value = '192.168.1.100'
+```
+- ⚡ **Immediate blocking** - fastest response
+- 🔒 **No fingerprint required** - blocks before verification
+- 🎯 **Network-level protection** - entire IP ranges
+
+#### **Domain Bans (Early Check):**
+```sql
+WHERE ban_scope = 'domain' AND banned_value = 'suspicious-domain.com'
+```
+- 🌐 **ISP/Organization blocking** - ban entire providers
+- 📡 **Reverse DNS based** - gethostbyaddr() resolution
+- 🏢 **Corporate/datacenter blocking** - hosting providers
+
+#### **Client Fingerprint Bans (Post-Verification):**
+```sql
+WHERE ban_scope = 'client' AND banned_value = '68151ea9cb14b453...'
+```
+- 🔐 **Device-specific blocking** - precise targeting
+- ✅ **After verification** - requires completed handshake
+- 💯 **Highest precision** - unique browser/device identification
+
+### **Request Flow with Split Bans:**
+
+```
+1. Request Arrival
+   ↓
+2. emergency_full_block() → is_full_banned_early()
+   ↓ (Check IP + Domain bans only)
+3. If not banned: Proceed with fingerprint verification
+   ↓
+4. Fingerprint generation → Cookie creation → Session assignment
+   ↓
+5. handle_handshake_ready() → is_full_banned_fingerprint()
+   ↓ (Check client fingerprint bans)
+6. If not banned: Complete handshake success
+   ↓
+7. Normal request processing
+```
+
+### **Benefits of Split Architecture:**
+
+- ✅ **No Side Effects** - Early ban check doesn't interfere with fingerprint flow
+- ⚡ **Performance** - IP/domain blocks happen immediately  
+- 🎯 **Precision** - Fingerprint bans target specific verified devices
+- 🔒 **Security** - Dual-layer protection (network + device level)
+- 🧹 **Clean Flow** - Controlled fingerprint verification process
+
+### **Ban Triggers by Scope:**
+
+#### **IP Ban Triggers (Early Check):**
+```php
+// Network-level threats - immediate blocking
+'ddos_detected', 'rate_limit_severe', 'malicious_ip_reputation'
+'datacenter_abuse', 'proxy_detected', 'tor_exit_node'
+```
+
+#### **Domain Ban Triggers (Early Check):**  
+```php
+// ISP/Organization-level threats
+'hosting_provider_abuse', 'suspicious_domain_reputation'
+'corporate_policy_violation', 'datacenter_mass_violations'
+```
+
+#### **Client Fingerprint Ban Triggers (Post-Verification):**
+```php
+// Device/browser-specific threats - precise targeting
+'threat_detected', 'sql_injection', 'xss_attempt', 'path_traversal'
+'behavioral_suspicious', 'honeypot_filled', 'csrf_failed_repeatedly'
+'device_fingerprint_spoofing', 'session_hijacking_attempt'
+```
+
+### **Progressive Ban Escalation:**
+```
+Level 1-2: Light violations (still allows page browsing)
+- Rate limit exceeded, CSRF failures, timing violations
+- GET requests: ✅ ALLOWED | POST/REST: ❌ BLOCKED
 - Duration: 2-5 minutes
 
-Level 3+: Aggressive abuse  
-- GET requests: ❌ BLOCKED (complete site lockout)
-- POST/REST: ❌ BLOCKED (all interactive features)
+Level 3+: Aggressive abuse (complete lockout)  
+- Repeated security violations, honeypot interactions
+- ALL requests: ❌ BLOCKED (complete site access denied)
 - Duration: 15 minutes → 30 days → PERMANENT
 
-Level 7: Permanent Ban
-- ALL requests: ❌ BLOCKED (complete site access denied)
-- Duration: No expiry (until manual removal)
-```
-
-### **What Each Ban Level Blocks:**
-
-#### **Level 1-2 (Light Punishment):**
-- ❌ **Forms** - Contact, comment, login forms blocked
-- ❌ **AJAX** - Dynamic content loading blocked  
-- ❌ **REST API** - All endpoint access blocked
-- ❌ **Admin** - Backend access blocked
-- ✅ **Page Views** - Can still browse website content
-- ✅ **Assets** - CSS, JS, images still load
-
-#### **Level 3+ (Heavy Punishment):**
-- ❌ **Complete Site Lockout** - No access to any content
-- ❌ **All HTTP Methods** - GET, POST, PUT, DELETE blocked
-- ❌ **Search Engine Impact** - Pages not accessible for indexing
-- ❌ **User Experience** - Total site unavailability
-
-### **Ban Triggers by Severity:**
-```php
-// Instant Level 7 (Permanent):
-'threat_detected', 'sql_injection', 'xss_attempt', 'path_traversal'
-
-// Progressive Escalation (Levels 1-6):
-'rate_limit_exceeded', 'csrf_failed', 'honeypot_filled', 'timing_too_fast'
-'no_user_interaction', 'behavioral_suspicious'
+Level 7: Permanent Ban (security threats)
+- SQL injection, XSS, path traversal attempts
+- ALL requests: ❌ BLOCKED (immediate permanent ban)
+- Duration: No expiry (manual removal required)
 ```
 
 ### **Search Bot Protection:**
