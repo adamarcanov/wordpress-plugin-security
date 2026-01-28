@@ -160,7 +160,7 @@ class Arcanov_Security_Unified_Protector {
         // Create or update fingerprint record (lightweight)
         self::update_fingerprint_counter($client_id, $client_ip, $_SERVER['HTTP_USER_AGENT'] ?? '');
         
-        // 🎯 FUTURE ANALYTICS HOOK (currently disabled)
+        // FUTURE ANALYTICS HOOK (currently disabled)
         $enable_analytics = get_option('arcanov_security_analytics_enabled', false);
         if ($enable_analytics) {
             // TODO: Implement analytics logging
@@ -1131,15 +1131,32 @@ class Arcanov_Security_Unified_Protector {
         // 1. Reset Client ID Cache
         Arcanov_Security_Storage_Manager::reset_client_id_cache();
 
-        // 2. POST-HANDSHAKE CLEANUP - Delete orphaned PHP fingerprint if exists
-        $cleanup_result = Arcanov_Security_Client_Fingerprint::post_handshake_cleanup();
+        // 2. FIRST-TIME SESSION ASSIGNMENT after successful JS verification
+        $session_id = $_COOKIE['arc_bid']; // TRUE session assignment - first time session_id gets value!
+        error_log("HANDSHAKE DEBUG - SESSION ASSIGNED for first time: " . substr($session_id, 0, 8) . "... (was null before)");
+
+        // 3. POST-HANDSHAKE CLEANUP using newly assigned session
+        $cleanup_result = Arcanov_Security_Client_Fingerprint::post_handshake_cleanup($session_id);
         if ($cleanup_result) {
-            error_log("HANDSHAKE DEBUG - Orphaned PHP record cleaned up successfully");
+            error_log("HANDSHAKE DEBUG - Cleanup result: SUCCESS");
         } else {
-            error_log("HANDSHAKE DEBUG - No orphaned PHP record found for cleanup");
+            error_log("HANDSHAKE DEBUG - Cleanup result: NO_CLEANUP_NEEDED");
         }
 
-        // 3. Return response with CSRF token
+        // 4. UPDATE DATABASE with session_id for client management display
+        global $wpdb;
+        $updated = $wpdb->update(
+            $wpdb->prefix . 'arcanov_security_fingerprints',
+            ['session_id' => $session_id],
+            ['fingerprint_hash' => $full_hash],
+            ['%s'],
+            ['%s']
+        );
+        if ($updated) {
+            error_log("HANDSHAKE DEBUG - Updated fingerprint record with session_id for client management");
+        }
+
+        // 4. Return response with CSRF token
         return new WP_REST_Response([
             'success'    => true,
             'message'    => 'Fingerprint established',
@@ -1148,7 +1165,7 @@ class Arcanov_Security_Unified_Protector {
     }
     
     /**
-     * EMERGENCY FULL BLOCK - najwyższy priorytet, wykonuje się przed wszystkimi innymi zabezpieczeniami
+     * EMERGENCY FULL BLOCK - highest priority, runs before all other security layers
      */
     public static function emergency_full_block() {
         if (self::is_full_banned()) {
