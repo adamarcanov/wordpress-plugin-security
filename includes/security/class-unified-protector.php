@@ -477,16 +477,10 @@ class Arcanov_Security_Unified_Protector {
         if (!$is_verified) {
             error_log("UNIFIED SECURITY - GATEKEEPER: Client not verified");
 
-            $pattern1 = $channel === 'REST_API' && $route === '/arcanov-security/v1/secure-handshake';
-            $pattern2 = (
-                $channel === 'REST_API' || $channel === 'DIRECT_POST') 
-                && (
-                    strpos($route, 'secure-handshake') !== false 
-                    || strpos($route, '/arcanov-security/v1/secure-handshake') !== false
-                );
+            $fingerprint_endpoint = $channel === 'REST_API' && $route === '/arcanov-security/v1/secure-handshake';
             
             // SPECIAL CASE: Fingerprint endpoint for initial verification
-            if ($pattern1) {
+            if ($fingerprint_endpoint) {
                 error_log("UNIFIED SECURITY - Processing fingerprint endpoint with special security");
                 
                 // Apply LIMITED security for fingerprint endpoint (prevent abuse)
