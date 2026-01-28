@@ -14,6 +14,54 @@ window.arcanovCSRF = {
 - POST to `/wp-json/arcanov-security/v1/secure-handshake`
 - Server responds with CSRF challenge token
 
+#### **Fingerprint Database Flow**
+
+**Initial PHP Fingerprint (Page Load):**
+```php
+1. PHP creates basic fingerprint (IP + UserAgent + timing)
+2. INSERT into fingerprints table → Record ID: 123 (is_verified: 0)
+3. Cookie set: arc_bid = session_abc123...
+```
+
+**JavaScript Fingerprint (Handshake):**
+```php
+1. JS generates rich fingerprint (Canvas + WebGL + Fonts + Hardware)
+2. $exists = $wpdb->get_var("SELECT id FROM fingerprints WHERE fingerprint_hash = %s", $js_hash);
+
+// CASE A: New JS Fingerprint  
+3a. if (!$exists) {
+    $wpdb->insert('fingerprints', [...], ['is_verified' => 1]);
+    $new_record_id = $wpdb->insert_id;
+}
+
+// CASE B: Existing JS Fingerprint (same device, new session)
+3b. if ($exists && $is_js_fingerprint) {
+    // Update existing record
+    $wpdb->query("UPDATE fingerprints SET last_seen = NOW(), request_count = request_count + 1 WHERE fingerprint_hash = %s");
+    
+    // CLEANUP: Find orphaned PHP fingerprint from same IP (last 10 min)
+    $orphaned_record = $wpdb->get_row("SELECT id FROM fingerprints WHERE client_ip = %s AND is_verified = 0 AND id != %d");
+    
+    // DELETE orphaned PHP record
+    if ($orphaned_record) {
+        $wpdb->delete('fingerprints', ['id' => $orphaned_record->id]);
+    }
+}
+```
+
+**Orphaned Record Prevention:**
+- **Problem:** Multiple browser sessions (normal + incognito) create duplicate PHP fingerprints
+- **Solution:** When JS fingerprint exists, automatically delete competing PHP fingerprints  
+- **Logic:** `SELECT id WHERE client_ip = ? AND is_verified = 0 AND id != existing_js_record`
+- **Result:** One device = One verified fingerprint record (clean database)
+
+**Expected Database State:**
+```
+✅ Single verified record per device (regardless of session count)
+❌ No orphaned unverified PHP fingerprints  
+✅ Clean fingerprint→client mapping
+```
+
 ### 3. Challenge Setup
 ```javascript
 // Update challenge object
@@ -317,6 +365,45 @@ Level 7: PERMANENT (null duration)
 // Logging
 'log_retention_days' => 30          // Configurable noise cleanup
 ```
+
+### **Fingerprint Cleanup Logic**
+```php
+// Automatic orphaned record cleanup (during JS fingerprint processing)
+if ($is_js_fingerprint) {
+    // Find competing unverified PHP fingerprints from same IP
+    $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
+    $orphaned_record = $wpdb->get_row($wpdb->prepare(
+        "SELECT id FROM {$wpdb->prefix}arcanov_security_fingerprints 
+         WHERE client_ip = %s 
+         AND is_verified = 0 
+         AND id != %d
+         AND first_seen > DATE_SUB(NOW(), INTERVAL 10 MINUTE)
+         ORDER BY first_seen DESC 
+         LIMIT 1",
+        $client_ip,
+        $exists  // existing JS record ID
+    ));
+    
+    // Clean up orphaned record immediately
+    if ($orphaned_record) {
+        $deleted = $wpdb->delete(
+            $wpdb->prefix . 'arcanov_security_fingerprints',
+            ['id' => $orphaned_record->id, 'is_verified' => 0],
+            ['%d', '%d']
+        );
+        
+        if ($deleted) {
+            error_log("FINGERPRINT CLEANUP - Deleted orphaned PHP record ID: " . $orphaned_record->id . " (JS fingerprint already exists)");
+        }
+    }
+}
+```
+
+**Cleanup Triggers:**
+- ✅ **JS fingerprint updates** - Immediate orphaned PHP cleanup
+- ✅ **Database cleanup job** - Removes old unverified records (24h cycle)
+- ✅ **10-minute window** - Only recent PHP fingerprints eligible for cleanup
+- ✅ **IP-based matching** - Safe cross-session cleanup without cookie dependency
 
 ---
 

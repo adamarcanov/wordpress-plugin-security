@@ -240,7 +240,9 @@ $where_sql = implode(' AND ', $where_conditions);
 // Main client query - simplified with is_verified column
 $clients_query = "
     SELECT 
+        f.id as record_id,
         f.fingerprint_hash as client_id,
+        f.session_id,
         f.client_ip,
         f.first_seen,
         f.last_seen,
@@ -428,6 +430,7 @@ $stats = [
             <table class="wp-list-table widefat fixed striped client-table">
                 <thead>
                     <tr>
+                        <th>Record ID</th>
                         <th>Client Fingerprint</th>
                         <th>IP Address</th>
                         <th>Status</th>
@@ -601,6 +604,19 @@ $stats = [
                             }
                             ?>
                             <tr class="client-row <?php echo esc_attr($status_class); ?>">
+                                <td class="client-record-id">
+                                    <strong>#<?php echo esc_html($client->record_id); ?></strong>
+                                    <?php if ($client->session_id): ?>
+                                        <div class="session-info">
+                                            <small>Session: <code><?php echo esc_html(substr($client->session_id, 0, 8)); ?>...</code></small>
+                                        </div>
+                                    <?php else: ?>
+                                        <div class="session-info">
+                                            <small style="color: #d63638;">No session</small>
+                                        </div>
+                                    <?php endif; ?>
+                                </td>
+                                
                                 <td class="client-fingerprint">
                                     <code><?php echo esc_html(substr($client->client_id, 0, 16)); ?>...</code>
                                     <div class="client-meta">

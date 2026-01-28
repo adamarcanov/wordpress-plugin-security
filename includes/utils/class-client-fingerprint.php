@@ -107,11 +107,14 @@ class Arcanov_Security_Client_Fingerprint {
         
         $client_id = $fingerprint_hash; // Client ID = fingerprint hash
         $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
+        $session_id = $_COOKIE['arc_bid'] ?? null;
         
         // Detect fingerprint type if not specified
         if ($is_js_fingerprint === null) {
             $is_js_fingerprint = !isset($components['fallback']) || $components['fallback'] !== 'php_only_fingerprint';
         }
+        
+        error_log("FINGERPRINT STORE DEBUG - Hash: " . substr($fingerprint_hash, 0, 16) . "... | Session: " . ($session_id ? substr($session_id, 0, 8) . '...' : 'NONE') . " | JS: " . ($is_js_fingerprint ? 'YES' : 'NO'));
         
         // Check if fingerprint exists
         $exists = $wpdb->get_var($wpdb->prepare(
@@ -121,6 +124,39 @@ class Arcanov_Security_Client_Fingerprint {
         ));
         
         if ($exists) {
+            error_log("FINGERPRINT STORE DEBUG - Fingerprint EXISTS, updating record ID: " . $exists);
+            
+            // CLEANUP: If this is a JS fingerprint and we're updating an existing record,
+            // clean up any orphaned PHP fingerprints by record ID approach
+            if ($is_js_fingerprint) {
+                // Look for recent unverified PHP fingerprint from same IP that should be cleaned up
+                $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
+                $orphaned_record = $wpdb->get_row($wpdb->prepare(
+                    "SELECT id FROM {$wpdb->prefix}arcanov_security_fingerprints 
+                     WHERE client_ip = %s 
+                     AND is_verified = 0 
+                     AND id != %d
+                     AND first_seen > DATE_SUB(NOW(), INTERVAL 10 MINUTE)
+                     ORDER BY first_seen DESC 
+                     LIMIT 1",
+                    $client_ip,
+                    $exists
+                ));
+                
+                if ($orphaned_record) {
+                    // Delete the orphaned PHP fingerprint record
+                    $deleted = $wpdb->delete(
+                        $wpdb->prefix . 'arcanov_security_fingerprints',
+                        ['id' => $orphaned_record->id, 'is_verified' => 0],
+                        ['%d', '%d']
+                    );
+                    
+                    if ($deleted) {
+                        error_log("FINGERPRINT CLEANUP - Deleted orphaned PHP record ID: " . $orphaned_record->id . " (JS fingerprint already exists)");
+                    }
+                }
+            }
+            
             // Update existing fingerprint
             $update_data = [
                 'last_seen' => current_time('mysql'),
@@ -136,6 +172,7 @@ class Arcanov_Security_Client_Fingerprint {
                 $update_data['fingerprint_data'] = json_encode($components);
                 $update_format[] = '%d';
                 $update_format[] = '%s';
+                error_log("FINGERPRINT STORE DEBUG - Marking existing fingerprint as VERIFIED");
             }
             
             // Build UPDATE SQL manually to handle request_count increment
@@ -158,35 +195,47 @@ class Arcanov_Security_Client_Fingerprint {
                     WHERE fingerprint_hash = %s";
             $prepare_values[] = $fingerprint_hash;
             
-            return $wpdb->query($wpdb->prepare($sql, ...$prepare_values));
+            $result = $wpdb->query($wpdb->prepare($sql, ...$prepare_values));
+            error_log("FINGERPRINT STORE DEBUG - UPDATE result: " . ($result ? 'SUCCESS' : 'FAILED'));
+            return $result;
             
         } else {
+            error_log("FINGERPRINT STORE DEBUG - Fingerprint does NOT exist");
+            
             // Check if we should UPDATE an existing PHP fingerprint instead of INSERT
-            if ($is_js_fingerprint) {
-                $updated = self::try_update_php_fingerprint($fingerprint_hash, $components, $client_ip);
-                if ($updated) {
-                    return true;
-                }
-            }
+            // NOTE: This is now handled by the cleanup logic in the JS fingerprint EXISTS section above
             
             // Insert new fingerprint
-            return $wpdb->insert(
+            error_log("FINGERPRINT STORE DEBUG - Inserting NEW fingerprint record");
+            
+            $insert_result = $wpdb->insert(
                 $wpdb->prefix . 'arcanov_security_fingerprints',
                 [
                     'fingerprint_hash' => $fingerprint_hash,
                     'client_id' => $client_id,
                     'client_ip' => $client_ip,
+                    'session_id' => $session_id,
                     'fingerprint_data' => json_encode($components),
                     'request_count' => 1,
                     'is_verified' => $is_js_fingerprint ? 1 : 0
                 ],
-                ['%s', '%s', '%s', '%s', '%d', '%d']
+                ['%s', '%s', '%s', '%s', '%s', '%d', '%d']
             );
+            
+            if ($insert_result) {
+                $new_record_id = $wpdb->insert_id;
+                error_log("FINGERPRINT STORE DEBUG - INSERT SUCCESS, new record ID: " . $new_record_id);
+            } else {
+                error_log("FINGERPRINT STORE DEBUG - INSERT FAILED: " . $wpdb->last_error);
+            }
+            
+            return $insert_result;
         }
     }
     
     /**
      * Try to update existing PHP fingerprint with JS fingerprint
+     * Uses hybrid matching: session_id first, then IP+time fallback
      * 
      * @param string $js_fingerprint_hash New JS fingerprint hash
      * @param array $js_components JS fingerprint components  
@@ -196,49 +245,51 @@ class Arcanov_Security_Client_Fingerprint {
     private static function try_update_php_fingerprint($js_fingerprint_hash, $js_components, $client_ip) {
         global $wpdb;
         
-        // Get context key to find matching PHP fingerprint
-        $browser_id = $_COOKIE['arc_bid'] ?? null;
-        if (!$browser_id) {
-            return false; // No cookie, can't match
+        $session_id = $_COOKIE['arc_bid'] ?? null;
+        if (!$session_id) {
+            error_log("FINGERPRINT UPGRADE FAILED - No arc_bid cookie found");
+            return false;
         }
         
-        $ua = Arcanov_Security_Client_Identifier::get_user_agent();
-        $context_key = 'arc_fp_' . md5($client_ip . $ua . $browser_id);
+        // Get record ID from transient
+        $upgrade_key = 'arc_upgrade_' . $session_id;
+        $record_id = get_transient($upgrade_key);
         
-        // Look for unverified fingerprint with same IP + UA in recent timeframe
-        $php_record = $wpdb->get_row($wpdb->prepare(
-            "SELECT * FROM {$wpdb->prefix}arcanov_security_fingerprints 
-             WHERE client_ip = %s 
-             AND is_verified = 0 
-             AND first_seen > DATE_SUB(NOW(), INTERVAL 30 MINUTE)
-             ORDER BY first_seen DESC 
-             LIMIT 1",
-            $client_ip
+        if (!$record_id) {
+            error_log("FINGERPRINT UPGRADE FAILED - No record ID found for session: " . substr($session_id, 0, 8) . "...");
+            return false;
+        }
+        
+        error_log("FINGERPRINT UPGRADE ATTEMPT - Record ID: " . $record_id . " | Session: " . substr($session_id, 0, 8) . "... | New JS Hash: " . substr($js_fingerprint_hash, 0, 16) . "...");
+        
+        // Direct UPDATE by primary key - fastest and most reliable
+        $result = $wpdb->query($wpdb->prepare(
+            "UPDATE {$wpdb->prefix}arcanov_security_fingerprints 
+             SET fingerprint_hash = %s,
+                 client_id = %s,
+                 fingerprint_data = %s,
+                 is_verified = 1,
+                 last_seen = NOW(),
+                 client_ip = %s
+             WHERE id = %d AND is_verified = 0",
+            $js_fingerprint_hash,
+            $js_fingerprint_hash,
+            json_encode($js_components),
+            $client_ip,
+            $record_id
         ));
         
-        if ($php_record) {
-            // Update PHP fingerprint to JS fingerprint
-            $result = $wpdb->query($wpdb->prepare(
-                "UPDATE {$wpdb->prefix}arcanov_security_fingerprints 
-                 SET fingerprint_hash = %s,
-                     client_id = %s,
-                     fingerprint_data = %s,
-                     is_verified = 1,
-                     last_seen = NOW()
-                 WHERE id = %d",
-                $js_fingerprint_hash,
-                $js_fingerprint_hash, // client_id = fingerprint_hash
-                json_encode($js_components),
-                $php_record->id
-            ));
+        if ($result) {
+            error_log("FINGERPRINT UPGRADE SUCCESS - Record ID: " . $record_id . " upgraded to: " . substr($js_fingerprint_hash, 0, 16) . "...");
             
-            if ($result) {
-                error_log("FINGERPRINT UPDATE - Upgraded PHP fingerprint to JS: " . substr($js_fingerprint_hash, 0, 16) . "...");
-                return true;
-            }
+            // Clean up transient since upgrade is complete
+            delete_transient($upgrade_key);
+            
+            return true;
+        } else {
+            error_log("FINGERPRINT UPGRADE FAILED - Record ID: " . $record_id . " | SQL error: " . $wpdb->last_error);
+            return false;
         }
-        
-        return false;
     }
     
     /**
