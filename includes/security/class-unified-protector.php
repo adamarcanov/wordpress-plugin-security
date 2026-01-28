@@ -1149,6 +1149,14 @@ class Arcanov_Security_Unified_Protector {
         if ($updated) {
             error_log("HANDSHAKE DEBUG - Updated fingerprint record with session_id for client management");
         }
+        
+        // 5. POST-VERIFICATION FINGERPRINT BAN CHECK
+        if (self::is_full_banned_fingerprint($full_hash)) {
+            status_header(403);
+            nocache_headers();
+            error_log("HANDSHAKE BLOCK - Client fingerprint is banned: " . substr($full_hash, 0, 16) . "...");
+            die('Access Denied - Security Block');
+        }
 
         // 4. Return response with CSRF token
         return new WP_REST_Response([
@@ -1159,10 +1167,10 @@ class Arcanov_Security_Unified_Protector {
     }
     
     /**
-     * EMERGENCY FULL BLOCK - highest priority, runs before all other security layers
+     * EMERGENCY FULL BLOCK - najwyÅ¼szy priorytet, wykonuje siÄ™ przed wszystkimi innymi zabezpieczeniami
      */
     public static function emergency_full_block() {
-        if (self::is_full_banned()) {
+        if (self::is_full_banned_early()) {
             status_header(403);
             nocache_headers();
             die('Access Denied - Security Block');
@@ -1170,28 +1178,55 @@ class Arcanov_Security_Unified_Protector {
     }
     
     /**
-     * Check if client is full banned (client/ip/domain scope)
+     * Check if client is full banned - EARLY CHECK (IP and domain only, no fingerprint side effects)
+     * Called in emergency_full_block before fingerprint verification
      */
-    private static function is_full_banned() {
+    private static function is_full_banned_early() {
         global $wpdb;
         
         $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
-        $client_id = Arcanov_Security_Client_Identifier::get_client_id();
         $domain = gethostbyaddr($client_ip);
         
-        // Check active full bans
+        // Check active full bans - IP and domain only (no client_id to avoid side effects)
         $ban_check = $wpdb->get_row($wpdb->prepare("
             SELECT id, ban_scope, banned_value, block_type 
             FROM {$wpdb->prefix}arcanov_security_bans 
             WHERE block_type = 'full'
             AND (expires_at IS NULL OR expires_at > NOW())
             AND (
-                (ban_scope = 'client' AND banned_value = %s) OR
                 (ban_scope = 'ip' AND banned_value = %s) OR  
                 (ban_scope = 'domain' AND banned_value = %s)
             )
             LIMIT 1
-        ", $client_id, $client_ip, $domain));
+        ", $client_ip, $domain));
+        
+        return $ban_check !== null;
+    }
+    
+    /**
+     * Check if client fingerprint is full banned - POST-VERIFICATION CHECK
+     * Call this only after fingerprint verification is complete
+     * 
+     * @param string $client_fingerprint Verified client fingerprint
+     * @return bool True if banned, false otherwise
+     */
+    public static function is_full_banned_fingerprint($client_fingerprint) {
+        global $wpdb;
+        
+        if (!$client_fingerprint) {
+            return false;
+        }
+        
+        // Check active full bans for client fingerprint
+        $ban_check = $wpdb->get_row($wpdb->prepare("
+            SELECT id, ban_scope, banned_value, block_type 
+            FROM {$wpdb->prefix}arcanov_security_bans 
+            WHERE block_type = 'full'
+            AND (expires_at IS NULL OR expires_at > NOW())
+            AND ban_scope = 'client' 
+            AND banned_value = %s
+            LIMIT 1
+        ", $client_fingerprint));
         
         return $ban_check !== null;
     }
