@@ -5,7 +5,7 @@
 
 // Pagination parameters
 $per_page = isset($_GET['per_page']) ? (int)$_GET['per_page'] : 50;
-$per_page = in_array($per_page, [20, 50, 100]) ? $per_page : 50; // Allowed values only
+$per_page = in_array($per_page, [2, 5, 10, 20, 50, 100]) ? $per_page : 50; // Added test values
 $current_page = isset($_GET['paged']) ? max(1, (int)$_GET['paged']) : 1;
 $offset = ($current_page - 1) * $per_page;
 
@@ -296,6 +296,11 @@ if (!empty($query_params)) {
     $clients = $wpdb->get_results($wpdb->prepare($clients_query, $current_time, $log_retention_days, $current_time, $per_page, $offset));
 }
 
+// DEBUG: Log display query details
+error_log("PAGINATION DEBUG - Display Query Params: " . json_encode($all_params));
+error_log("PAGINATION DEBUG - Per Page: " . $per_page . ", Offset: " . $offset);
+error_log("PAGINATION DEBUG - SQL Query: " . $wpdb->last_query);
+
 // ATOMIC CHANGE: Add domain resolution and user-agent extraction for each client  
 foreach ($clients as $client) {
     // DNS LOOKUP DISABLED - will be handled async via JavaScript
@@ -323,21 +328,32 @@ foreach ($clients as $client) {
     }
 }
 
-// Get total count for pagination (same query but with COUNT and no LIMIT)
-$count_query = str_replace(
-    ["ORDER BY f.last_seen DESC\n    LIMIT %d OFFSET %d"], 
-    [""], 
-    $clients_query
-);
-$count_query = preg_replace('/SELECT.*?FROM/', 'SELECT COUNT(DISTINCT f.fingerprint_hash) FROM', $count_query);
+// Get total count for pagination - create identical query structure
+$count_query = "
+    SELECT COUNT(DISTINCT f.fingerprint_hash)
+    FROM {$wpdb->prefix}arcanov_security_fingerprints f
+    LEFT JOIN {$wpdb->prefix}arcanov_security_bans b ON f.fingerprint_hash = b.client_id 
+        AND (b.expires_at IS NULL OR b.expires_at > %s)
+    LEFT JOIN {$wpdb->prefix}arcanov_security_whitelist w ON f.client_ip = w.whitelist_value AND w.whitelist_type = 'ip'
+    LEFT JOIN {$wpdb->prefix}arcanov_security_whitelist wf ON f.fingerprint_hash = wf.whitelist_value AND wf.whitelist_type = 'fingerprint'
+    LEFT JOIN {$wpdb->prefix}arcanov_security_log l ON f.fingerprint_hash = l.client_id
+    WHERE $where_sql
+";
+
+// Debug: Log the count query and conditions
+error_log("PAGINATION DEBUG - Count Query: " . $count_query);
+error_log("PAGINATION DEBUG - WHERE SQL: " . $where_sql);
+error_log("PAGINATION DEBUG - Query Params: " . json_encode($query_params));
 
 if (!empty($query_params)) {
-    // Remove the pagination parameters from params for count query
-    $count_params = array_slice($all_params, 0, -2);
+    $count_params = array_merge([$current_time, $log_retention_days, $current_time], $query_params);
     $total_clients = $wpdb->get_var($wpdb->prepare($count_query, ...$count_params));
 } else {
     $total_clients = $wpdb->get_var($wpdb->prepare($count_query, $current_time, $log_retention_days, $current_time));
 }
+
+error_log("PAGINATION DEBUG - Total Clients Count: " . $total_clients);
+error_log("PAGINATION DEBUG - Actual Records Returned: " . count($clients));
 
 // Calculate pagination info
 $total_pages = ceil($total_clients / $per_page);
@@ -453,7 +469,7 @@ $stats = [
         </div>
         
         <!-- Pagination Controls (Top) -->
-        <div class="pagination-controls" style="padding: 20px; display: flex; justify-content: space-between; align-items: center;">
+        <div class="pagination-controls">
             <div class="pagination-info">
                 <span>Showing <?php echo number_format($showing_start); ?>-<?php echo number_format($showing_end); ?> of <?php echo number_format($total_clients); ?> clients</span>
             </div>
@@ -461,6 +477,9 @@ $stats = [
             <div class="pagination-options">
                 <label for="per-page-select">Per page:</label>
                 <select id="per-page-select" onchange="changePage(1, this.value)">
+                    <option value="2" <?php selected($per_page, 2); ?>>2 (test)</option>
+                    <option value="5" <?php selected($per_page, 5); ?>>5 (test)</option>
+                    <option value="10" <?php selected($per_page, 10); ?>>10 (test)</option>
                     <option value="20" <?php selected($per_page, 20); ?>>20</option>
                     <option value="50" <?php selected($per_page, 50); ?>>50</option>
                     <option value="100" <?php selected($per_page, 100); ?>>100</option>
@@ -902,7 +921,7 @@ $stats = [
             
             <!-- Pagination Controls (Bottom) -->
             <?php if ($total_pages > 1): ?>
-            <div class="pagination-controls" style="margin-top: 20px; display: flex; justify-content: center; align-items: center; gap: 10px;">
+            <div class="pagination-controls pagination-controls--bottom">
                 <?php
                 // Previous page
                 if ($current_page > 1): ?>
@@ -2522,14 +2541,15 @@ jQuery(document).ready(function($) {
         form.submit();
     });
 
-    // Pagination helper function
-    function changePage(page, perPage) {
-        const url = new URL(window.location);
-        url.searchParams.set('paged', page);
-        if (perPage) {
-            url.searchParams.set('per_page', perPage);
-        }
-        window.location.href = url.toString();
-    }
 });
+
+// Global pagination helper function (outside jQuery scope)
+function changePage(page, perPage) {
+    const url = new URL(window.location);
+    url.searchParams.set('paged', page);
+    if (perPage) {
+        url.searchParams.set('per_page', perPage);
+    }
+    window.location.href = url.toString();
+}
 </script>
