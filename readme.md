@@ -79,15 +79,33 @@ szczególnie jak chodzi o .js bo te pliki mają doklejaną tą ?ver=
 
 
 ## security cleaner:
-
 ```
-DELETE FROM wp_arcanov_security_bans;DELETE FROM wp_arcanov_security_fingerprints;DELETE FROM wp_arcanov_security_log;DELETE FROM wp_arcanov_security_rate_limits;DELETE FROM wp_arcanov_security_storage;DELETE FROM wp_options WHERE option_name LIKE '_transient_arc_fp_%';DELETE FROM wp_options WHERE option_name LIKE '_transient_timeout_arc_fp_%';
+DELETE FROM wp_arcanov_security_log;
+DELETE FROM wp_arcanov_security_bans; 
+DELETE FROM wp_arcanov_security_rate_limits;
+DELETE FROM wp_arcanov_security_whitelist;
+DELETE FROM wp_arcanov_security_fingerprints;
+DELETE FROM wp_arcanov_security_storage;
+DELETE FROM wp_arcanov_security_threat_details;
 
-DELETE FROM wp_arcanov_security_search_bots WHERE domain = 'localhost';
-```
+DELETE FROM wp_options WHERE option_name LIKE '_transient_arc_fp_%';
+DELETE FROM wp_options WHERE option_name LIKE '_transient_timeout_arc_fp_%';
 
-```
-DROP TABLE wp_arcanov_security_storage;
+DELETE FROM wp_options WHERE option_name LIKE '_transient_arc_cleanup_%';
+DELETE FROM wp_options WHERE option_name LIKE '_transient_timeout_arc_cleanup_%';
+
+DELETE FROM wp_options WHERE option_name LIKE '_transient_arc_%';
+DELETE FROM wp_options WHERE option_name LIKE '_transient_timeout_arc_%';
+
+DELETE FROM wp_options WHERE option_name LIKE 'arcanov_client_cache_%';
+
+ALTER TABLE wp_arcanov_security_log AUTO_INCREMENT = 1;
+ALTER TABLE wp_arcanov_security_bans AUTO_INCREMENT = 1;
+ALTER TABLE wp_arcanov_security_rate_limits AUTO_INCREMENT = 1;
+ALTER TABLE wp_arcanov_security_whitelist AUTO_INCREMENT = 1;
+ALTER TABLE wp_arcanov_security_fingerprints AUTO_INCREMENT = 1;
+ALTER TABLE wp_arcanov_security_storage AUTO_INCREMENT = 1;
+ALTER TABLE wp_arcanov_security_threat_details AUTO_INCREMENT = 1;
 ```
 
 ## security test
