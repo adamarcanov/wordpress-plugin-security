@@ -79,15 +79,15 @@ class Arcanov_Security_Recaptcha_Manager {
         }
         
         // Passed
-        Arcanov_Security_Logger::log(
-            'recaptcha_passed',
-            'reCAPTCHA verification passed',
-            'info',
-            [
-                'score' => $result['score'],
-                'action' => $result['action']
-            ]
-        );
+        // Arcanov_Security_Logger::log(
+        //     'recaptcha_passed',
+        //     'reCAPTCHA verification passed',
+        //     'info',
+        //     [
+        //         'score' => $result['score'],
+        //         'action' => $result['action']
+        //     ]
+        // );
         
         return true;
     }

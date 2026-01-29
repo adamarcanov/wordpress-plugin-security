@@ -3,6 +3,36 @@
  * Client Management View - NEW DASHBOARD
  */
 
+// AJAX handler for async DNS lookups
+add_action('wp_ajax_arcanov_dns_lookup', 'arcanov_handle_dns_lookup');
+
+function arcanov_handle_dns_lookup() {
+    // Security check
+    if (!check_ajax_referer('arcanov_dns_lookup', 'nonce', false)) {
+        wp_die('Security check failed');
+    }
+    
+    // Admin capability check
+    if (!current_user_can('manage_options')) {
+        wp_die('Insufficient permissions');
+    }
+    
+    $ip = sanitize_text_field($_POST['ip']);
+    
+    if (!filter_var($ip, FILTER_VALIDATE_IP)) {
+        wp_send_json_error('Invalid IP address');
+    }
+    
+    // Perform DNS lookup with timeout protection
+    $domain = gethostbyaddr($ip);
+    
+    if ($domain !== $ip) {
+        wp_send_json_success(['domain' => $domain]);
+    } else {
+        wp_send_json_error('No DNS resolution');
+    }
+}
+
 // Get client analytics data
 global $wpdb;
 
@@ -292,9 +322,8 @@ if (!empty($query_params)) {
 
 // ATOMIC CHANGE: Add domain resolution and user-agent extraction for each client  
 foreach ($clients as $client) {
-    // Get reverse DNS domain - simple and fast
-    $domain = gethostbyaddr($client->client_ip);
-    $client->domain = ($domain !== $client->client_ip) ? $domain : 'No DNS';
+    // DNS LOOKUP DISABLED - will be handled async via JavaScript
+    $client->domain = null; // Will be populated async
     
     // Extract user-agent from fingerprint_data
     $client->user_agent_display = null;
@@ -626,6 +655,10 @@ $stats = [
                                 
                                 <td class="client-ip">
                                     <code><?php echo esc_html($client->client_ip); ?></code>
+                                    <div class="dns-lookup" data-ip="<?php echo esc_attr($client->client_ip); ?>">
+                                        <small class="dns-loading" style="color: #666;">Loading DNS...</small>
+                                        <small class="dns-result" style="display:none; color: #444;"></small>
+                                    </div>
                                 </td>
                                 
                                 <td class="client-status">
@@ -2401,6 +2434,40 @@ jQuery(document).ready(function($) {
         // Submit form
         $('body').append(form);
         form.submit();
+    });
+
+    // ASYNC DNS RESOLUTION - Load DNS lookups in background without blocking page
+    $(document).ready(function() {
+        // Find all DNS lookup elements
+        $('.dns-lookup').each(function() {
+            const $dnsElement = $(this);
+            const ip = $dnsElement.data('ip');
+            const $loading = $dnsElement.find('.dns-loading');
+            const $result = $dnsElement.find('.dns-result');
+            
+            // Perform async DNS lookup via WordPress AJAX
+            $.ajax({
+                url: ajaxurl,
+                type: 'POST',
+                data: {
+                    action: 'arcanov_dns_lookup',
+                    ip: ip,
+                    nonce: '<?php echo wp_create_nonce('arcanov_dns_lookup'); ?>'
+                },
+                timeout: 5000, // 5 second timeout per lookup
+                success: function(response) {
+                    if (response.success && response.data.domain) {
+                        $loading.hide();
+                        $result.text(response.data.domain).show();
+                    } else {
+                        $loading.text('DNS not available').css('color', '#999');
+                    }
+                },
+                error: function() {
+                    $loading.text('DNS timeout').css('color', '#999');
+                }
+            });
+        });
     });
 });
 </script>
