@@ -3,36 +3,6 @@
  * Client Management View - NEW DASHBOARD
  */
 
-// AJAX handler for async DNS lookups
-add_action('wp_ajax_arcanov_dns_lookup', 'arcanov_handle_dns_lookup');
-
-function arcanov_handle_dns_lookup() {
-    // Security check
-    if (!check_ajax_referer('arcanov_dns_lookup', 'nonce', false)) {
-        wp_die('Security check failed');
-    }
-    
-    // Admin capability check
-    if (!current_user_can('manage_options')) {
-        wp_die('Insufficient permissions');
-    }
-    
-    $ip = sanitize_text_field($_POST['ip']);
-    
-    if (!filter_var($ip, FILTER_VALIDATE_IP)) {
-        wp_send_json_error('Invalid IP address');
-    }
-    
-    // Perform DNS lookup with timeout protection
-    $domain = gethostbyaddr($ip);
-    
-    if ($domain !== $ip) {
-        wp_send_json_success(['domain' => $domain]);
-    } else {
-        wp_send_json_error('No DNS resolution');
-    }
-}
-
 // Get client analytics data
 global $wpdb;
 
@@ -655,10 +625,6 @@ $stats = [
                                 
                                 <td class="client-ip">
                                     <code><?php echo esc_html($client->client_ip); ?></code>
-                                    <div class="dns-lookup" data-ip="<?php echo esc_attr($client->client_ip); ?>">
-                                        <small class="dns-loading" style="color: #666;">Loading DNS...</small>
-                                        <small class="dns-result" style="display:none; color: #444;"></small>
-                                    </div>
                                 </td>
                                 
                                 <td class="client-status">
@@ -763,6 +729,10 @@ $stats = [
                                 
                                 <td class="client-domain">
                                     <div class="domain-info">
+                                        <div class="dns-lookup" data-ip="<?php echo esc_attr($client->client_ip); ?>">
+                                            <small class="dns-loading" style="color: #666;">Loading DNS...</small>
+                                            <small class="dns-result" style="display:none; color: #444;"></small>
+                                        </div>
                                         
                                         <?php if ($client->domain) : ?>
                                             <div class="domain-main">
@@ -2438,7 +2408,6 @@ jQuery(document).ready(function($) {
 
     // ASYNC DNS RESOLUTION - Load DNS lookups in background without blocking page
     $(document).ready(function() {
-        // Find all DNS lookup elements
         $('.dns-lookup').each(function() {
             const $dnsElement = $(this);
             const ip = $dnsElement.data('ip');
@@ -2447,14 +2416,14 @@ jQuery(document).ready(function($) {
             
             // Perform async DNS lookup via WordPress AJAX
             $.ajax({
-                url: ajaxurl,
+                url: '<?php echo admin_url("admin-ajax.php"); ?>',
                 type: 'POST',
                 data: {
                     action: 'arcanov_dns_lookup',
                     ip: ip,
                     nonce: '<?php echo wp_create_nonce('arcanov_dns_lookup'); ?>'
                 },
-                timeout: 5000, // 5 second timeout per lookup
+                timeout: 200, // 200ms timeout per lookup
                 success: function(response) {
                     if (response.success && response.data.domain) {
                         $loading.hide();

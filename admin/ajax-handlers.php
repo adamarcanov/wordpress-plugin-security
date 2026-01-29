@@ -109,3 +109,35 @@ function handle_arcanov_get_client_details() {
         wp_send_json_error('Database error: ' . $e->getMessage());
     }
 }
+
+/**
+ * AJAX handler for async DNS lookups
+ */
+add_action('wp_ajax_arcanov_dns_lookup', 'handle_arcanov_dns_lookup');
+
+function handle_arcanov_dns_lookup() {
+    // Security check
+    if (!check_ajax_referer('arcanov_dns_lookup', 'nonce', false)) {
+        wp_send_json_error('Security check failed');
+    }
+    
+    // Admin capability check
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error('Insufficient permissions');
+    }
+    
+    $ip = sanitize_text_field($_POST['ip']);
+    
+    if (!filter_var($ip, FILTER_VALIDATE_IP)) {
+        wp_send_json_error('Invalid IP address');
+    }
+    
+    // Perform DNS lookup with error handling
+    $domain = gethostbyaddr($ip);
+    
+    if ($domain !== $ip) {
+        wp_send_json_success(['domain' => $domain]);
+    } else {
+        wp_send_json_error('No DNS resolution');
+    }
+}

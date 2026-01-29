@@ -11,10 +11,10 @@
      */
     function initDashboard() {
         // Load stats
-        loadStats();
+        // loadStats();
         
         // Refresh stats every 30 seconds
-        setInterval(loadStats, 30000);
+        // setInterval(loadStats, 30000);
         
         // Initialize charts
         initCharts();
