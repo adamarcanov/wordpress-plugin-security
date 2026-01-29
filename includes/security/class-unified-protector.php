@@ -368,11 +368,11 @@ class Arcanov_Security_Unified_Protector {
         $route = $context['route'];
         $params = $context['params'] ?? [];
         
-        error_log("=== UNIFIED SECURITY === Channel: $channel | Method: $method | Route: $route");
+        // error_log("=== UNIFIED SECURITY === Channel: $channel | Method: $method | Route: $route");
         
         // Skip if plugin disabled
         if (!get_option('arcanov_security_enabled', true)) {
-            error_log("UNIFIED SECURITY - Plugin disabled");
+            // error_log("UNIFIED SECURITY - Plugin disabled");
             return $context['original_result'] ?? null;
         }
         
@@ -384,7 +384,7 @@ class Arcanov_Security_Unified_Protector {
         $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
         $is_verified = Arcanov_Security_Client_Identifier::is_verified($client_id);
         
-        error_log("UNIFIED SECURITY - Client: " . substr($client_id, 0, 16) . "... | Verified: " . ($is_verified ? 'YES' : 'NO'));
+        // error_log("UNIFIED SECURITY - Client: " . substr($client_id, 0, 16) . "... | Verified: " . ($is_verified ? 'YES' : 'NO'));
         
         // === UNIVERSAL BYPASSES ===
         
@@ -400,16 +400,16 @@ class Arcanov_Security_Unified_Protector {
                 // Level 1-2: Allow GET (light violations)
                 // Level 3+: Block GET (aggressive scraping/abuse)
                 if ($ban_level >= 3) {
-                    error_log("UNIFIED SECURITY - Banned client blocked from GET (Level $ban_level): " . $client_id);
+                    // error_log("UNIFIED SECURITY - Banned client blocked from GET (Level $ban_level): " . $client_id);
                     return $ban_check;
                 } else {
-                    error_log("UNIFIED SECURITY - GET allowed despite Level $ban_level ban (light violation)");
+                    // error_log("UNIFIED SECURITY - GET allowed despite Level $ban_level ban (light violation)");
                     return $context['original_result'] ?? null;
                 }
             }
             
             // GET allowed for clean clients
-            error_log("UNIFIED SECURITY - GET request allowed for clean client");
+            // error_log("UNIFIED SECURITY - GET request allowed for clean client");
             return $context['original_result'] ?? null;
         }
         
@@ -439,7 +439,7 @@ class Arcanov_Security_Unified_Protector {
         
         // === ADMIN BYPASS - Minimal Security ===
         if (self::is_admin_request($context)) {
-            error_log("UNIFIED SECURITY - ADMIN mode: minimal security");
+            // error_log("UNIFIED SECURITY - ADMIN mode: minimal security");
             
             // LAYER 1: Fingerprinting (identification only, no strikes/bans)
             self::process_fingerprint($context);
@@ -454,7 +454,7 @@ class Arcanov_Security_Unified_Protector {
                 if (!$is_handshake) {
                     $result = self::check_csrf($context);
                     if (is_wp_error($result)) {
-                        error_log("UNIFIED SECURITY - ADMIN CSRF failed");
+                        // error_log("UNIFIED SECURITY - ADMIN CSRF failed");
                         return $result;
                     }
                 }
@@ -475,27 +475,27 @@ class Arcanov_Security_Unified_Protector {
         
         // === LAYER 0: VERIFICATION GATEKEEPER ===
         if (!$is_verified) {
-            error_log("UNIFIED SECURITY - GATEKEEPER: Client not verified");
+            // error_log("UNIFIED SECURITY - GATEKEEPER: Client not verified");
 
             $fingerprint_endpoint = $channel === 'REST_API' && $route === '/arcanov-security/v1/secure-handshake';
             
             // SPECIAL CASE: Fingerprint endpoint for initial verification
             if ($fingerprint_endpoint) {
-                error_log("UNIFIED SECURITY - Processing fingerprint endpoint with special security");
+                // error_log("UNIFIED SECURITY - Processing fingerprint endpoint with special security");
                 
                 // Apply LIMITED security for fingerprint endpoint (prevent abuse)
                 $fingerprint_result = self::protect_fingerprint_endpoint($context);
                 if (is_wp_error($fingerprint_result)) {
-                    error_log("UNIFIED SECURITY - Fingerprint endpoint blocked: " . $fingerprint_result->get_error_message());
+                    // error_log("UNIFIED SECURITY - Fingerprint endpoint blocked: " . $fingerprint_result->get_error_message());
                     return $fingerprint_result;
                 }
                 
-                error_log("UNIFIED SECURITY - Fingerprint endpoint allowed");
+                // error_log("UNIFIED SECURITY - Fingerprint endpoint allowed");
                 return $context['original_result'] ?? null;
             }
             
             // Block ALL other unverified communication
-            error_log("UNIFIED SECURITY - BLOCKING unverified client from: $route");
+            // error_log("UNIFIED SECURITY - BLOCKING unverified client from: $route");
             
             Arcanov_Security_Logger::log(
                 'unverified_blocked_' . strtolower($channel),
@@ -513,7 +513,7 @@ class Arcanov_Security_Unified_Protector {
             );
         }
         
-        error_log("UNIFIED SECURITY - Running full security layers for verified client");
+        // error_log("UNIFIED SECURITY - Running full security layers for verified client");
         
         // SPECIAL CASE: Skip some layers for handshake endpoint (already validated in protect_fingerprint_endpoint)
         $is_handshake_endpoint = ($channel === 'REST_API' && $route === '/arcanov-security/v1/secure-handshake') ||
@@ -525,7 +525,7 @@ class Arcanov_Security_Unified_Protector {
         if (get_option('arcanov_security_ip_blocker_enabled', true)) {
             $result = Arcanov_Security_IP_Blocker::check($client_id); // This should be renamed to Fingerprint_Blocker
             if (is_wp_error($result)) {
-                error_log("UNIFIED SECURITY - BLOCKED by Fingerprint Blocker");
+                // error_log("UNIFIED SECURITY - BLOCKED by Fingerprint Blocker");
                 return $result;
             }
         }
@@ -534,7 +534,7 @@ class Arcanov_Security_Unified_Protector {
         if (get_option('arcanov_security_rate_limit_enabled', true)) {
             $result = self::check_rate_limit($context);
             if (is_wp_error($result)) {
-                error_log("UNIFIED SECURITY - BLOCKED by Rate Limiter");
+                // error_log("UNIFIED SECURITY - BLOCKED by Rate Limiter");
                 return $result;
             }
         }
@@ -550,19 +550,19 @@ class Arcanov_Security_Unified_Protector {
                 $result = self::check_csrf($context);
                 
                 if (is_wp_error($result)) {
-                    error_log("UNIFIED SECURITY - BLOCKED by CSRF");
+                    // error_log("UNIFIED SECURITY - BLOCKED by CSRF");
                     return $result;
                 }
             }
         } elseif ($is_handshake_endpoint) {
-            error_log("UNIFIED SECURITY - CSRF SKIPPED for handshake endpoint (already validated in protect_fingerprint_endpoint)");
+            // error_log("UNIFIED SECURITY - CSRF SKIPPED for handshake endpoint (already validated in protect_fingerprint_endpoint)");
         }
         
         // LAYER 4: Honeypot
         if (get_option('arcanov_security_honeypot_enabled', true)) {
             $result = self::check_honeypot($context);
             if (is_wp_error($result)) {
-                error_log("UNIFIED SECURITY - BLOCKED by Honeypot");
+                // error_log("UNIFIED SECURITY - BLOCKED by Honeypot");
                 return $result;
             }
         }
@@ -571,7 +571,7 @@ class Arcanov_Security_Unified_Protector {
         if (get_option('arcanov_security_timing_enabled', true)) {
             $result = self::check_timing($context);
             if (is_wp_error($result)) {
-                error_log("UNIFIED SECURITY - BLOCKED by Timing");
+                // error_log("UNIFIED SECURITY - BLOCKED by Timing");
                 return $result;
             }
         }
@@ -580,7 +580,7 @@ class Arcanov_Security_Unified_Protector {
         if (get_option('arcanov_security_behavioral_enabled', true)) {
             $result = self::check_behavioral($context);
             if (is_wp_error($result)) {
-                error_log("UNIFIED SECURITY - BLOCKED by Behavioral");
+                // error_log("UNIFIED SECURITY - BLOCKED by Behavioral");
                 return $result;
             }
         }
@@ -589,7 +589,7 @@ class Arcanov_Security_Unified_Protector {
         if (get_option('arcanov_security_recaptcha_enabled', false)) {
             $result = self::check_recaptcha($context);
             if (is_wp_error($result)) {
-                error_log("UNIFIED SECURITY - BLOCKED by reCAPTCHA");
+                // error_log("UNIFIED SECURITY - BLOCKED by reCAPTCHA");
                 return $result;
             }
         }
@@ -598,7 +598,7 @@ class Arcanov_Security_Unified_Protector {
         if (get_option('arcanov_security_threat_detection_enabled', true)) {
             $result = self::check_threats($context);
             if (is_wp_error($result)) {
-                error_log("UNIFIED SECURITY - BLOCKED by Threat Detection");
+                // error_log("UNIFIED SECURITY - BLOCKED by Threat Detection");
                 return $result;
             }
         }
@@ -655,7 +655,7 @@ class Arcanov_Security_Unified_Protector {
         $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
         $client_id = Arcanov_Security_Client_Identifier::get_client_id();
         
-        error_log("FINGERPRINT SECURITY - Protecting endpoint for IP: $client_ip");
+        // error_log("FINGERPRINT SECURITY - Protecting endpoint for IP: $client_ip");
         
         // === FINGERPRINT-SPECIFIC SECURITY LAYERS ===
         
@@ -665,7 +665,7 @@ class Arcanov_Security_Unified_Protector {
         $current_attempts = get_transient($rate_limit_key) ?: 0;
         
         if ($current_attempts >= 5) {
-            error_log("FINGERPRINT SECURITY - Rate limit exceeded for fingerprint: " . substr($temp_fingerprint, 0, 16) . "...");
+            // error_log("FINGERPRINT SECURITY - Rate limit exceeded for fingerprint: " . substr($temp_fingerprint, 0, 16) . "...");
             
             Arcanov_Security_Logger::log(
                 'fingerprint_rate_limit_exceeded',
@@ -712,7 +712,7 @@ class Arcanov_Security_Unified_Protector {
         }
         
         if (!$behavioral || !is_array($behavioral)) {
-            error_log("FINGERPRINT SECURITY - Invalid behavioral data structure");
+            // error_log("FINGERPRINT SECURITY - Invalid behavioral data structure");
             return new WP_Error(
                 'invalid_fingerprint_data',
                 'Invalid data provided',
@@ -723,7 +723,7 @@ class Arcanov_Security_Unified_Protector {
         // 3. Validate required fingerprint fields
         $fingerprint = $behavioral['fingerprint'] ?? null;
         if (!$fingerprint || !is_array($fingerprint)) {
-            error_log("FINGERPRINT SECURITY - Missing fingerprint object");
+            // error_log("FINGERPRINT SECURITY - Missing fingerprint object");
             return new WP_Error(
                 'missing_fingerprint',
                 'Data is required',
@@ -735,7 +735,7 @@ class Arcanov_Security_Unified_Protector {
         $required_fields = ['userAgent', 'screen', 'language'];
         foreach ($required_fields as $field) {
             if (empty($fingerprint[$field])) {
-                error_log("FINGERPRINT SECURITY - Missing required field: $field");
+                // error_log("FINGERPRINT SECURITY - Missing required field: $field");
                 return new WP_Error(
                     'incomplete_fingerprint',
                     'Incomplete data',
@@ -755,7 +755,7 @@ class Arcanov_Security_Unified_Protector {
         $user_agent = $fingerprint['userAgent'] ?? '';
         foreach ($suspicious_patterns as $pattern) {
             if (preg_match($pattern, $user_agent)) {
-                error_log("FINGERPRINT SECURITY - Suspicious user agent detected: $user_agent");
+                // error_log("FINGERPRINT SECURITY - Suspicious user agent detected: $user_agent");
                 
                 Arcanov_Security_Logger::log(
                     'fingerprint_suspicious_ua',
@@ -777,7 +777,7 @@ class Arcanov_Security_Unified_Protector {
         $duplicate_key = 'fingerprint_seen_' . $fingerprint_hash;
         
         if (get_transient($duplicate_key)) {
-            error_log("FINGERPRINT SECURITY - Duplicate fingerprint attempt: $fingerprint_hash");
+            // error_log("FINGERPRINT SECURITY - Duplicate fingerprint attempt: $fingerprint_hash");
             
             Arcanov_Security_Logger::log(
                 'fingerprint_duplicate',
@@ -793,7 +793,7 @@ class Arcanov_Security_Unified_Protector {
         set_transient($duplicate_key, true, 300); // 5 minutes
         
         // All fingerprint-specific security passed
-        error_log("FINGERPRINT SECURITY - All security checks passed for fingerprint endpoint");
+        // error_log("FINGERPRINT SECURITY - All security checks passed for fingerprint endpoint");
         
         Arcanov_Security_Logger::log(
             'fingerprint_security_passed',
@@ -887,7 +887,7 @@ class Arcanov_Security_Unified_Protector {
             $csrf_response = $context['params']['csrf_response'] ?? '';
             $csrf_timestamp = $context['params']['csrf_timestamp'] ?? 0;
 
-            error_log("response and timestamp: " . $csrf_response . " | " . $csrf_timestamp);
+            // error_log("response and timestamp: " . $csrf_response . " | " . $csrf_timestamp);
             
             if (empty($csrf_response)) {
                 return new WP_Error(
@@ -1007,11 +1007,11 @@ class Arcanov_Security_Unified_Protector {
     }
     
     public static function handle_handshake_ready($request) {
-        error_log("FINGERPRINT ENDPOINT - Processing fingerprint establishment");
+        // error_log("FINGERPRINT ENDPOINT - Processing fingerprint establishment");
         
         // STEP 1: Get or generate CSRF challenge (stable for session)
         $existing_token = Arcanov_Security_CSRF_Challenge::generate(); // This already checks for existing
-        error_log("HANDSHAKE DEBUG - CSRF token (existing/new): " . substr($existing_token, 0, 16) . "...");
+        // error_log("HANDSHAKE DEBUG - CSRF token (existing/new): " . substr($existing_token, 0, 16) . "...");
         
         $behavioral = $request->get_param('behavioral');
         
@@ -1061,11 +1061,11 @@ class Arcanov_Security_Unified_Protector {
         $existing_fingerprint = Arcanov_Security_Storage_Manager::get('current_fingerprint', null, 'fingerprint');
         
         if ($existing_fingerprint && Arcanov_Security_Client_Identifier::is_verified($existing_fingerprint)) {
-            error_log("HANDSHAKE DEBUG - Using existing fingerprint: " . substr($existing_fingerprint, 0, 16) . "...");
+            // error_log("HANDSHAKE DEBUG - Using existing fingerprint: " . substr($existing_fingerprint, 0, 16) . "...");
             $full_hash = $existing_fingerprint;
             $fingerprint_data = ['hash' => $existing_fingerprint];
         } else {
-            error_log("HANDSHAKE DEBUG - Generating NEW fingerprint (first time for session)");
+            // error_log("HANDSHAKE DEBUG - Generating NEW fingerprint (first time for session)");
             $fingerprint_data = Arcanov_Security_Client_Fingerprint::generate($behavioral['fingerprint'], true);
             $full_hash = $fingerprint_data['hash'];
         }
@@ -1073,7 +1073,7 @@ class Arcanov_Security_Unified_Protector {
         // 1. Read existing browser cookie (must exist - created in fingerprint store)
         $browser_id = $_COOKIE['arc_bid'];
         
-        error_log("COOKIE DEBUG - Browser ID: $browser_id | Created earlier | Domain: " . ($_SERVER['HTTP_HOST'] ?? ''));
+        // error_log("COOKIE DEBUG - Browser ID: $browser_id | Created earlier | Domain: " . ($_SERVER['HTTP_HOST'] ?? ''));
 
         // 2. Link this specific browser/cookie to the Full Hash in Transients (ONLY if new)
         $ip = Arcanov_Security_Client_Identifier::get_client_ip();
@@ -1083,9 +1083,9 @@ class Arcanov_Security_Unified_Protector {
         // Only update transient if this is a NEW fingerprint (OLD LOGIC)
         if (!$existing_fingerprint) {
             set_transient($context_key, $full_hash, 12 * HOUR_IN_SECONDS);
-            error_log("TRANSIENT DEBUG - UPDATED Key: $context_key | Hash: " . substr($full_hash, 0, 16) . "...");
+            // error_log("TRANSIENT DEBUG - UPDATED Key: $context_key | Hash: " . substr($full_hash, 0, 16) . "...");
         } else {
-            error_log("TRANSIENT DEBUG - KEEPING existing transient for: " . substr($full_hash, 0, 16) . "...");
+            // error_log("TRANSIENT DEBUG - KEEPING existing transient for: " . substr($full_hash, 0, 16) . "...");
         }
         
         
@@ -1107,7 +1107,7 @@ class Arcanov_Security_Unified_Protector {
             'fingerprint'
         );
         
-        error_log("FINGERPRINT ENDPOINT - Client marked as verified");
+        // error_log("FINGERPRINT ENDPOINT - Client marked as verified");
         
         // // Log successful fingerprint establishment
         // Arcanov_Security_Logger::log(
@@ -1127,14 +1127,14 @@ class Arcanov_Security_Unified_Protector {
 
         // 2. FIRST-TIME SESSION ASSIGNMENT after successful JS verification
         $session_id = $_COOKIE['arc_bid']; // TRUE session assignment - first time session_id gets value!
-        error_log("HANDSHAKE DEBUG - SESSION ASSIGNED for first time: " . substr($session_id, 0, 8) . "... (was null before)");
+        // error_log("HANDSHAKE DEBUG - SESSION ASSIGNED for first time: " . substr($session_id, 0, 8) . "... (was null before)");
 
         // 3. POST-HANDSHAKE CLEANUP using newly assigned session
         $cleanup_result = Arcanov_Security_Client_Fingerprint::post_handshake_cleanup($session_id);
         if ($cleanup_result) {
-            error_log("HANDSHAKE DEBUG - Cleanup result: SUCCESS");
+            // error_log("HANDSHAKE DEBUG - Cleanup result: SUCCESS");
         } else {
-            error_log("HANDSHAKE DEBUG - Cleanup result: NO_CLEANUP_NEEDED");
+            // error_log("HANDSHAKE DEBUG - Cleanup result: NO_CLEANUP_NEEDED");
         }
 
         // 4. UPDATE DATABASE with session_id for client management display
@@ -1146,15 +1146,15 @@ class Arcanov_Security_Unified_Protector {
             ['%s'],
             ['%s']
         );
-        if ($updated) {
-            error_log("HANDSHAKE DEBUG - Updated fingerprint record with session_id for client management");
-        }
+        // if ($updated) {
+        //     error_log("HANDSHAKE DEBUG - Updated fingerprint record with session_id for client management");
+        // }
         
         // 5. POST-VERIFICATION FINGERPRINT BAN CHECK
         if (self::is_full_banned_fingerprint($full_hash)) {
             status_header(403);
             nocache_headers();
-            error_log("HANDSHAKE BLOCK - Client fingerprint is banned: " . substr($full_hash, 0, 16) . "...");
+            // error_log("HANDSHAKE BLOCK - Client fingerprint is banned: " . substr($full_hash, 0, 16) . "...");
             die('Access Denied - Security Block');
         }
 

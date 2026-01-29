@@ -15,8 +15,6 @@ class Arcanov_Security_Rate_Limiter {
     public static function check($request) {
         $client_id = Arcanov_Security_Client_Identifier::get_client_id();
         
-        error_log("RATE LIMIT DEBUG - Client ID: " . substr($client_id, 0, 16) . "...");
-        
         // Get settings
         $grace_period = (int) get_option('arcanov_security_rate_limit_grace_period', 60);
         $max_requests = (int) get_option('arcanov_security_rate_limit_max', 30);
@@ -27,11 +25,13 @@ class Arcanov_Security_Rate_Limiter {
         
         // Get lifetime requests for this client
         $lifetime_requests = self::get_lifetime_requests($client_id);
+
+        // This ensures banned clients still have their activity tracked
+        self::increment_count($client_id, $action_type, $window_seconds);
         
         // Check if still in grace period
         if ($lifetime_requests < $grace_period) {
             // Still in grace period - allow request
-            self::increment_count($client_id, $action_type, $window_seconds);
             return true;
         }
         
@@ -73,9 +73,6 @@ class Arcanov_Security_Rate_Limiter {
                 ]
             );
         }
-        
-        // Increment count
-        self::increment_count($client_id, $action_type, $window_seconds);
         
         return true;
     }

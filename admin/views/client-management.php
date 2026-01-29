@@ -266,6 +266,8 @@ $clients_query = "
         w.id as is_whitelisted,
         wf.id as is_fingerprint_whitelisted,
         COUNT(CASE WHEN l.created_at > DATE_SUB(%s, INTERVAL %d DAY) THEN l.id END) as recent_events,
+        -- Simplified max hits per minute (to be calculated in PHP if needed)
+        0 as max_hits_per_minute,
         -- Additional info for unverified clients
         MAX(CASE WHEN l.event_type LIKE '%unverified%' THEN l.event_type END) as unverified_event_type,
         MAX(CASE WHEN l.event_type LIKE '%unverified%' THEN 
@@ -296,10 +298,16 @@ if (!empty($query_params)) {
     $clients = $wpdb->get_results($wpdb->prepare($clients_query, $current_time, $log_retention_days, $current_time, $per_page, $offset));
 }
 
-// DEBUG: Log display query details
-error_log("PAGINATION DEBUG - Display Query Params: " . json_encode($all_params));
-error_log("PAGINATION DEBUG - Per Page: " . $per_page . ", Offset: " . $offset);
-error_log("PAGINATION DEBUG - SQL Query: " . $wpdb->last_query);
+// // DEBUG: Log display query details
+// error_log("PAGINATION DEBUG - Display Query Params: " . json_encode($all_params));
+// error_log("PAGINATION DEBUG - Per Page: " . $per_page . ", Offset: " . $offset);
+// error_log("PAGINATION DEBUG - SQL Query: " . $wpdb->last_query);
+
+// // Safety check: ensure $clients is always an array
+// if (!is_array($clients)) {
+//     error_log("PAGINATION DEBUG - ERROR: \$clients is not an array, setting to empty array");
+//     $clients = [];
+// }
 
 // ATOMIC CHANGE: Add domain resolution and user-agent extraction for each client  
 foreach ($clients as $client) {
@@ -340,10 +348,10 @@ $count_query = "
     WHERE $where_sql
 ";
 
-// Debug: Log the count query and conditions
-error_log("PAGINATION DEBUG - Count Query: " . $count_query);
-error_log("PAGINATION DEBUG - WHERE SQL: " . $where_sql);
-error_log("PAGINATION DEBUG - Query Params: " . json_encode($query_params));
+// // Debug: Log the count query and conditions
+// error_log("PAGINATION DEBUG - Count Query: " . $count_query);
+// error_log("PAGINATION DEBUG - WHERE SQL: " . $where_sql);
+// error_log("PAGINATION DEBUG - Query Params: " . json_encode($query_params));
 
 if (!empty($query_params)) {
     $count_params = array_merge([$current_time, $log_retention_days, $current_time], $query_params);
@@ -352,8 +360,8 @@ if (!empty($query_params)) {
     $total_clients = $wpdb->get_var($wpdb->prepare($count_query, $current_time, $log_retention_days, $current_time));
 }
 
-error_log("PAGINATION DEBUG - Total Clients Count: " . $total_clients);
-error_log("PAGINATION DEBUG - Actual Records Returned: " . count($clients));
+// error_log("PAGINATION DEBUG - Total Clients Count: " . $total_clients);
+// error_log("PAGINATION DEBUG - Actual Records Returned: " . (is_array($clients) ? count($clients) : 0));
 
 // Calculate pagination info
 $total_pages = ceil($total_clients / $per_page);
@@ -785,8 +793,8 @@ $stats = [
                                             <small><?php echo number_format($client->recent_events); ?> recent events</small>
                                         </div>
                                         <div class="activity-row max-hits">
-                                            <small title="Maximum requests per minute (all time)">
-                                                <strong><?php echo $client->max_hits_per_minute; ?></strong> / min
+                                            <small title="Maximum requests per minute (last <?php echo $log_retention_days; ?> days)">
+                                                <strong><?php echo number_format($client->max_hits_per_minute); ?></strong> / min peak
                                             </small>
                                         </div>
                                     </div>
@@ -947,7 +955,7 @@ $stats = [
                     <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => $current_page + 1])); ?>" class="button button-secondary">Next ›</a>
                 <?php endif; ?>
                 
-                <span style="margin-left: 20px; color: #666;">
+                <span class="pagination-page-info">
                     Page <?php echo $current_page; ?> of <?php echo $total_pages; ?>
                 </span>
             </div>
@@ -961,19 +969,59 @@ $stats = [
 /**
  * Calculate max hits per minute (ALL TIME)
  */
+/**
+ * Calculate max hits per minute using rate limits data (REAL ACTIVITY)
+ * 
+ * This uses the rate_limits table which tracks actual request windows,
+ * giving us precise minute-by-minute activity data instead of sparse logs.
+ */
 function calculate_max_hits_per_minute($client_id) {
     global $wpdb;
     
-    $hits_per_minute = $wpdb->get_results($wpdb->prepare("
-        SELECT COUNT(*) as hits
-        FROM {$wpdb->prefix}arcanov_security_log 
-        WHERE client_id = %s 
-        GROUP BY DATE_FORMAT(created_at, '%%Y-%%m-%%d %%H:%%i:00')
-        ORDER BY hits DESC
-        LIMIT 1
+    // Method 1: Check rate limits table for highest recorded window
+    $max_from_rate_limits = $wpdb->get_var($wpdb->prepare("
+        SELECT MAX(request_count) as max_hits
+        FROM {$wpdb->prefix}arcanov_security_rate_limits 
+        WHERE client_id = %s
     ", $client_id));
     
-    return !empty($hits_per_minute) ? (int) $hits_per_minute[0]->hits : 0;
+    if ($max_from_rate_limits > 0) {
+        error_log("DEBUG - Client " . substr($client_id, 0, 16) . "... rate limits max: " . $max_from_rate_limits);
+        return (int) $max_from_rate_limits;
+    }
+    
+    // Method 2: Fallback to fingerprint-based estimation
+    $fingerprint_data = $wpdb->get_row($wpdb->prepare("
+        SELECT request_count, first_seen, last_seen 
+        FROM {$wpdb->prefix}arcanov_security_fingerprints 
+        WHERE fingerprint_hash = %s
+    ", $client_id));
+    
+    if ($fingerprint_data && $fingerprint_data->request_count > 1) {
+        $time_span_minutes = max(1, (strtotime($fingerprint_data->last_seen) - strtotime($fingerprint_data->first_seen)) / 60);
+        $estimated_max = ceil($fingerprint_data->request_count / $time_span_minutes);
+        
+        return max(1, $estimated_max);
+    }
+    
+    // Method 3: Check logs as last resort (original approach)
+    $hits_from_logs = $wpdb->get_var($wpdb->prepare("
+        SELECT MAX(minute_hits) 
+        FROM (
+            SELECT COUNT(*) as minute_hits
+            FROM {$wpdb->prefix}arcanov_security_log 
+            WHERE client_id = %s 
+            GROUP BY DATE_FORMAT(created_at, '%%Y-%%m-%%d %%H:%%i')
+        ) minute_counts
+    ", $client_id));
+    
+    if ($hits_from_logs > 0) {
+        error_log("DEBUG - Client " . substr($client_id, 0, 16) . "... from logs: " . $hits_from_logs);
+        return (int) $hits_from_logs;
+    }
+    
+    error_log("DEBUG - Client " . substr($client_id, 0, 16) . "... no activity data found");
+    return 0;
 }
 
 /**
