@@ -11,7 +11,7 @@
      */
     function initDashboard() {
         // Load stats
-        // loadStats();
+        loadStats();
         
         // Refresh stats every 30 seconds
         // setInterval(loadStats, 30000);
@@ -27,12 +27,13 @@
      * Load statistics via AJAX
      */
     function loadStats() {
+        console.log( arcanovAdmin )
         $.ajax({
-            url: arcanovAdmin.ajaxurl,
+            url: arcanovAdmin.ajaxUrl,
             method: 'POST',
             data: {
                 action: 'arcanov_security_get_stats',
-                nonce: arcanovAdmin.nonce
+                nonce: arcanovAdmin.adminNonce
             },
             success: function(response) {
                 if (response.success) {
@@ -77,11 +78,11 @@
             }
             
             $.ajax({
-                url: arcanovAdmin.ajaxurl,
+                url: arcanovAdmin.ajaxUrl,
                 method: 'POST',
                 data: {
                     action: 'arcanov_security_unban_ip',
-                    nonce: arcanovAdmin.nonce,
+                    nonce: arcanovAdmin.adminNonce,
                     client_id: clientId
                 },
                 success: function(response) {
@@ -103,11 +104,11 @@
             }
             
             $.ajax({
-                url: arcanovAdmin.ajaxurl,
+                url: arcanovAdmin.ajaxUrl,
                 method: 'POST',
                 data: {
                     action: 'arcanov_security_clear_logs',
-                    nonce: arcanovAdmin.nonce
+                    nonce: arcanovAdmin.adminNonce
                 },
                 success: function(response) {
                     if (response.success) {
@@ -125,6 +126,36 @@
         if ($('.arcanov-security-admin').length) {
             initDashboard();
         }
+
+        $('.dns-lookup').each(function() {
+            const $dnsElement = $(this);
+            const ip = $dnsElement.data('ip');
+            const $loading = $dnsElement.find('.dns-loading');
+            const $result = $dnsElement.find('.dns-result');
+            
+            // Perform async DNS lookup via WordPress AJAX
+            $.ajax({
+                url: arcanovAdmin.ajaxUrl,
+                type: 'POST',
+                data: {
+                    action: 'arcanov_dns_lookup',
+                    ip: ip,
+                    nonce: arcanovAdmin.dnsNonce
+                },
+                timeout: 5000, // 5000ms timeout per lookup
+                success: function(response) {
+                    if (response.success && response.data.domain) {
+                        $loading.hide();
+                        $result.text(response.data.domain).show();
+                    } else {
+                        $loading.text('DNS not available').css('color', '#999');
+                    }
+                },
+                error: function() {
+                    $loading.text('DNS timeout').css('color', '#999');
+                }
+            });
+        });
     });
     
 })(jQuery);

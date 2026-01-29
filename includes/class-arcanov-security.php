@@ -168,7 +168,8 @@ class Arcanov_Security {
         
         wp_localize_script('arcanov-admin-dashboard', 'arcanovAdmin', [
             'ajaxUrl' => admin_url('admin-ajax.php'),
-            'nonce' => wp_create_nonce('arcanov_security_admin')
+            'adminNonce' => wp_create_nonce('arcanov_security_admin'),
+            'dnsNonce' => wp_create_nonce('arcanov_dns_lookup')  // Specific for DNS
         ]);
         
         // Admin panel CSS

@@ -2405,38 +2405,5 @@ jQuery(document).ready(function($) {
         $('body').append(form);
         form.submit();
     });
-
-    // ASYNC DNS RESOLUTION - Load DNS lookups in background without blocking page
-    $(document).ready(function() {
-        $('.dns-lookup').each(function() {
-            const $dnsElement = $(this);
-            const ip = $dnsElement.data('ip');
-            const $loading = $dnsElement.find('.dns-loading');
-            const $result = $dnsElement.find('.dns-result');
-            
-            // Perform async DNS lookup via WordPress AJAX
-            $.ajax({
-                url: '<?php echo admin_url("admin-ajax.php"); ?>',
-                type: 'POST',
-                data: {
-                    action: 'arcanov_dns_lookup',
-                    ip: ip,
-                    nonce: '<?php echo wp_create_nonce('arcanov_dns_lookup'); ?>'
-                },
-                timeout: 200, // 200ms timeout per lookup
-                success: function(response) {
-                    if (response.success && response.data.domain) {
-                        $loading.hide();
-                        $result.text(response.data.domain).show();
-                    } else {
-                        $loading.text('DNS not available').css('color', '#999');
-                    }
-                },
-                error: function() {
-                    $loading.text('DNS timeout').css('color', '#999');
-                }
-            });
-        });
-    });
 });
 </script>
