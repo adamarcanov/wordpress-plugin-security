@@ -134,27 +134,27 @@
             const $result = $dnsElement.find('.dns-result');
             
             // Perform async DNS lookup via WordPress AJAX
-            // $.ajax({
-            //     url: arcanovAdmin.ajaxUrl,
-            //     type: 'POST',
-            //     data: {
-            //         action: 'arcanov_dns_lookup',
-            //         ip: ip,
-            //         nonce: arcanovAdmin.dnsNonce
-            //     },
-            //     timeout: 5000, // 5000ms timeout per lookup
-            //     success: function(response) {
-            //         if (response.success && response.data.domain) {
-            //             $loading.hide();
-            //             $result.text(response.data.domain).show();
-            //         } else {
-            //             $loading.text('DNS not available').css('color', '#999');
-            //         }
-            //     },
-            //     error: function() {
-            //         $loading.text('DNS timeout').css('color', '#999');
-            //     }
-            // });
+            $.ajax({
+                url: arcanovAdmin.ajaxUrl,
+                type: 'POST',
+                data: {
+                    action: 'arcanov_dns_lookup',
+                    ip: ip,
+                    nonce: arcanovAdmin.dnsNonce
+                },
+                timeout: 5000, // 5000ms timeout per lookup
+                success: function(response) {
+                    if (response.success && response.data.domain) {
+                        $loading.hide();
+                        $result.text(response.data.domain).show();
+                    } else {
+                        $loading.text('DNS not available').css('color', '#999');
+                    }
+                },
+                error: function() {
+                    $loading.text('DNS timeout').css('color', '#999');
+                }
+            });
         });
     });
     
