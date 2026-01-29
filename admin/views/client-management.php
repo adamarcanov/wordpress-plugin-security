@@ -78,7 +78,7 @@ if (isset($_POST['manual_ban']) && check_admin_referer('arcanov_security_manual_
             $ban_client_id = null; // IP bans don't belong to specific client
             break;
         case 'domain':
-            $banned_value = $domain; // ?: gethostbyaddr($client_ip);
+            $banned_value = $domain ?: gethostbyaddr($client_ip);
             $ban_client_id = null; // Domain bans don't belong to specific client
             break;
         case 'client':
@@ -591,7 +591,7 @@ $stats = [
                             $client->time_to_decay = $is_banned ? calculate_time_to_decay($client) : null;
                             
                             // Check for bans affecting this client (IP/domain/client) 
-                            $affecting_ban = $client; // check_full_ban_for_client($client);
+                            $affecting_ban = check_full_ban_for_client($client);
                             $is_affected_by_ban = $affecting_ban !== null;
                             
                             // Enhanced status logic with ban scope display
