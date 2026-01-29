@@ -3,6 +3,12 @@
  * Client Management View - NEW DASHBOARD
  */
 
+// Pagination parameters
+$per_page = isset($_GET['per_page']) ? (int)$_GET['per_page'] : 50;
+$per_page = in_array($per_page, [20, 50, 100]) ? $per_page : 50; // Allowed values only
+$current_page = isset($_GET['paged']) ? max(1, (int)$_GET['paged']) : 1;
+$offset = ($current_page - 1) * $per_page;
+
 // Get client analytics data
 global $wpdb;
 
@@ -278,16 +284,16 @@ $clients_query = "
     WHERE $where_sql
     GROUP BY f.fingerprint_hash
     ORDER BY f.last_seen DESC
-    LIMIT 50
+    LIMIT %d OFFSET %d
 ";
 
 $current_time = current_time('mysql');
-$all_params = array_merge([$current_time, $log_retention_days, $current_time], $query_params);
+$all_params = array_merge([$current_time, $log_retention_days, $current_time], $query_params, [$per_page, $offset]);
 
 if (!empty($query_params)) {
     $clients = $wpdb->get_results($wpdb->prepare($clients_query, ...$all_params));
 } else {
-    $clients = $wpdb->get_results($wpdb->prepare($clients_query, $current_time, $log_retention_days, $current_time));
+    $clients = $wpdb->get_results($wpdb->prepare($clients_query, $current_time, $log_retention_days, $current_time, $per_page, $offset));
 }
 
 // ATOMIC CHANGE: Add domain resolution and user-agent extraction for each client  
@@ -316,6 +322,27 @@ foreach ($clients as $client) {
         }
     }
 }
+
+// Get total count for pagination (same query but with COUNT and no LIMIT)
+$count_query = str_replace(
+    ["ORDER BY f.last_seen DESC\n    LIMIT %d OFFSET %d"], 
+    [""], 
+    $clients_query
+);
+$count_query = preg_replace('/SELECT.*?FROM/', 'SELECT COUNT(DISTINCT f.fingerprint_hash) FROM', $count_query);
+
+if (!empty($query_params)) {
+    // Remove the pagination parameters from params for count query
+    $count_params = array_slice($all_params, 0, -2);
+    $total_clients = $wpdb->get_var($wpdb->prepare($count_query, ...$count_params));
+} else {
+    $total_clients = $wpdb->get_var($wpdb->prepare($count_query, $current_time, $log_retention_days, $current_time));
+}
+
+// Calculate pagination info
+$total_pages = ceil($total_clients / $per_page);
+$showing_start = $offset + 1;
+$showing_end = min($offset + $per_page, $total_clients);
 
 // Calculate statistics
 $stats = [
@@ -423,6 +450,61 @@ $stats = [
         <div class="panel-header">
             <h2>Client Analytics</h2>
             <span class="client-count"><?php echo count($clients); ?> clients shown</span>
+        </div>
+        
+        <!-- Pagination Controls (Top) -->
+        <div class="pagination-controls" style="padding: 20px; display: flex; justify-content: space-between; align-items: center;">
+            <div class="pagination-info">
+                <span>Showing <?php echo number_format($showing_start); ?>-<?php echo number_format($showing_end); ?> of <?php echo number_format($total_clients); ?> clients</span>
+            </div>
+            
+            <div class="pagination-options">
+                <label for="per-page-select">Per page:</label>
+                <select id="per-page-select" onchange="changePage(1, this.value)">
+                    <option value="20" <?php selected($per_page, 20); ?>>20</option>
+                    <option value="50" <?php selected($per_page, 50); ?>>50</option>
+                    <option value="100" <?php selected($per_page, 100); ?>>100</option>
+                </select>
+            </div>
+            
+            <?php if ($total_pages > 1): ?>
+            <div class="pagination-links">
+                <?php
+                // Previous page
+                if ($current_page > 1): ?>
+                    <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => $current_page - 1])); ?>" class="button button-secondary">‹ Previous</a>
+                <?php endif; ?>
+                
+                <?php
+                // Page numbers
+                $start_page = max(1, $current_page - 2);
+                $end_page = min($total_pages, $current_page + 2);
+                
+                if ($start_page > 1): ?>
+                    <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => 1])); ?>" class="button button-secondary">1</a>
+                    <?php if ($start_page > 2): ?><span>...</span><?php endif; ?>
+                <?php endif; ?>
+                
+                <?php for ($i = $start_page; $i <= $end_page; $i++): ?>
+                    <?php if ($i == $current_page): ?>
+                        <span class="button button-primary"><?php echo $i; ?></span>
+                    <?php else: ?>
+                        <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => $i])); ?>" class="button button-secondary"><?php echo $i; ?></a>
+                    <?php endif; ?>
+                <?php endfor; ?>
+                
+                <?php if ($end_page < $total_pages): ?>
+                    <?php if ($end_page < $total_pages - 1): ?><span>...</span><?php endif; ?>
+                    <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => $total_pages])); ?>" class="button button-secondary"><?php echo $total_pages; ?></a>
+                <?php endif; ?>
+                
+                <?php
+                // Next page  
+                if ($current_page < $total_pages): ?>
+                    <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => $current_page + 1])); ?>" class="button button-secondary">Next ›</a>
+                <?php endif; ?>
+            </div>
+            <?php endif; ?>
         </div>
         
         <div class="panel-content">
@@ -817,6 +899,40 @@ $stats = [
                     <?php endif; ?>
                 </tbody>
             </table>
+            
+            <!-- Pagination Controls (Bottom) -->
+            <?php if ($total_pages > 1): ?>
+            <div class="pagination-controls" style="margin-top: 20px; display: flex; justify-content: center; align-items: center; gap: 10px;">
+                <?php
+                // Previous page
+                if ($current_page > 1): ?>
+                    <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => $current_page - 1])); ?>" class="button button-secondary">‹ Previous</a>
+                <?php endif; ?>
+                
+                <?php
+                // Page numbers (simplified for bottom)
+                $start_page = max(1, $current_page - 2);
+                $end_page = min($total_pages, $current_page + 2);
+                
+                for ($i = $start_page; $i <= $end_page; $i++): ?>
+                    <?php if ($i == $current_page): ?>
+                        <span class="button button-primary"><?php echo $i; ?></span>
+                    <?php else: ?>
+                        <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => $i])); ?>" class="button button-secondary"><?php echo $i; ?></a>
+                    <?php endif; ?>
+                <?php endfor; ?>
+                
+                <?php
+                // Next page  
+                if ($current_page < $total_pages): ?>
+                    <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => $current_page + 1])); ?>" class="button button-secondary">Next ›</a>
+                <?php endif; ?>
+                
+                <span style="margin-left: 20px; color: #666;">
+                    Page <?php echo $current_page; ?> of <?php echo $total_pages; ?>
+                </span>
+            </div>
+            <?php endif; ?>
         </div>
     </div>
 </div>
@@ -2405,5 +2521,15 @@ jQuery(document).ready(function($) {
         $('body').append(form);
         form.submit();
     });
+
+    // Pagination helper function
+    function changePage(page, perPage) {
+        const url = new URL(window.location);
+        url.searchParams.set('paged', page);
+        if (perPage) {
+            url.searchParams.set('per_page', perPage);
+        }
+        window.location.href = url.toString();
+    }
 });
 </script>
