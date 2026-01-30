@@ -164,6 +164,230 @@ Search Bots: Complete bypass via DNS verification (googlebot.com, etc.)
 - **Bot detection** - identifies curl/wget/crawlers in User-Agent
 - **Future analytics ready** - hook prepared for optional detailed tracking
 
+### **NEW: URL Analytics & Client Intelligence**
+- **URL Hit Tracking** - Records every endpoint accessed (wp-json, pages, admin)
+- **Storage Method** - JSON `url_stats` in `fingerprint_data` column
+- **Top 20 URLs** - Displays most accessed endpoints per client in modal
+- **Last URL Display** - Shows most recent URL + HTTP method in Client Management
+- **Browser Detection** - Parses User-Agent for browser name and version
+- **OS Detection** - Extracts operating system and version (Windows, macOS, iOS, Android, Linux)
+- **Multiple IP Tracking** - Shows last 20 unique IPs + total counter per client
+- **REST API Fix** - Verified users now properly track wp-json/* URLs
+
+---
+
+## 📊 URL Analytics & Client Intelligence System
+
+### **Architecture Overview**
+The plugin tracks which URLs each client accesses, providing visibility into client behavior patterns and endpoint usage.
+
+### **Data Storage**
+```json
+// fingerprint_data column in wp_arcanov_security_fingerprints
+{
+  "user_agent": "Mozilla/5.0...",
+  "ip": "192.168.1.100",
+  "url_stats": {
+    "/wp-json/wp/v2/posts": 47,
+    "/wp-login.php": 3,
+    "/wp-admin/admin-ajax.php": 156,
+    "/page-example/": 12
+  },
+  "last_url": "/wp-json/wp/v2/posts",
+  "last_method": "GET"
+}
+```
+
+### **Tracking Mechanism**
+
+#### **Method 1: Lightweight Counter (REST API & AJAX)**
+```php
+// In class-unified-protector.php after client identification
+// Executes BEFORE any early returns (critical for verified users)
+if (in_array($context['channel'], ['REST_API', 'AJAX'])) {
+    $user_agent = $_SERVER['HTTP_USER_AGENT'] ?? '';
+    self::update_fingerprint_counter($client_id, $client_ip, $user_agent);
+}
+
+// Updates fingerprint_data with URL statistics
+- url_stats[$request_uri]++ (increment hit counter)
+- last_url = $request_uri
+- last_method = GET|POST|PUT|DELETE
+```
+
+**Why positioned early in flow:**
+- ✅ **Before all early returns** - Ensures verified users get tracked
+- ✅ **After client identification** - client_id is already known
+- ✅ **Critical fix** - Verified users now properly track wp-json/* URLs
+- ❌ **Previous bug** - Tracking at end of function never executed due to early returns
+
+#### **Method 2: Full Fingerprint Store (Initial page load)**
+```php
+// In class-client-fingerprint.php store() method
+$request_uri = $_SERVER['REQUEST_URI'] ?? '/';
+$request_method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+$fingerprint_data = [
+    'url_stats' => [$request_uri => 1],
+    'last_url' => $request_uri,
+    'last_method' => $request_method
+];
+```
+
+#### **Method 3: Template Redirect Hook (Regular page views)**
+```php
+// In class-arcanov-security.php for verified clients
+add_action('template_redirect', 'count_all_requests');
+
+// Calls update_fingerprint_counter() for normal page navigation
+// Note: Does NOT fire for REST API or AJAX (handled by Method 1)
+```
+
+### **Client Management Display**
+
+#### **Origin/Domain Column Enhancement**
+```
+Last: /wp-json/wp/v2/posts (GET)
+Client: Safari 14.1 | macOS 10.15.7
+```
+
+**Information shown:**
+- **Last URL** - Most recently accessed endpoint
+- **HTTP Method** - GET, POST, PUT, DELETE, etc.
+- **Browser** - Name and version parsed from User-Agent
+- **Operating System** - OS name and version
+
+#### **Multiple IP Tracking**
+```sql
+-- Main query aggregation
+GROUP_CONCAT(DISTINCT l.client_ip ORDER BY l.created_at DESC SEPARATOR ',') as unique_ips_raw,
+COUNT(DISTINCT l.client_ip) as total_unique_ips
+```
+
+**Display logic:**
+- Shows **last 20 unique IPs** per client
+- Displays **total counter** (e.g., "Showing last 20 of 47 unique IPs")
+- IPs ordered by most recent activity first
+- Prevents memory issues with high-IP clients
+
+#### **Top URLs Modal (Client Details)**
+```
+Top URLs (47 total)
+─────────────────────────────────
+/wp-admin/admin-ajax.php    156 hits
+/wp-json/wp/v2/posts         47 hits
+/page-example/               12 hits
+/wp-login.php                 3 hits
+```
+
+**Features:**
+- Sorted by hit count (descending)
+- Limited to top 20 URLs
+- Shows total unique URL count
+- Real-time data from `fingerprint_data`
+
+### **OS Detection Logic**
+```php
+// In client-management.php parse_os_from_ua()
+function parse_os_from_ua($ua) {
+    // Detects: Windows, macOS, iOS, iPadOS, Android, Linux
+    // Special handling for CLI tools: curl, wget
+
+    // Examples:
+    'Windows NT 10.0' → 'Windows 10'
+    'Mac OS X 10_15_7' → 'macOS 10.15.7'
+    'iPhone OS 14_2' → 'iOS 14.2'
+    'Android 11' → 'Android 11'
+    'curl/7.68.0' → 'curl 7.68.0'
+}
+```
+
+### **REST API Tracking Fix (Critical)**
+
+#### **The Problem**
+```php
+// OLD CODE (at end of run_unified_security):
+if (in_array($context['channel'], ['REST_API', 'AJAX'])) {
+    self::update_fingerprint_counter(...); // Line 638
+}
+return $context['original_result']; // Line 648
+```
+
+**Issue:** Verified users accessing wp-json/* via GET hit early return at line 441:
+```php
+if ($method === 'GET') {
+    // ... ban checks ...
+    return $context['original_result']; // EXITS HERE - never reaches line 638!
+}
+```
+
+**Result:** Unverified users tracked wp-json URLs (passed through to end), verified users didn't (early return).
+
+#### **The Solution**
+```php
+// NEW CODE (after client identification):
+$client_id = Arcanov_Security_Client_Identifier::get_client_id();
+$client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
+$is_verified = Arcanov_Security_Client_Identifier::is_verified($client_id);
+
+// TRACK BEFORE ANY EARLY RETURNS (Line 417-422)
+if (in_array($context['channel'], ['REST_API', 'AJAX'])) {
+    $user_agent = $_SERVER['HTTP_USER_AGENT'] ?? '';
+    self::update_fingerprint_counter($client_id, $client_ip, $user_agent);
+}
+
+// === UNIVERSAL BYPASSES === (early returns can happen now)
+if ($method === 'GET') {
+    return ...; // URL already tracked above!
+}
+```
+
+**Why it works:**
+1. ✅ Tracking happens **immediately after client identification**
+2. ✅ Positioned **before all early returns** (GET bypass, whitelist, admin, etc.)
+3. ✅ **Every REST/AJAX request** gets tracked regardless of verification status
+4. ✅ **Verified and unverified** users now have identical tracking behavior
+
+### **Performance Considerations**
+
+#### **JSON Storage Efficiency**
+- Stored in existing `fingerprint_data` column (no schema changes)
+- Average size: ~500 bytes per client (20 URLs × 25 bytes)
+- No separate analytics table needed
+- Automatic cleanup with fingerprint deletion
+
+#### **Query Optimization**
+- URL stats loaded only when client details requested (AJAX)
+- Main table query uses aggregation for IP lists (no N+1)
+- Top 20 limit prevents UI performance issues
+- Sorting happens in PHP (small dataset, no DB overhead)
+
+#### **Memory Safety**
+- IP list limited to 20 most recent + counter
+- URL list limited to 20 most visited
+- Total URLs tracked unlimited (JSON scalable)
+- No array explosion risk with high-traffic clients
+
+### **Use Cases**
+
+#### **Security Analysis**
+- Identify suspicious endpoint patterns (excessive wp-login attempts)
+- Detect API abuse (repeated wp-json calls)
+- Track admin panel access patterns
+- Correlate URLs with ban triggers
+
+#### **Client Behavior Understanding**
+- See which endpoints legitimate users access most
+- Identify bot patterns (narrow URL focus vs. human browsing)
+- Understand user journey through site
+- Analyze REST API consumer behavior
+
+#### **Debugging & Support**
+- Verify client can access specific endpoints
+- Check if AJAX requests reaching server
+- Confirm REST API integration working
+- Troubleshoot access issues with user reports
+
 ---
 
 ## 🚫 Manual Ban System (Admin Control)
@@ -327,6 +551,10 @@ DELETE bans WHERE expired AND age > 90 days
 - **Recent events** - Security logs from last 24h
 - **Max hits/minute** - All-time peak request rate
 - **User-Agent display** - Current browser/tool from fingerprint data
+- **Multiple IP tracking** - Shows last 20 unique IPs with total counter
+- **URL analytics** - Top 20 most accessed endpoints with hit counts
+- **Last URL visited** - Displays most recent endpoint + HTTP method
+- **Client info** - Browser name/version + OS name/version parsed from User-Agent
 
 ### **Client Status Indicators** (Priority system)
 1. 🔍 **Whitelisted Search Bot** (blue) - Verified crawlers
@@ -832,7 +1060,9 @@ Level 7: Permanent Ban (security threats)
 - ✅ **Optional DNS Lookup** (manual, on-demand in admin panel)
 - ✅ **Single Configuration Source** (zero conflicts)
 - ✅ **Performance Optimized** (lightweight GET tracking, no automatic DNS)
-- ✅ **Future Analytics Ready** (expansion hook prepared)
+- ✅ **URL Analytics System** (endpoint tracking, top 20 URLs, last URL display)
+- ✅ **Client Intelligence** (browser detection, OS parsing, multiple IP tracking)
+- ✅ **REST API Tracking Fixed** (verified users now track wp-json/* URLs correctly)
 
 ### **Database Efficiency**
 - **Logs:** Smart cleanup based on severity (7-90 days)
