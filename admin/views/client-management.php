@@ -958,7 +958,7 @@ function calculate_max_hits_per_minute($client_id) {
     ", $client_id));
     
     if ($max_from_rate_limits > 0) {
-        error_log("DEBUG - Client " . substr($client_id, 0, 16) . "... rate limits max: " . $max_from_rate_limits);
+        // error_log("DEBUG - Client " . substr($client_id, 0, 16) . "... rate limits max: " . $max_from_rate_limits);
         return (int) $max_from_rate_limits;
     }
     
@@ -988,11 +988,11 @@ function calculate_max_hits_per_minute($client_id) {
     ", $client_id));
     
     if ($hits_from_logs > 0) {
-        error_log("DEBUG - Client " . substr($client_id, 0, 16) . "... from logs: " . $hits_from_logs);
+        // error_log("DEBUG - Client " . substr($client_id, 0, 16) . "... from logs: " . $hits_from_logs);
         return (int) $hits_from_logs;
     }
     
-    error_log("DEBUG - Client " . substr($client_id, 0, 16) . "... no activity data found");
+    // error_log("DEBUG - Client " . substr($client_id, 0, 16) . "... no activity data found");
     return 0;
 }
 
