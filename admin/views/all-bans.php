@@ -49,7 +49,7 @@ if (isset($_POST['delete_ban']) && check_admin_referer('arcanov_security_delete_
 }
 
 // Get filter parameters  
-$status_filter = isset($_GET['status']) ? sanitize_text_field($_GET['status']) : 'active';
+$status_filter = isset($_GET['status']) ? sanitize_text_field($_GET['status']) : 'all';
 
 // Build query based on filter
 $where_clause = '';
