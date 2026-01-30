@@ -221,141 +221,143 @@ function format_ban_reason($reason) {
             <span class="ban-count"><?php echo count($all_bans); ?> bans shown</span>
         </div>
         
-        <div class="panel-content">
-            <table class="wp-list-table widefat fixed striped bans-table">
-                <thead>
-                    <tr>
-                        <th>Banned Target</th>
-                        <th>Scope & Details</th>
-                        <th>Level</th>
-                        <th>Ban Type</th>
-                        <th>Reason</th>
-                        <th>Date Banned</th>
-                        <th>User Agent</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php if (empty($all_bans)) : ?>
+        <div class="panel-body">
+            <div class="panel-content">
+                <table class="wp-list-table widefat fixed striped bans-table">
+                    <thead>
                         <tr>
-                            <td colspan="8" class="no-bans">
-                                <span class="dashicons dashicons-yes-alt"></span>
-                                <p>No bans found. Your security system is working well!</p>
-                            </td>
+                            <th>Banned Target</th>
+                            <th>Scope & Details</th>
+                            <th>Level</th>
+                            <th>Ban Type</th>
+                            <th>Reason</th>
+                            <th>Date Banned</th>
+                            <th>User Agent</th>
+                            <th>Actions</th>
                         </tr>
-                    <?php else : ?>
-                        <?php foreach ($all_bans as $ban) : ?>
-                            <tr class="ban-row level-<?php echo esc_attr($ban->ban_level); ?> <?php echo esc_attr($ban->ban_status); ?>">
-                                <td class="ban-target">
-                                    <?php
-                                    // Show the actual banned value and scope
-                                    $ban_scope = $ban->ban_scope ?: 'client';
-                                    $banned_value = $ban->banned_value ?: $ban->client_id;
-                                    
-                                    echo '<strong>' . ucfirst($ban_scope) . ':</strong><br>';
-                                    echo '<code title="' . esc_attr($banned_value) . '">';
-                                    
-                                    if ($ban_scope === 'client') {
-                                        echo esc_html(substr($banned_value, 0, 16)) . '...';
-                                    } elseif ($ban_scope === 'ip') {
-                                        echo esc_html($banned_value);
-                                    }
-                                    
-                                    echo '</code>';
-                                    ?>
-                                </td>
-                                
-                                <td class="ban-scope-details">
-                                    <?php
-                                    echo '<div class="scope-info">';
-                                    echo '<small><strong>IP:</strong> ' . esc_html($ban->client_ip) . '</small><br>';
-                                    
-                                    if ($ban->fingerprint_hash && $ban_scope !== 'client' && $ban->client_id) {
-                                        echo '<small><strong>Client:</strong> ' . esc_html(substr($ban->client_id, 0, 12)) . '...</small>';
-                                    }
-                                    
-                                    if (!empty($ban->banned_value) && $ban->banned_value !== $ban->client_id && $ban_scope === 'client') {
-                                        echo '<br><small><strong>Value:</strong> ' . esc_html(substr($ban->banned_value, 0, 20)) . '...</small>';
-                                    }
-                                    echo '</div>';
-                                    ?>
-                                </td>
-                                
-                                <td class="ban-level">
-                                    <span class="level-badge level-<?php echo esc_attr($ban->ban_level); ?>">
-                                        Level <?php echo esc_html($ban->ban_level); ?>
-                                    </span>
-                                    <span class="ban-status-badge <?php echo esc_attr($ban->ban_status); ?>">
-                                        <?php 
-                                        echo ucfirst($ban->ban_status);
-                                        if ($ban->ban_status === 'active' && $ban->time_diff_seconds) {
-                                            if ($ban->time_diff_seconds < 3600) {
-                                                echo ' (' . ceil($ban->time_diff_seconds / 60) . 'm)';
-                                            } elseif ($ban->time_diff_seconds < 86400) {
-                                                echo ' (' . ceil($ban->time_diff_seconds / 3600) . 'h)';
-                                            } else {
-                                                echo ' (' . ceil($ban->time_diff_seconds / 86400) . 'd)';
-                                            }
-                                        }
-                                        ?>
-                                    </span>
-                                </td>
-                                
-                                <td class="ban-type">
-                                    <?php
-                                    $block_type = !empty($ban->block_type) ? $ban->block_type : 'endpoint';
-                                    $ban_scope = !empty($ban->ban_scope) ? $ban->ban_scope : 'client';
-                                    
-                                    if ($block_type === 'full') {
-                                        echo '<span class="ban-type-badge full">🔒 Full Block</span>';
-                                    } else {
-                                        echo '<span class="ban-type-badge endpoint">🚫 Endpoint</span>';
-                                    }
-                                    
-                                    echo '<br><small class="ban-scope">' . ucfirst($ban_scope);
-                                    if (!empty($ban->banned_value) && $ban->banned_value !== $ban->client_id) {
-                                        echo ': ' . substr($ban->banned_value, 0, 20) . '...';
-                                    }
-                                    echo '</small>';
-                                    ?>
-                                </td>
-                                
-                                <td class="ban-reason">
-                                    <strong><?php echo esc_html(format_ban_reason($ban->reason)); ?></strong>
-                                </td>
-                                
-                                <td class="ban-date">
-                                    <?php
-                                    $created = strtotime($ban->created_at);
-                                    echo '<strong>' . esc_html(date('Y-m-d', $created)) . '</strong><br>';
-                                    echo '<small>' . esc_html(date('H:i:s', $created)) . '</small>';
-                                    ?>
-                                </td>
-                                
-                                <td class="ban-user-agent">
-                                    <?php if (!empty($ban->user_agent)) : ?>
-                                        <span title="<?php echo esc_attr($ban->user_agent); ?>">
-                                            <?php echo esc_html(strlen($ban->user_agent) > 40 ? substr($ban->user_agent, 0, 120) . '...' : $ban->user_agent); ?>
-                                        </span>
-                                    <?php else : ?>
-                                        <em class="no-data">No data</em>
-                                    <?php endif; ?>
-                                </td>
-                                
-                                <td class="ban-actions">
-                                    <form method="post" style="display: inline;" onsubmit="return confirm('Are you sure you want to delete this ban? This will immediately restore access for this client.')">
-                                        <?php wp_nonce_field('arcanov_security_delete_ban'); ?>
-                                        <input type="hidden" name="ban_id" value="<?php echo esc_attr($ban->id); ?>">
-                                        <button type="submit" name="delete_ban" class="button button-small button-link-delete">
-                                            🗑️ Delete
-                                        </button>
-                                    </form>
+                    </thead>
+                    <tbody>
+                        <?php if (empty($all_bans)) : ?>
+                            <tr>
+                                <td colspan="8" class="no-bans">
+                                    <span class="dashicons dashicons-yes-alt"></span>
+                                    <p>No bans found. Your security system is working well!</p>
                                 </td>
                             </tr>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </tbody>
-            </table>
+                        <?php else : ?>
+                            <?php foreach ($all_bans as $ban) : ?>
+                                <tr class="ban-row level-<?php echo esc_attr($ban->ban_level); ?> <?php echo esc_attr($ban->ban_status); ?>">
+                                    <td class="ban-target">
+                                        <?php
+                                        // Show the actual banned value and scope
+                                        $ban_scope = $ban->ban_scope ?: 'client';
+                                        $banned_value = $ban->banned_value ?: $ban->client_id;
+                                        
+                                        echo '<strong>' . ucfirst($ban_scope) . ':</strong><br>';
+                                        echo '<code title="' . esc_attr($banned_value) . '">';
+                                        
+                                        if ($ban_scope === 'client') {
+                                            echo esc_html(substr($banned_value, 0, 16)) . '...';
+                                        } elseif ($ban_scope === 'ip') {
+                                            echo esc_html($banned_value);
+                                        }
+                                        
+                                        echo '</code>';
+                                        ?>
+                                    </td>
+                                    
+                                    <td class="ban-scope-details">
+                                        <?php
+                                        echo '<div class="scope-info">';
+                                        echo '<small><strong>IP:</strong> ' . esc_html($ban->client_ip) . '</small><br>';
+                                        
+                                        if ($ban->fingerprint_hash && $ban_scope !== 'client' && $ban->client_id) {
+                                            echo '<small><strong>Client:</strong> ' . esc_html(substr($ban->client_id, 0, 12)) . '...</small>';
+                                        }
+                                        
+                                        if (!empty($ban->banned_value) && $ban->banned_value !== $ban->client_id && $ban_scope === 'client') {
+                                            echo '<br><small><strong>Value:</strong> ' . esc_html(substr($ban->banned_value, 0, 20)) . '...</small>';
+                                        }
+                                        echo '</div>';
+                                        ?>
+                                    </td>
+                                    
+                                    <td class="ban-level">
+                                        <span class="level-badge level-<?php echo esc_attr($ban->ban_level); ?>">
+                                            Level <?php echo esc_html($ban->ban_level); ?>
+                                        </span>
+                                        <span class="ban-status-badge <?php echo esc_attr($ban->ban_status); ?>">
+                                            <?php 
+                                            echo ucfirst($ban->ban_status);
+                                            if ($ban->ban_status === 'active' && $ban->time_diff_seconds) {
+                                                if ($ban->time_diff_seconds < 3600) {
+                                                    echo ' (' . ceil($ban->time_diff_seconds / 60) . 'm)';
+                                                } elseif ($ban->time_diff_seconds < 86400) {
+                                                    echo ' (' . ceil($ban->time_diff_seconds / 3600) . 'h)';
+                                                } else {
+                                                    echo ' (' . ceil($ban->time_diff_seconds / 86400) . 'd)';
+                                                }
+                                            }
+                                            ?>
+                                        </span>
+                                    </td>
+                                    
+                                    <td class="ban-type">
+                                        <?php
+                                        $block_type = !empty($ban->block_type) ? $ban->block_type : 'endpoint';
+                                        $ban_scope = !empty($ban->ban_scope) ? $ban->ban_scope : 'client';
+                                        
+                                        if ($block_type === 'full') {
+                                            echo '<span class="ban-type-badge full">🔒 Full Block</span>';
+                                        } else {
+                                            echo '<span class="ban-type-badge endpoint">🚫 Endpoint</span>';
+                                        }
+                                        
+                                        echo '<br><small class="ban-scope">' . ucfirst($ban_scope);
+                                        if (!empty($ban->banned_value) && $ban->banned_value !== $ban->client_id) {
+                                            echo ': ' . substr($ban->banned_value, 0, 20) . '...';
+                                        }
+                                        echo '</small>';
+                                        ?>
+                                    </td>
+                                    
+                                    <td class="ban-reason">
+                                        <strong><?php echo esc_html(format_ban_reason($ban->reason)); ?></strong>
+                                    </td>
+                                    
+                                    <td class="ban-date">
+                                        <?php
+                                        $created = strtotime($ban->created_at);
+                                        echo '<strong>' . esc_html(date('Y-m-d', $created)) . '</strong><br>';
+                                        echo '<small>' . esc_html(date('H:i:s', $created)) . '</small>';
+                                        ?>
+                                    </td>
+                                    
+                                    <td class="ban-user-agent">
+                                        <?php if (!empty($ban->user_agent)) : ?>
+                                            <span title="<?php echo esc_attr($ban->user_agent); ?>">
+                                                <?php echo esc_html(strlen($ban->user_agent) > 40 ? substr($ban->user_agent, 0, 120) . '...' : $ban->user_agent); ?>
+                                            </span>
+                                        <?php else : ?>
+                                            <em class="no-data">No data</em>
+                                        <?php endif; ?>
+                                    </td>
+                                    
+                                    <td class="ban-actions">
+                                        <form method="post" style="display: inline;" onsubmit="return confirm('Are you sure you want to delete this ban? This will immediately restore access for this client.')">
+                                            <?php wp_nonce_field('arcanov_security_delete_ban'); ?>
+                                            <input type="hidden" name="ban_id" value="<?php echo esc_attr($ban->id); ?>">
+                                            <button type="submit" name="delete_ban" class="button button-small button-link-delete">
+                                                🗑️ Delete
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
     

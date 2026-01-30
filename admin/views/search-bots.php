@@ -135,49 +135,51 @@ $default_count = count(array_filter($all_bots, function($bot) { return $bot->is_
         <div class="panel-header">
             <h2>Add Custom Bot</h2>
         </div>
-        <div class="panel-content">
-            <form method="post">
-                <?php wp_nonce_field('arcanov_security_bots_add'); ?>
-                
-                <table class="form-table">
-                    <tr>
-                        <th scope="row">
-                            <label for="bot_name">Bot Name</label>
-                        </th>
-                        <td>
-                            <input type="text" name="bot_name" id="bot_name" 
-                                   class="regular-text" placeholder="Custom Search Bot" required>
-                        </td>
-                    </tr>
-                    <tr>
-                        <th scope="row">
-                            <label for="domain">Domain</label>
-                        </th>
-                        <td>
-                            <input type="text" name="domain" id="domain" 
-                                   class="regular-text" placeholder="custombot.example.com" required>
-                            <p class="description">
-                                Domain that the bot requests come from (for reverse DNS verification).
-                            </p>
-                        </td>
-                    </tr>
-                    <tr>
-                        <th scope="row">
-                            <label for="description">Description</label>
-                        </th>
-                        <td>
-                            <input type="text" name="description" id="description" 
-                                   class="regular-text" placeholder="Custom search engine bot">
-                        </td>
-                    </tr>
-                </table>
-                
-                <p class="submit">
-                    <button type="submit" name="add_custom_bot" class="button button-secondary">
-                        Add Custom Bot
-                    </button>
-                </p>
-            </form>
+        <div class="panel-body">
+            <div class="panel-content">
+                <form method="post">
+                    <?php wp_nonce_field('arcanov_security_bots_add'); ?>
+                    
+                    <table class="form-table">
+                        <tr>
+                            <th scope="row">
+                                <label for="bot_name">Bot Name</label>
+                            </th>
+                            <td>
+                                <input type="text" name="bot_name" id="bot_name" 
+                                    class="regular-text" placeholder="Custom Search Bot" required>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th scope="row">
+                                <label for="domain">Domain</label>
+                            </th>
+                            <td>
+                                <input type="text" name="domain" id="domain" 
+                                    class="regular-text" placeholder="custombot.example.com" required>
+                                <p class="description">
+                                    Domain that the bot requests come from (for reverse DNS verification).
+                                </p>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th scope="row">
+                                <label for="description">Description</label>
+                            </th>
+                            <td>
+                                <input type="text" name="description" id="description" 
+                                    class="regular-text" placeholder="Custom search engine bot">
+                            </td>
+                        </tr>
+                    </table>
+                    
+                    <p class="submit">
+                        <button type="submit" name="add_custom_bot" class="button button-secondary">
+                            Add Custom Bot
+                        </button>
+                    </p>
+                </form>
+            </div>
         </div>
     </div>
     
@@ -217,9 +219,9 @@ $default_count = count(array_filter($all_bots, function($bot) { return $bot->is_
                                     <td>
                                         <label class="toggle-switch">
                                             <input type="checkbox" 
-                                                   name="enabled_bots[<?php echo esc_attr($bot->id); ?>]" 
-                                                   value="1" 
-                                                   <?php checked($bot->is_enabled); ?>>
+                                                name="enabled_bots[<?php echo esc_attr($bot->id); ?>]" 
+                                                value="1" 
+                                                <?php checked($bot->is_enabled); ?>>
                                             <span class="toggle-slider"></span>
                                         </label>
                                     </td>

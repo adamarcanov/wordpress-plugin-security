@@ -125,54 +125,56 @@ $whitelist_entries = Arcanov_Security_Whitelist_Manager::get_all();
         <div class="panel-header">
             <h2>Add to Whitelist</h2>
         </div>
-        <div class="panel-content">
-            <form method="post">
-                <?php wp_nonce_field('arcanov_security_whitelist_add'); ?>
-                
-                <table class="form-table">
-                    <tr>
-                        <th scope="row">
-                            <label for="whitelist_type">Type</label>
-                        </th>
-                        <td>
-                            <select name="whitelist_type" id="whitelist_type" required onchange="updatePlaceholder()">
-                                <option value="ip">IP Address</option>
-                                <option value="fingerprint">Device Fingerprint</option>
-                            </select>
-                        </td>
-                    </tr>
-                    <tr>
-                        <th scope="row">
-                            <label for="whitelist_value">Value</label>
-                        </th>
-                        <td>
-                            <input type="text" name="whitelist_value" id="whitelist_value" 
-                                   class="regular-text" placeholder="192.168.1.100" required>
-                            <p class="description" id="value_description">
-                                Enter the IP address to whitelist (e.g., 192.168.1.100).
-                            </p>
-                        </td>
-                    </tr>
-                    <tr>
-                        <th scope="row">
-                            <label for="whitelist_reason">Reason</label>
-                        </th>
-                        <td>
-                            <input type="text" name="whitelist_reason" id="whitelist_reason" 
-                                   class="regular-text" placeholder="e.g., Company office, Admin user">
-                            <p class="description">
-                                Optional note about why this entry is whitelisted.
-                            </p>
-                        </td>
-                    </tr>
-                </table>
-                
-                <p class="submit">
-                    <button type="submit" name="add_to_whitelist" class="button button-primary">
-                        Add to Whitelist
-                    </button>
-                </p>
-            </form>
+        <div class="panel-body">
+            <div class="panel-content">
+                <form method="post">
+                    <?php wp_nonce_field('arcanov_security_whitelist_add'); ?>
+                    
+                    <table class="form-table">
+                        <tr>
+                            <th scope="row">
+                                <label for="whitelist_type">Type</label>
+                            </th>
+                            <td>
+                                <select name="whitelist_type" id="whitelist_type" required onchange="updatePlaceholder()">
+                                    <option value="ip">IP Address</option>
+                                    <option value="fingerprint">Device Fingerprint</option>
+                                </select>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th scope="row">
+                                <label for="whitelist_value">Value</label>
+                            </th>
+                            <td>
+                                <input type="text" name="whitelist_value" id="whitelist_value" 
+                                    class="regular-text" placeholder="192.168.1.100" required>
+                                <p class="description" id="value_description">
+                                    Enter the IP address to whitelist (e.g., 192.168.1.100).
+                                </p>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th scope="row">
+                                <label for="whitelist_reason">Reason</label>
+                            </th>
+                            <td>
+                                <input type="text" name="whitelist_reason" id="whitelist_reason" 
+                                    class="regular-text" placeholder="e.g., Company office, Admin user">
+                                <p class="description">
+                                    Optional note about why this entry is whitelisted.
+                                </p>
+                            </td>
+                        </tr>
+                    </table>
+                    
+                    <p class="submit">
+                        <button type="submit" name="add_to_whitelist" class="button button-primary">
+                            Add to Whitelist
+                        </button>
+                    </p>
+                </form>
+            </div>
         </div>
     </div>
     

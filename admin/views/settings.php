@@ -173,24 +173,26 @@ $settings = Arcanov_Security_Settings_Manager::get_all();
             <div class="panel-header">
                 <h2>Master Control</h2>
             </div>
-            <div class="panel-content">
-                <table class="form-table">
-                    <tr>
-                        <th scope="row">
-                            <label for="enabled">Enable Security Plugin</label>
-                        </th>
-                        <td>
-                            <label class="toggle-switch">
-                                <input type="checkbox" name="enabled" id="enabled" value="1" 
-                                       <?php checked($settings['enabled']); ?>>
-                                <span class="toggle-slider"></span>
-                            </label>
-                            <p class="description">
-                                Master switch to enable/disable all security features.
-                            </p>
-                        </td>
-                    </tr>
-                </table>
+            <div class="panel-body">
+                <div class="panel-content">
+                    <table class="form-table">
+                        <tr>
+                            <th scope="row">
+                                <label for="enabled">Enable Security Plugin</label>
+                            </th>
+                            <td>
+                                <label class="toggle-switch">
+                                    <input type="checkbox" name="enabled" id="enabled" value="1" 
+                                        <?php checked($settings['enabled']); ?>>
+                                    <span class="toggle-slider"></span>
+                                </label>
+                                <p class="description">
+                                    Master switch to enable/disable all security features.
+                                </p>
+                            </td>
+                        </tr>
+                    </table>
+                </div>
             </div>
         </div>
         
@@ -199,232 +201,234 @@ $settings = Arcanov_Security_Settings_Manager::get_all();
             <div class="panel-header">
                 <h2>Security Layers</h2>
             </div>
-            <div class="panel-content">
-                <table class="form-table">
-                    
-                    <!-- Layer 1: IP Blocker -->
-                    <tr>
-                        <th scope="row">
-                            <label for="ip_blocker_enabled">IP Blocker</label>
-                        </th>
-                        <td>
-                            <label class="toggle-switch">
-                                <input type="checkbox" name="ip_blocker_enabled" id="ip_blocker_enabled" value="1" 
-                                       <?php checked($settings['ip_blocker_enabled']); ?>>
-                                <span class="toggle-slider"></span>
-                            </label>
-                            <p class="description">
-                                Block banned IPs with escalating ban ladder (Strikes 1-6).
-                            </p>
-                        </td>
-                    </tr>
-                    
-                    <!-- Layer 2: Rate Limiting -->
-                    <tr>
-                        <th scope="row">
-                            <label for="rate_limit_enabled">Rate Limiting</label>
-                        </th>
-                        <td>
-                            <label class="toggle-switch">
-                                <input type="checkbox" name="rate_limit_enabled" id="rate_limit_enabled" value="1" 
-                                       <?php checked($settings['rate_limit_enabled']); ?>>
-                                <span class="toggle-slider"></span>
-                            </label>
-                            
-                            <div style="margin-top: 15px;">
-                                <label style="display: block; margin-bottom: 10px;">
-                                    Initial grace period: 
-                                    <input type="number" name="rate_limit_grace_period" 
-                                           value="<?php echo esc_attr($settings['rate_limit_grace_period']); ?>" 
-                                           min="10" max="10000" style="width: 100px;">
-                                    requests
-                                    <span class="description" style="margin-left: 10px;">(new clients can make this many requests before normal rate limiting applies)</span>
+            <div class="panel-body">
+                <div class="panel-content">
+                    <table class="form-table">
+                        
+                        <!-- Layer 1: IP Blocker -->
+                        <tr>
+                            <th scope="row">
+                                <label for="ip_blocker_enabled">IP Blocker</label>
+                            </th>
+                            <td>
+                                <label class="toggle-switch">
+                                    <input type="checkbox" name="ip_blocker_enabled" id="ip_blocker_enabled" value="1" 
+                                        <?php checked($settings['ip_blocker_enabled']); ?>>
+                                    <span class="toggle-slider"></span>
+                                </label>
+                                <p class="description">
+                                    Block banned IPs with escalating ban ladder (Strikes 1-6).
+                                </p>
+                            </td>
+                        </tr>
+                        
+                        <!-- Layer 2: Rate Limiting -->
+                        <tr>
+                            <th scope="row">
+                                <label for="rate_limit_enabled">Rate Limiting</label>
+                            </th>
+                            <td>
+                                <label class="toggle-switch">
+                                    <input type="checkbox" name="rate_limit_enabled" id="rate_limit_enabled" value="1" 
+                                        <?php checked($settings['rate_limit_enabled']); ?>>
+                                    <span class="toggle-slider"></span>
                                 </label>
                                 
-                                <label>
-                                    Max requests: 
-                                    <input type="number" name="rate_limit_max" value="<?php echo esc_attr($settings['rate_limit_max']); ?>" 
-                                           min="1" max="1000" style="width: 80px;">
+                                <div style="margin-top: 15px;">
+                                    <label style="display: block; margin-bottom: 10px;">
+                                        Initial grace period: 
+                                        <input type="number" name="rate_limit_grace_period" 
+                                            value="<?php echo esc_attr($settings['rate_limit_grace_period']); ?>" 
+                                            min="10" max="10000" style="width: 100px;">
+                                        requests
+                                        <span class="description" style="margin-left: 10px;">(new clients can make this many requests before normal rate limiting applies)</span>
+                                    </label>
+                                    
+                                    <label>
+                                        Max requests: 
+                                        <input type="number" name="rate_limit_max" value="<?php echo esc_attr($settings['rate_limit_max']); ?>" 
+                                            min="1" max="1000" style="width: 80px;">
+                                    </label>
+                                    <span style="margin: 0 10px;">per</span>
+                                    <label>
+                                        <input type="number" name="rate_limit_window" value="<?php echo esc_attr($settings['rate_limit_window']); ?>" 
+                                            min="10" max="3600" style="width: 80px;">
+                                        seconds
+                                    </label>
+                                </div>
+                                
+                                <p class="description">
+                                    Limit request frequency per client (prevents spam).
+                                </p>
+                            </td>
+                        </tr>
+                        
+                        <!-- Layer 3: CSRF -->
+                        <tr>
+                            <th scope="row">
+                                <label for="csrf_enabled">CSRF Protection</label>
+                            </th>
+                            <td>
+                                <label class="toggle-switch">
+                                    <input type="checkbox" name="csrf_enabled" id="csrf_enabled" value="1" 
+                                        <?php checked($settings['csrf_enabled']); ?>>
+                                    <span class="toggle-slider"></span>
                                 </label>
-                                <span style="margin: 0 10px;">per</span>
-                                <label>
-                                    <input type="number" name="rate_limit_window" value="<?php echo esc_attr($settings['rate_limit_window']); ?>" 
-                                           min="10" max="3600" style="width: 80px;">
-                                    seconds
+                                
+                                <div style="margin-top: 15px;">
+                                    <label>
+                                        Challenge max age: 
+                                        <input type="number" name="csrf_max_age" value="<?php echo esc_attr($settings['csrf_max_age']); ?>" 
+                                            min="60" max="7200" style="width: 100px;">
+                                        seconds
+                                    </label>
+                                </div>
+                                
+                                <p class="description">
+                                    Challenge-response system requiring JavaScript execution (blocks simple curl bots).
+                                </p>
+                            </td>
+                        </tr>
+                        
+                        <!-- Layer 4: Honeypot -->
+                        <tr>
+                            <th scope="row">
+                                <label for="honeypot_enabled">Honeypot</label>
+                            </th>
+                            <td>
+                                <label class="toggle-switch">
+                                    <input type="checkbox" name="honeypot_enabled" id="honeypot_enabled" value="1" 
+                                        <?php checked($settings['honeypot_enabled']); ?>>
+                                    <span class="toggle-slider"></span>
                                 </label>
-                            </div>
-                            
-                            <p class="description">
-                                Limit request frequency per client (prevents spam).
-                            </p>
-                        </td>
-                    </tr>
-                    
-                    <!-- Layer 3: CSRF -->
-                    <tr>
-                        <th scope="row">
-                            <label for="csrf_enabled">CSRF Protection</label>
-                        </th>
-                        <td>
-                            <label class="toggle-switch">
-                                <input type="checkbox" name="csrf_enabled" id="csrf_enabled" value="1" 
-                                       <?php checked($settings['csrf_enabled']); ?>>
-                                <span class="toggle-slider"></span>
-                            </label>
-                            
-                            <div style="margin-top: 15px;">
-                                <label>
-                                    Challenge max age: 
-                                    <input type="number" name="csrf_max_age" value="<?php echo esc_attr($settings['csrf_max_age']); ?>" 
-                                           min="60" max="7200" style="width: 100px;">
-                                    seconds
+                                <p class="description">
+                                    Dynamic hidden fields with random names (bots typically fill all fields).
+                                </p>
+                            </td>
+                        </tr>
+                        
+                        <!-- Layer 5: Timing -->
+                        <tr>
+                            <th scope="row">
+                                <label for="timing_enabled">Timing Analysis</label>
+                            </th>
+                            <td>
+                                <label class="toggle-switch">
+                                    <input type="checkbox" name="timing_enabled" id="timing_enabled" value="1" 
+                                        <?php checked($settings['timing_enabled']); ?>>
+                                    <span class="toggle-slider"></span>
                                 </label>
-                            </div>
-                            
-                            <p class="description">
-                                Challenge-response system requiring JavaScript execution (blocks simple curl bots).
-                            </p>
-                        </td>
-                    </tr>
-                    
-                    <!-- Layer 4: Honeypot -->
-                    <tr>
-                        <th scope="row">
-                            <label for="honeypot_enabled">Honeypot</label>
-                        </th>
-                        <td>
-                            <label class="toggle-switch">
-                                <input type="checkbox" name="honeypot_enabled" id="honeypot_enabled" value="1" 
-                                       <?php checked($settings['honeypot_enabled']); ?>>
-                                <span class="toggle-slider"></span>
-                            </label>
-                            <p class="description">
-                                Dynamic hidden fields with random names (bots typically fill all fields).
-                            </p>
-                        </td>
-                    </tr>
-                    
-                    <!-- Layer 5: Timing -->
-                    <tr>
-                        <th scope="row">
-                            <label for="timing_enabled">Timing Analysis</label>
-                        </th>
-                        <td>
-                            <label class="toggle-switch">
-                                <input type="checkbox" name="timing_enabled" id="timing_enabled" value="1" 
-                                       <?php checked($settings['timing_enabled']); ?>>
-                                <span class="toggle-slider"></span>
-                            </label>
-                            
-                            <div style="margin-top: 15px;">
-                                <label>
-                                    Min time: 
-                                    <input type="number" name="timing_min" value="<?php echo esc_attr($settings['timing_min']); ?>" 
-                                           min="1" max="10" style="width: 80px;">
-                                    seconds
+                                
+                                <div style="margin-top: 15px;">
+                                    <label>
+                                        Min time: 
+                                        <input type="number" name="timing_min" value="<?php echo esc_attr($settings['timing_min']); ?>" 
+                                            min="1" max="10" style="width: 80px;">
+                                        seconds
+                                    </label>
+                                </div>
+                                
+                                <p class="description">
+                                    Detect bots that submit forms too quickly.
+                                </p>
+                            </td>
+                        </tr>
+                        
+                        <!-- Layer 6: Behavioral -->
+                        <tr>
+                            <th scope="row">
+                                <label for="behavioral_enabled">Behavioral Analysis</label>
+                            </th>
+                            <td>
+                                <label class="toggle-switch">
+                                    <input type="checkbox" name="behavioral_enabled" id="behavioral_enabled" value="1" 
+                                        <?php checked($settings['behavioral_enabled']); ?>>
+                                    <span class="toggle-slider"></span>
                                 </label>
-                            </div>
-                            
-                            <p class="description">
-                                Detect bots that submit forms too quickly.
-                            </p>
-                        </td>
-                    </tr>
-                    
-                    <!-- Layer 6: Behavioral -->
-                    <tr>
-                        <th scope="row">
-                            <label for="behavioral_enabled">Behavioral Analysis</label>
-                        </th>
-                        <td>
-                            <label class="toggle-switch">
-                                <input type="checkbox" name="behavioral_enabled" id="behavioral_enabled" value="1" 
-                                       <?php checked($settings['behavioral_enabled']); ?>>
-                                <span class="toggle-slider"></span>
-                            </label>
-                            
-                            <div style="margin-top: 15px;">
-                                <label>
-                                    Min interactions: 
-                                    <input type="number" name="behavioral_min_interactions" 
-                                           value="<?php echo esc_attr($settings['behavioral_min_interactions']); ?>" 
-                                           min="1" max="50" style="width: 80px;">
+                                
+                                <div style="margin-top: 15px;">
+                                    <label>
+                                        Min interactions: 
+                                        <input type="number" name="behavioral_min_interactions" 
+                                            value="<?php echo esc_attr($settings['behavioral_min_interactions']); ?>" 
+                                            min="1" max="50" style="width: 80px;">
+                                    </label>
+                                    <br>
+                                    <label style="margin-top: 10px; display: inline-block;">
+                                        Min timespan: 
+                                        <input type="number" name="behavioral_min_timespan" 
+                                            value="<?php echo esc_attr($settings['behavioral_min_timespan']); ?>" 
+                                            min="100" max="10000" style="width: 100px;">
+                                        ms
+                                    </label>
+                                </div>
+                                
+                                <p class="description">
+                                    Track mouse/touch/keyboard events (headless browsers have none).
+                                </p>
+                            </td>
+                        </tr>
+                        
+                        <!-- Layer 7: reCAPTCHA -->
+                        <tr>
+                            <th scope="row">
+                                <label for="recaptcha_enabled">reCAPTCHA v3</label>
+                            </th>
+                            <td>
+                                <label class="toggle-switch">
+                                    <input type="checkbox" name="recaptcha_enabled" id="recaptcha_enabled" value="1" 
+                                        <?php checked($settings['recaptcha_enabled']); ?>>
+                                    <span class="toggle-slider"></span>
                                 </label>
-                                <br>
-                                <label style="margin-top: 10px; display: inline-block;">
-                                    Min timespan: 
-                                    <input type="number" name="behavioral_min_timespan" 
-                                           value="<?php echo esc_attr($settings['behavioral_min_timespan']); ?>" 
-                                           min="100" max="10000" style="width: 100px;">
-                                    ms
+                                
+                                <div style="margin-top: 15px;">
+                                    <label style="display: block; margin-bottom: 10px;">
+                                        Site Key:
+                                        <input type="text" name="recaptcha_site_key" 
+                                            value="<?php echo esc_attr($settings['recaptcha_site_key']); ?>" 
+                                            class="regular-text" placeholder="6LdXXXXXXXXXXXXXX">
+                                    </label>
+                                    <label style="display: block; margin-bottom: 10px;">
+                                        Secret Key:
+                                        <input type="text" name="recaptcha_secret_key" 
+                                            value="<?php echo esc_attr($settings['recaptcha_secret_key']); ?>" 
+                                            class="regular-text" placeholder="6LdYYYYYYYYYYYYYY">
+                                    </label>
+                                    <label style="display: block;">
+                                        Score Threshold:
+                                        <input type="number" name="recaptcha_threshold" 
+                                            value="<?php echo esc_attr($settings['recaptcha_threshold']); ?>" 
+                                            min="0" max="1" step="0.1" style="width: 80px;">
+                                        <span class="description">(0.0 = bot, 1.0 = human)</span>
+                                    </label>
+                                </div>
+                                
+                                <p class="description">
+                                    Google reCAPTCHA v3 invisible verification. 
+                                    <a href="https://www.google.com/recaptcha/admin" target="_blank">Get API keys</a>
+                                </p>
+                            </td>
+                        </tr>
+                        
+                        <!-- Layer 8: Threat Detection -->
+                        <tr>
+                            <th scope="row">
+                                <label for="threat_detection_enabled">Threat Detection</label>
+                            </th>
+                            <td>
+                                <label class="toggle-switch">
+                                    <input type="checkbox" name="threat_detection_enabled" id="threat_detection_enabled" value="1" 
+                                        <?php checked($settings['threat_detection_enabled']); ?>>
+                                    <span class="toggle-slider"></span>
                                 </label>
-                            </div>
-                            
-                            <p class="description">
-                                Track mouse/touch/keyboard events (headless browsers have none).
-                            </p>
-                        </td>
-                    </tr>
-                    
-                    <!-- Layer 7: reCAPTCHA -->
-                    <tr>
-                        <th scope="row">
-                            <label for="recaptcha_enabled">reCAPTCHA v3</label>
-                        </th>
-                        <td>
-                            <label class="toggle-switch">
-                                <input type="checkbox" name="recaptcha_enabled" id="recaptcha_enabled" value="1" 
-                                       <?php checked($settings['recaptcha_enabled']); ?>>
-                                <span class="toggle-slider"></span>
-                            </label>
-                            
-                            <div style="margin-top: 15px;">
-                                <label style="display: block; margin-bottom: 10px;">
-                                    Site Key:
-                                    <input type="text" name="recaptcha_site_key" 
-                                           value="<?php echo esc_attr($settings['recaptcha_site_key']); ?>" 
-                                           class="regular-text" placeholder="6LdXXXXXXXXXXXXXX">
-                                </label>
-                                <label style="display: block; margin-bottom: 10px;">
-                                    Secret Key:
-                                    <input type="text" name="recaptcha_secret_key" 
-                                           value="<?php echo esc_attr($settings['recaptcha_secret_key']); ?>" 
-                                           class="regular-text" placeholder="6LdYYYYYYYYYYYYYY">
-                                </label>
-                                <label style="display: block;">
-                                    Score Threshold:
-                                    <input type="number" name="recaptcha_threshold" 
-                                           value="<?php echo esc_attr($settings['recaptcha_threshold']); ?>" 
-                                           min="0" max="1" step="0.1" style="width: 80px;">
-                                    <span class="description">(0.0 = bot, 1.0 = human)</span>
-                                </label>
-                            </div>
-                            
-                            <p class="description">
-                                Google reCAPTCHA v3 invisible verification. 
-                                <a href="https://www.google.com/recaptcha/admin" target="_blank">Get API keys</a>
-                            </p>
-                        </td>
-                    </tr>
-                    
-                    <!-- Layer 8: Threat Detection -->
-                    <tr>
-                        <th scope="row">
-                            <label for="threat_detection_enabled">Threat Detection</label>
-                        </th>
-                        <td>
-                            <label class="toggle-switch">
-                                <input type="checkbox" name="threat_detection_enabled" id="threat_detection_enabled" value="1" 
-                                       <?php checked($settings['threat_detection_enabled']); ?>>
-                                <span class="toggle-slider"></span>
-                            </label>
-                            <p class="description">
-                                Scan for SQL injection, XSS, path traversal, and command injection.
-                            </p>
-                        </td>
-                    </tr>
-                    
-                </table>
+                                <p class="description">
+                                    Scan for SQL injection, XSS, path traversal, and command injection.
+                                </p>
+                            </td>
+                        </tr>
+                        
+                    </table>
+                </div>
             </div>
         </div>
         
@@ -433,23 +437,25 @@ $settings = Arcanov_Security_Settings_Manager::get_all();
             <div class="panel-header">
                 <h2>Logging</h2>
             </div>
-            <div class="panel-content">
-                <table class="form-table">
-                    <tr>
-                        <th scope="row">
-                            <label for="log_retention_days">Log Retention</label>
-                        </th>
-                        <td>
-                            <input type="number" name="log_retention_days" id="log_retention_days" 
-                                   value="<?php echo esc_attr($settings['log_retention_days']); ?>" 
-                                   min="1" max="365" style="width: 100px;">
-                            days
-                            <p class="description">
-                                Automatically delete low priority logs older than this many days.
-                            </p>
-                        </td>
-                    </tr>
-                </table>
+            <div class="panel-body">
+                <div class="panel-content">
+                    <table class="form-table">
+                        <tr>
+                            <th scope="row">
+                                <label for="log_retention_days">Log Retention</label>
+                            </th>
+                            <td>
+                                <input type="number" name="log_retention_days" id="log_retention_days" 
+                                    value="<?php echo esc_attr($settings['log_retention_days']); ?>" 
+                                    min="1" max="365" style="width: 100px;">
+                                days
+                                <p class="description">
+                                    Automatically delete low priority logs older than this many days.
+                                </p>
+                            </td>
+                        </tr>
+                    </table>
+                </div>
             </div>
         </div>
         

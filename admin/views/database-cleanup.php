@@ -99,29 +99,31 @@ $current_stats = [
         <div class="panel-header">
             <h2>Manual Cleanup</h2>
         </div>
-        <div class="panel-content">
-            <?php if (empty($cleanup_logs)): ?>
-                <div class="notice notice-info inline" style="margin: 0 0 15px 0;">
-                    <p><strong>No cleanup history found.</strong> Database cleanup runs automatically every 24 hours or can be triggered manually below. Once cleanup runs, you'll see detailed statistics and history here.</p>
-                </div>
-            <?php endif; ?>
-            
-            <p>
-                <strong>Automatic cleanup runs every 24 hours.</strong> 
-                <?php if ($time_until_next > 0): ?>
-                    Next automatic cleanup in <strong><?php echo human_time_diff(time(), $next_cleanup_time); ?></strong>.
-                <?php else: ?>
-                    <span style="color: #d63638;">Next cleanup is overdue and will run on the next request.</span>
+        <div class="panel-body">
+            <div class="panel-content">
+                <?php if (empty($cleanup_logs)): ?>
+                    <div class="notice notice-info inline" style="margin: 0 0 15px 0;">
+                        <p><strong>No cleanup history found.</strong> Database cleanup runs automatically every 24 hours or can be triggered manually below. Once cleanup runs, you'll see detailed statistics and history here.</p>
+                    </div>
                 <?php endif; ?>
-            </p>
-            
-            <form method="post" style="margin-top: 15px;">
-                <?php wp_nonce_field('arcanov_security_manual_cleanup'); ?>
-                <button type="submit" name="run_cleanup_now" class="button button-secondary"
-                        onclick="return confirm('Are you sure you want to run database cleanup now? This will delete old records according to retention settings.')">
-                    🗑️ Run Cleanup Now
-                </button>
-            </form>
+                
+                <p>
+                    <strong>Automatic cleanup runs every 24 hours.</strong> 
+                    <?php if ($time_until_next > 0): ?>
+                        Next automatic cleanup in <strong><?php echo human_time_diff(time(), $next_cleanup_time); ?></strong>.
+                    <?php else: ?>
+                        <span style="color: #d63638;">Next cleanup is overdue and will run on the next request.</span>
+                    <?php endif; ?>
+                </p>
+                
+                <form method="post" style="margin-top: 15px;">
+                    <?php wp_nonce_field('arcanov_security_manual_cleanup'); ?>
+                    <button type="submit" name="run_cleanup_now" class="button button-secondary"
+                            onclick="return confirm('Are you sure you want to run database cleanup now? This will delete old records according to retention settings.')">
+                        🗑️ Run Cleanup Now
+                    </button>
+                </form>
+            </div>
         </div>
     </div>
     
@@ -160,11 +162,11 @@ $current_stats = [
                             $total_deleted = 0;
                             if ($event_data) {
                                 $total_deleted = ($event_data['noise_logs_deleted'] ?? 0) + 
-                                               ($event_data['security_logs_deleted'] ?? 0) + 
-                                               ($event_data['rates_deleted'] ?? 0) + 
-                                               ($event_data['bans_deleted'] ?? 0) + 
-                                               ($event_data['storage_deleted'] ?? 0) + 
-                                               ($event_data['threat_details_deleted'] ?? 0);
+                                            ($event_data['security_logs_deleted'] ?? 0) + 
+                                            ($event_data['rates_deleted'] ?? 0) + 
+                                            ($event_data['bans_deleted'] ?? 0) + 
+                                            ($event_data['storage_deleted'] ?? 0) + 
+                                            ($event_data['threat_details_deleted'] ?? 0);
                             }
                             
                             // Determine trigger source
