@@ -519,6 +519,10 @@ function format_action_type($action_type) {
     border-left: 4px solid #72aee6;
 }
 
+.info-panel .panel-content {
+    padding: 20px;
+}
+
 .info-panel h3 {
     margin: 0 0 10px 0;
     color: #135e96;

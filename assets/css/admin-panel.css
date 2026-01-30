@@ -143,27 +143,32 @@
     color: #1d2327;
 }
 
-.panel-content {
-    padding: 20px;
+.panel-body {
+    padding: 20px 20px 0;
+}
+
+.panel-content,
+.pagination-module {
+    padding-bottom: 20px;
 }
 
 .pagination-module,
 .pagination-controls {
     display: flex; 
     align-items: center; 
-    
 }
 
 .pagination-module {
-    padding: 0 20px;
     justify-content: space-between;
     gap: 10px;
 }
 
-.pagination-controls {
+.pagination-module.pagination-module--center {
     justify-content: center;
+}
+
+.pagination-controls {
     gap: 5px;
-    padding-top: 20px;
 }
 
 /* ============================================

@@ -471,461 +471,465 @@ $stats = [
         </div>
         
         <!-- Pagination Controls (Top) -->
-        <div class="pagination-module">
-            <div class="pagination-info">
-                <span>Showing <?php echo number_format($showing_start); ?>-<?php echo number_format($showing_end); ?> of <?php echo number_format($total_clients); ?> clients</span>
-            </div>
-            
-            <?php if ($total_pages > 1): ?>
-            <div class="pagination-controls">
-                <?php
-                // Previous page
-                if ($current_page > 1): ?>
-                    <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => $current_page - 1])); ?>" class="button button-secondary">‹ Previous</a>
-                <?php endif; ?>
+        <div class="panel-body">
+            <div class="pagination-module">
+                <div class="pagination-info">
+                    <span>Showing <?php echo number_format($showing_start); ?>-<?php echo number_format($showing_end); ?> of <?php echo number_format($total_clients); ?> clients</span>
+                </div>
                 
-                <?php
-                // Page numbers
-                $start_page = max(1, $current_page - 2);
-                $end_page = min($total_pages, $current_page + 2);
-                
-                if ($start_page > 1): ?>
-                    <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => 1])); ?>" class="button button-secondary">1</a>
-                    <?php if ($start_page > 2): ?><span>...</span><?php endif; ?>
-                <?php endif; ?>
-                
-                <?php for ($i = $start_page; $i <= $end_page; $i++): ?>
-                    <?php if ($i == $current_page): ?>
-                        <span class="button button-primary"><?php echo $i; ?></span>
-                    <?php else: ?>
-                        <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => $i])); ?>" class="button button-secondary"><?php echo $i; ?></a>
+                <?php if ($total_pages > 1): ?>
+                <div class="pagination-controls">
+                    <?php
+                    // Previous page
+                    if ($current_page > 1): ?>
+                        <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => $current_page - 1])); ?>" class="button button-secondary">‹ Previous</a>
                     <?php endif; ?>
-                <?php endfor; ?>
-                
-                <?php if ($end_page < $total_pages): ?>
-                    <?php if ($end_page < $total_pages - 1): ?><span>...</span><?php endif; ?>
-                    <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => $total_pages])); ?>" class="button button-secondary"><?php echo $total_pages; ?></a>
+                    
+                    <?php
+                    // Page numbers
+                    $start_page = max(1, $current_page - 2);
+                    $end_page = min($total_pages, $current_page + 2);
+                    
+                    if ($start_page > 1): ?>
+                        <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => 1])); ?>" class="button button-secondary">1</a>
+                        <?php if ($start_page > 2): ?><span>...</span><?php endif; ?>
+                    <?php endif; ?>
+                    
+                    <?php for ($i = $start_page; $i <= $end_page; $i++): ?>
+                        <?php if ($i == $current_page): ?>
+                            <span class="button button-primary"><?php echo $i; ?></span>
+                        <?php else: ?>
+                            <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => $i])); ?>" class="button button-secondary"><?php echo $i; ?></a>
+                        <?php endif; ?>
+                    <?php endfor; ?>
+                    
+                    <?php if ($end_page < $total_pages): ?>
+                        <?php if ($end_page < $total_pages - 1): ?><span>...</span><?php endif; ?>
+                        <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => $total_pages])); ?>" class="button button-secondary"><?php echo $total_pages; ?></a>
+                    <?php endif; ?>
+                    
+                    <?php
+                    // Next page  
+                    if ($current_page < $total_pages): ?>
+                        <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => $current_page + 1])); ?>" class="button button-secondary">Next ›</a>
+                    <?php endif; ?>
+                </div>
                 <?php endif; ?>
-                
-                <?php
-                // Next page  
-                if ($current_page < $total_pages): ?>
-                    <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => $current_page + 1])); ?>" class="button button-secondary">Next ›</a>
-                <?php endif; ?>
-            </div>
-            <?php endif; ?>
 
-            <div class="pagination-options">
-                <label for="per-page-select">Per page:</label>
-                <select id="per-page-select" onchange="changePage(1, this.value)">
-                    <option value="2" <?php selected($per_page, 2); ?>>2 (test)</option>
-                    <option value="5" <?php selected($per_page, 5); ?>>5 (test)</option>
-                    <option value="10" <?php selected($per_page, 10); ?>>10 (test)</option>
-                    <option value="20" <?php selected($per_page, 20); ?>>20</option>
-                    <option value="50" <?php selected($per_page, 50); ?>>50</option>
-                    <option value="100" <?php selected($per_page, 100); ?>>100</option>
-                </select>
+                <div class="pagination-options">
+                    <label for="per-page-select">Per page:</label>
+                    <select id="per-page-select" onchange="changePage(1, this.value)">
+                        <option value="2" <?php selected($per_page, 2); ?>>2 (test)</option>
+                        <option value="5" <?php selected($per_page, 5); ?>>5 (test)</option>
+                        <option value="10" <?php selected($per_page, 10); ?>>10 (test)</option>
+                        <option value="20" <?php selected($per_page, 20); ?>>20</option>
+                        <option value="50" <?php selected($per_page, 50); ?>>50</option>
+                        <option value="100" <?php selected($per_page, 100); ?>>100</option>
+                    </select>
+                </div>
             </div>
-        </div>
         
-        <div class="panel-content">
-            <table class="wp-list-table widefat fixed striped client-table">
-                <thead>
-                    <tr>
-                        <th>Record ID</th>
-                        <th>Client Fingerprint</th>
-                        <th>IP Address</th>
-                        <th>Status</th>
-                        <th>Verification</th>
-                        <th>Activity (last <?php echo $log_retention_days; ?> days)</th>
-                        <th>Time to Decay</th>
-                        <th>Origin</th>
-                        <th>Last Seen</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php if (empty($clients)) : ?>
+            <div class="panel-content">
+                <table class="wp-list-table widefat fixed striped client-table">
+                    <thead>
                         <tr>
-                            <td colspan="9" class="no-clients">
-                                <span class="dashicons dashicons-search"></span>
-                                <p>No clients found matching your filters.</p>
-                            </td>
+                            <th>Record ID</th>
+                            <th>Client Fingerprint</th>
+                            <th>IP Address</th>
+                            <th>Status</th>
+                            <th>Verification</th>
+                            <th>Activity (last <?php echo $log_retention_days; ?> days)</th>
+                            <th>Time to Decay</th>
+                            <th>Origin</th>
+                            <th>Last Seen</th>
+                            <th>Actions</th>
                         </tr>
-                    <?php else : ?>
-                        <?php foreach ($clients as $client) : ?>
-                            <?php
-                            // Determine status - include all ban types
-                            $is_banned = !empty($client->ban_level) || $client->ban_type === 'permanent' || !empty($client->block_type);
-                            
-                            // error_log('DEBUG Client object' . print_r($client, true));
-
-                            // Enhanced whitelist checking - check all types
-                            $is_ip_whitelisted = !empty($client->is_whitelisted);
-                            $is_fingerprint_whitelisted = !empty($client->is_fingerprint_whitelisted);
-                            
-                            // ANY type of whitelist counts as whitelisted
-                            $is_whitelisted = $is_ip_whitelisted || $is_fingerprint_whitelisted;
-                            
-                            // Check actual verification status from database column
-                            $is_verified = !empty($client->is_verified);
-                            
-                            // NEW: Calculate additional stats
-                            $client->max_hits_per_minute = calculate_max_hits_per_minute($client->client_id);  
-                            $client->time_to_decay = $is_banned ? calculate_time_to_decay($client) : null;
-                            
-                            // Check for bans affecting this client (IP/client) 
-                            $affecting_ban = check_full_ban_for_client($client);
-                            $is_affected_by_ban = $affecting_ban !== null;
-                            
-                            // Enhanced status logic with ban scope display
-                            if ($is_banned || $is_affected_by_ban) {
-                                $ban_info = '';
-                                
-                                // Determine which ban to show (direct client ban has priority)
-                                $display_ban = $is_banned ? $client : $affecting_ban;
-                                
-                                // Check if it's a full ban 
-                                if ($display_ban->block_type === 'full') {
-                                    $status_class = 'full-banned';
-                                    $status_icon = '🔒';
-                                    $ban_info = 'FULL BAN';
-                                } else {
-                                    $status_class = 'banned';
-                                    $status_icon = '🚫';
-                                    $ban_info = 'BANNED';
-                                }
-                                
-                                // Determine what type of ban to display
-                                $primary_ban = null;
-                                $display_scope = null;
-                                $display_value = null;
-                                
-                                if ($is_banned && $client->ban_scope && $client->banned_value) {
-                                    // Direct ban - check if it matches client or is scope-based
-                                    $primary_ban = $client;
-                                    if ($client->ban_scope === 'client' && $client->banned_value === $client->client_id) {
-                                        // True client ban
-                                        $display_scope = 'client';
-                                        $display_value = $client->client_id;
-                                    } else {
-                                        // Scope ban IP that this client is caught by
-                                        $display_scope = $client->ban_scope;
-                                        $display_value = $client->banned_value;
-                                    }
-                                } elseif ($is_affected_by_ban) {
-                                    // Indirect ban via IP
-                                    $primary_ban = $affecting_ban;
-                                    $display_scope = $affecting_ban->ban_scope;
-                                    $display_value = $affecting_ban->banned_value;
-                                }
-                                
-                                // Show appropriate ban information
-                                if ($primary_ban->block_type === 'full') {
-                                    $ban_info .= ' (';
-                                    switch ($display_scope) {
-                                        case 'ip':
-                                            $ban_info .= 'IP: ' . substr($display_value, 0, 15);
-                                            break;
-                                        default:
-                                            $ban_info .= 'Client';
-                                            break;
-                                    }
-                                    $ban_info .= ')';
-                                    $status_text = $ban_info;
-                                } else {
-                                    // For endpoint bans, show scope info or level
-                                    if ($display_scope === 'client') {
-                                        $status_text = 'Level ' . ($primary_ban->ban_level ?? $client->ban_level) . ' Ban';
-                                    } else {
-                                        // IP ban - show scope
-                                        $ban_info .= ' (IP: ' . substr($display_value, 0, 15) . ')';
-                                        $status_text = $ban_info;
-                                    }
-                                }
-                                
-                                // Show if banned client is also whitelisted (unusual situation)
-                                if ($is_whitelisted) {
-                                    if ($is_search_bot) {
-                                        $status_text .= ' (Whitelisted Search Bot)';
-                                    } elseif ($is_fingerprint_whitelisted) {
-                                        $status_text .= ' (Whitelisted User)';
-                                    } elseif ($is_ip_whitelisted) {
-                                        $status_text .= ' (Whitelisted IP)';
-                                    }
-                                    $status_class .= ' whitelisted-banned';
-                                }
-                            } elseif ($is_whitelisted) {
-                                $status_class = 'whitelisted';
-                                $status_icon = '✅';
-                                
-                                // Determine specific whitelist type with priority order
-                                if ($is_search_bot) {
-                                    $status_text = 'Whitelisted Search Bot';
-                                    $status_icon = '🔍';
-                                    $status_class .= ' search-bot';
-                                } elseif ($is_fingerprint_whitelisted) {
-                                    $status_text = 'Whitelisted User';
-                                    $status_icon = '👤';
-                                    $status_class .= ' user';
-                                } elseif ($is_ip_whitelisted) {
-                                    $status_text = 'Whitelisted IP';
-                                    $status_icon = '🌐';
-                                    $status_class .= ' ip';
-                                }
-                            } else {
-                                $status_class = 'clean';
-                                $status_text = 'Clean';
-                                $status_icon = '🟢';
-                            }
-                            ?>
-                            <tr class="client-row <?php echo esc_attr($status_class); ?>">
-                                <td class="client-record-id">
-                                    <strong>#<?php echo esc_html($client->record_id); ?></strong>
-                                    <?php if ($client->session_id): ?>
-                                        <div class="session-info">
-                                            <small>Session: <code><?php echo esc_html(substr($client->session_id, 0, 8)); ?>...</code></small>
-                                        </div>
-                                    <?php else: ?>
-                                        <div class="session-info">
-                                            <small style="color: #d63638;">No session</small>
-                                        </div>
-                                    <?php endif; ?>
-                                </td>
-                                
-                                <td class="client-fingerprint">
-                                    <code><?php echo esc_html(substr($client->client_id, 0, 16)); ?>...</code>
-                                    <div class="client-meta">
-                                        <small>First seen: <?php echo esc_html(date('M j, Y H:i', strtotime($client->first_seen))); ?></small>
-                                    </div>
-                                </td>
-                                
-                                <td class="client-ip">
-                                    <code><?php echo esc_html($client->client_ip); ?></code>
-                                </td>
-                                
-                                <td class="client-status">
-                                    <span class="status-badge <?php echo esc_attr($status_class); ?>">
-                                        <?php echo $status_icon; ?> <?php echo esc_html($status_text); ?>
-                                    </span>
-                                    
-                                    <?php 
-                                    // Show ban timer for ANY active ban (client/IP)
-                                    $timer_expires_at = null;
-                                    $timer_ban_scope = null;
-                                    
-                                    if ($is_banned && $client->ban_expires_at) {
-                                        // Direct client ban
-                                        $timer_expires_at = $client->ban_expires_at;
-                                        $timer_ban_scope = 'client';
-                                    } elseif ($is_affected_by_ban && $affecting_ban && $affecting_ban->expires_at) {
-                                        // IP ban affecting this client
-                                        $timer_expires_at = $affecting_ban->expires_at;
-                                        $timer_ban_scope = $affecting_ban->ban_scope;
-                                    }
-                                    
-                                    if ($timer_expires_at) :
-                                    ?>
-                                        <div class="ban-timer">
-                                            <?php
-                                            $expires = strtotime($timer_expires_at);
-                                            $now = current_time('timestamp');
-                                            if ($expires > $now) {
-                                                $time_left = human_time_diff($now, $expires);
-                                                $scope_label = ucfirst($timer_ban_scope);
-                                                if ($timer_ban_scope === 'client') {
-                                                    echo '<small>' . esc_html($time_left . ' left') . '</small>';
-                                                } else {
-                                                    echo '<small>' . esc_html($time_left . ' left (' . $scope_label . ' ban)') . '</small>';
-                                                }
-                                            }
-                                            ?>
-                                        </div>
-                                    <?php endif; ?>
-                                </td>
-                                
-                                <td class="client-verification">
-                                    <?php if ($is_verified) : ?>
-                                        <span class="verification-badge verified">✓ Verified</span>
-                                    <?php else : ?>
-                                        <span class="verification-badge unverified">⚠ Unverified</span>
-                                    <?php endif; ?>
-                                </td>
-                                
-                                <td class="client-activity">
-                                    <div class="activity-summary">
-                                        <div class="activity-row">
-                                            <strong><?php echo number_format($client->request_count); ?></strong> total requests
-                                        </div>
-                                        <div class="activity-row">
-                                            <small><?php echo number_format($client->recent_events); ?> recent events</small>
-                                        </div>
-                                        <div class="activity-row max-hits">
-                                            <small title="Maximum requests per minute (last <?php echo $log_retention_days; ?> days)">
-                                                <strong><?php echo number_format($client->max_hits_per_minute); ?></strong> / min peak
-                                            </small>
-                                        </div>
-                                    </div>
-                                </td>
-                                
-                                <td class="client-decay">
-                                    <?php if ($is_banned && $client->time_to_decay !== null) : ?>
-                                        <div class="decay-timer">
-                                            <?php if ($client->time_to_decay > 0) : ?>
-                                                <?php
-                                                $decay_time = $client->time_to_decay;
-                                                if ($decay_time < 3600) {
-                                                    // Less than 1 hour - show minutes
-                                                    $minutes = ceil($decay_time / 60);
-                                                    echo '<span class="decay-countdown">' . $minutes . 'm</span>';
-                                                    echo '<small> to Level ' . max(1, $client->ban_level - 1) . '</small>';
-                                                } elseif ($decay_time < 86400) {
-                                                    // Less than 24 hours - show hours  
-                                                    $hours = ceil($decay_time / 3600);
-                                                    echo '<span class="decay-countdown">' . $hours . 'h</span>';
-                                                    echo '<small> to Level ' . max(1, $client->ban_level - 1) . '</small>';
-                                                } else {
-                                                    // 24+ hours - show days
-                                                    $days = ceil($decay_time / 86400);
-                                                    echo '<span class="decay-countdown">' . $days . 'd</span>';
-                                                    echo '<small> to Level ' . max(1, $client->ban_level - 1) . '</small>';
-                                                }
-                                                ?>
-                                            <?php else : ?>
-                                                <span class="decay-ready">Ready to decay!</span>
-                                                <small>to Level <?php echo max(1, $client->ban_level - 1); ?></small>
-                                            <?php endif; ?>
-                                        </div>
-                                    <?php elseif ($client->ban_level >= Arcanov_Security_IP_Blocker::get_max_level()) : ?>
-                                        <span class="no-decay">No decay</span>
-                                        <small>Permanent</small>
-                                    <?php else : ?>
-                                        <span class="no-ban">No ban</span>
-                                    <?php endif; ?>
-                                </td>
-                                
-                                <td class="client-domain">
-                                    <div class="domain-info">
-                                        <div class="dns-lookup" data-ip="<?php echo esc_attr($client->client_ip); ?>">
-                                            <button class="button button-small dns-lookup__button">Request for a Domain</button>
-                                            <small class="dns-loading" style="display:none; color: #666;">Loading DNS...</small>
-                                            <small class="dns-result" style="display:none; color: #444;"></small>
-                                        </div>
-                                        
-                                        <?php if ($client->domain) : ?>
-                                            <div class="domain-main">
-                                                <strong><?php echo esc_html($client->domain); ?></strong>
-                                            </div>
-                                        <?php endif; ?>
-
-                                        <?php if (!$is_verified && ($client->target_endpoint || $client->user_agent)) : ?>
-                                            <div class="bot-details">
-                                                <?php if ($client->target_endpoint) : ?>
-                                                    <div class="detail-item">
-                                                        <small><strong>Target:</strong> <?php echo esc_html($client->target_endpoint); ?></small>
-                                                    </div>
-                                                <?php endif; ?>
-                                                
-                                                <?php 
-                                                // Show user-agent from fingerprint_data
-                                                if (!empty($client->user_agent_display)) : ?>
-                                                    <div class="detail-item">
-                                                        <small title="<?php echo esc_attr($client->user_agent_display); ?>">
-                                                            <strong>UA:</strong> <?php echo esc_html($client->user_agent_display); ?>
-                                                        </small>
-                                                    </div>
-                                                <?php endif; ?>
-                                            </div>
-                                            <?php elseif ($is_verified) : ?>
-                                            <small class="verified-note">✓ Verified Browser</small>
-                                        <?php endif; ?>
-                                        <?php if (!empty($client->browser_name)) : ?>
-                                            <div class="browser-name">
-                                                <?php echo esc_html($client->browser_name); ?>
-                                                <?php if (!empty($client->browser_version)) : ?>
-                                                    <?php echo esc_html($client->browser_version); ?>
-                                                <?php endif; ?>
-                                            </div>
-                                        <?php endif; ?>
-                                    </div>
-                                </td>
-                                
-                                <td class="client-last-seen">
-                                    <?php echo esc_html(human_time_diff(strtotime($client->last_seen), current_time('timestamp'))); ?> ago
-                                </td>
-                                
-                                <td class="client-actions">
-                                    <div class="action-buttons">
-                                        <button class="button button-small button-primary view-details" 
-                                                data-client-id="<?php echo esc_attr($client->client_id); ?>">
-                                            📊 Details
-                                        </button>
-                                        
-                                        <button class="button button-small button-ban ban-client" 
-                                                data-client-id="<?php echo esc_attr($client->client_id); ?>"
-                                                data-client-ip="<?php echo esc_attr($client->client_ip); ?>">
-                                            🚫 Ban
-                                        </button>
-                                        
-                                        <?php if ($is_banned) : ?>
-                                            <form method="post" style="display: inline;">
-                                                <?php wp_nonce_field('arcanov_security_client_action'); ?>
-                                                <input type="hidden" name="client_id" value="<?php echo esc_attr($client->client_id); ?>">
-                                                <button type="submit" name="unban_client" class="button button-small button-secondary">
-                                                    🔓 Unban
-                                                </button>
-                                            </form>
-                                        <?php endif; ?>
-                                        
-                                        <?php if (!$is_whitelisted) : ?>
-                                            <form method="post" style="display: inline;">
-                                                <?php wp_nonce_field('arcanov_security_client_action'); ?>
-                                                <input type="hidden" name="client_ip" value="<?php echo esc_attr($client->client_ip); ?>">
-                                                <input type="hidden" name="client_id" value="<?php echo esc_attr($client->client_id); ?>">
-                                                <button type="submit" name="add_to_whitelist" class="button button-small">
-                                                    ✅ Whitelist
-                                                </button>
-                                            </form>
-                                        <?php endif; ?>
-                                    </div>
+                    </thead>
+                    <tbody>
+                        <?php if (empty($clients)) : ?>
+                            <tr>
+                                <td colspan="9" class="no-clients">
+                                    <span class="dashicons dashicons-search"></span>
+                                    <p>No clients found matching your filters.</p>
                                 </td>
                             </tr>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </tbody>
-            </table>
-            
+                        <?php else : ?>
+                            <?php foreach ($clients as $client) : ?>
+                                <?php
+                                // Determine status - include all ban types
+                                $is_banned = !empty($client->ban_level) || $client->ban_type === 'permanent' || !empty($client->block_type);
+                                
+                                // error_log('DEBUG Client object' . print_r($client, true));
+
+                                // Enhanced whitelist checking - check all types
+                                $is_ip_whitelisted = !empty($client->is_whitelisted);
+                                $is_fingerprint_whitelisted = !empty($client->is_fingerprint_whitelisted);
+                                
+                                // ANY type of whitelist counts as whitelisted
+                                $is_whitelisted = $is_ip_whitelisted || $is_fingerprint_whitelisted;
+                                
+                                // Check actual verification status from database column
+                                $is_verified = !empty($client->is_verified);
+                                
+                                // NEW: Calculate additional stats
+                                $client->max_hits_per_minute = calculate_max_hits_per_minute($client->client_id);  
+                                $client->time_to_decay = $is_banned ? calculate_time_to_decay($client) : null;
+                                
+                                // Check for bans affecting this client (IP/client) 
+                                $affecting_ban = check_full_ban_for_client($client);
+                                $is_affected_by_ban = $affecting_ban !== null;
+                                
+                                // Enhanced status logic with ban scope display
+                                if ($is_banned || $is_affected_by_ban) {
+                                    $ban_info = '';
+                                    
+                                    // Determine which ban to show (direct client ban has priority)
+                                    $display_ban = $is_banned ? $client : $affecting_ban;
+                                    
+                                    // Check if it's a full ban 
+                                    if ($display_ban->block_type === 'full') {
+                                        $status_class = 'full-banned';
+                                        $status_icon = '🔒';
+                                        $ban_info = 'FULL BAN';
+                                    } else {
+                                        $status_class = 'banned';
+                                        $status_icon = '🚫';
+                                        $ban_info = 'BANNED';
+                                    }
+                                    
+                                    // Determine what type of ban to display
+                                    $primary_ban = null;
+                                    $display_scope = null;
+                                    $display_value = null;
+                                    
+                                    if ($is_banned && $client->ban_scope && $client->banned_value) {
+                                        // Direct ban - check if it matches client or is scope-based
+                                        $primary_ban = $client;
+                                        if ($client->ban_scope === 'client' && $client->banned_value === $client->client_id) {
+                                            // True client ban
+                                            $display_scope = 'client';
+                                            $display_value = $client->client_id;
+                                        } else {
+                                            // Scope ban IP that this client is caught by
+                                            $display_scope = $client->ban_scope;
+                                            $display_value = $client->banned_value;
+                                        }
+                                    } elseif ($is_affected_by_ban) {
+                                        // Indirect ban via IP
+                                        $primary_ban = $affecting_ban;
+                                        $display_scope = $affecting_ban->ban_scope;
+                                        $display_value = $affecting_ban->banned_value;
+                                    }
+                                    
+                                    // Show appropriate ban information
+                                    if ($primary_ban->block_type === 'full') {
+                                        $ban_info .= ' (';
+                                        switch ($display_scope) {
+                                            case 'ip':
+                                                $ban_info .= 'IP: ' . substr($display_value, 0, 15);
+                                                break;
+                                            default:
+                                                $ban_info .= 'Client';
+                                                break;
+                                        }
+                                        $ban_info .= ')';
+                                        $status_text = $ban_info;
+                                    } else {
+                                        // For endpoint bans, show scope info or level
+                                        if ($display_scope === 'client') {
+                                            $status_text = 'Level ' . ($primary_ban->ban_level ?? $client->ban_level) . ' Ban';
+                                        } else {
+                                            // IP ban - show scope
+                                            $ban_info .= ' (IP: ' . substr($display_value, 0, 15) . ')';
+                                            $status_text = $ban_info;
+                                        }
+                                    }
+                                    
+                                    // Show if banned client is also whitelisted (unusual situation)
+                                    if ($is_whitelisted) {
+                                        if ($is_search_bot) {
+                                            $status_text .= ' (Whitelisted Search Bot)';
+                                        } elseif ($is_fingerprint_whitelisted) {
+                                            $status_text .= ' (Whitelisted User)';
+                                        } elseif ($is_ip_whitelisted) {
+                                            $status_text .= ' (Whitelisted IP)';
+                                        }
+                                        $status_class .= ' whitelisted-banned';
+                                    }
+                                } elseif ($is_whitelisted) {
+                                    $status_class = 'whitelisted';
+                                    $status_icon = '✅';
+                                    
+                                    // Determine specific whitelist type with priority order
+                                    if ($is_search_bot) {
+                                        $status_text = 'Whitelisted Search Bot';
+                                        $status_icon = '🔍';
+                                        $status_class .= ' search-bot';
+                                    } elseif ($is_fingerprint_whitelisted) {
+                                        $status_text = 'Whitelisted User';
+                                        $status_icon = '👤';
+                                        $status_class .= ' user';
+                                    } elseif ($is_ip_whitelisted) {
+                                        $status_text = 'Whitelisted IP';
+                                        $status_icon = '🌐';
+                                        $status_class .= ' ip';
+                                    }
+                                } else {
+                                    $status_class = 'clean';
+                                    $status_text = 'Clean';
+                                    $status_icon = '🟢';
+                                }
+                                ?>
+                                <tr class="client-row <?php echo esc_attr($status_class); ?>">
+                                    <td class="client-record-id">
+                                        <strong>#<?php echo esc_html($client->record_id); ?></strong>
+                                        <?php if ($client->session_id): ?>
+                                            <div class="session-info">
+                                                <small>Session: <code><?php echo esc_html(substr($client->session_id, 0, 8)); ?>...</code></small>
+                                            </div>
+                                        <?php else: ?>
+                                            <div class="session-info">
+                                                <small style="color: #d63638;">No session</small>
+                                            </div>
+                                        <?php endif; ?>
+                                    </td>
+                                    
+                                    <td class="client-fingerprint">
+                                        <code><?php echo esc_html(substr($client->client_id, 0, 16)); ?>...</code>
+                                        <div class="client-meta">
+                                            <small>First seen: <?php echo esc_html(date('M j, Y H:i', strtotime($client->first_seen))); ?></small>
+                                        </div>
+                                    </td>
+                                    
+                                    <td class="client-ip">
+                                        <code><?php echo esc_html($client->client_ip); ?></code>
+                                    </td>
+                                    
+                                    <td class="client-status">
+                                        <span class="status-badge <?php echo esc_attr($status_class); ?>">
+                                            <?php echo $status_icon; ?> <?php echo esc_html($status_text); ?>
+                                        </span>
+                                        
+                                        <?php 
+                                        // Show ban timer for ANY active ban (client/IP)
+                                        $timer_expires_at = null;
+                                        $timer_ban_scope = null;
+                                        
+                                        if ($is_banned && $client->ban_expires_at) {
+                                            // Direct client ban
+                                            $timer_expires_at = $client->ban_expires_at;
+                                            $timer_ban_scope = 'client';
+                                        } elseif ($is_affected_by_ban && $affecting_ban && $affecting_ban->expires_at) {
+                                            // IP ban affecting this client
+                                            $timer_expires_at = $affecting_ban->expires_at;
+                                            $timer_ban_scope = $affecting_ban->ban_scope;
+                                        }
+                                        
+                                        if ($timer_expires_at) :
+                                        ?>
+                                            <div class="ban-timer">
+                                                <?php
+                                                $expires = strtotime($timer_expires_at);
+                                                $now = current_time('timestamp');
+                                                if ($expires > $now) {
+                                                    $time_left = human_time_diff($now, $expires);
+                                                    $scope_label = ucfirst($timer_ban_scope);
+                                                    if ($timer_ban_scope === 'client') {
+                                                        echo '<small>' . esc_html($time_left . ' left') . '</small>';
+                                                    } else {
+                                                        echo '<small>' . esc_html($time_left . ' left (' . $scope_label . ' ban)') . '</small>';
+                                                    }
+                                                }
+                                                ?>
+                                            </div>
+                                        <?php endif; ?>
+                                    </td>
+                                    
+                                    <td class="client-verification">
+                                        <?php if ($is_verified) : ?>
+                                            <span class="verification-badge verified">✓ Verified</span>
+                                        <?php else : ?>
+                                            <span class="verification-badge unverified">⚠ Unverified</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    
+                                    <td class="client-activity">
+                                        <div class="activity-summary">
+                                            <div class="activity-row">
+                                                <strong><?php echo number_format($client->request_count); ?></strong> total requests
+                                            </div>
+                                            <div class="activity-row">
+                                                <small><?php echo number_format($client->recent_events); ?> recent events</small>
+                                            </div>
+                                            <div class="activity-row max-hits">
+                                                <small title="Maximum requests per minute (last <?php echo $log_retention_days; ?> days)">
+                                                    <strong><?php echo number_format($client->max_hits_per_minute); ?></strong> / min peak
+                                                </small>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    
+                                    <td class="client-decay">
+                                        <?php if ($is_banned && $client->time_to_decay !== null) : ?>
+                                            <div class="decay-timer">
+                                                <?php if ($client->time_to_decay > 0) : ?>
+                                                    <?php
+                                                    $decay_time = $client->time_to_decay;
+                                                    if ($decay_time < 3600) {
+                                                        // Less than 1 hour - show minutes
+                                                        $minutes = ceil($decay_time / 60);
+                                                        echo '<span class="decay-countdown">' . $minutes . 'm</span>';
+                                                        echo '<small> to Level ' . max(1, $client->ban_level - 1) . '</small>';
+                                                    } elseif ($decay_time < 86400) {
+                                                        // Less than 24 hours - show hours  
+                                                        $hours = ceil($decay_time / 3600);
+                                                        echo '<span class="decay-countdown">' . $hours . 'h</span>';
+                                                        echo '<small> to Level ' . max(1, $client->ban_level - 1) . '</small>';
+                                                    } else {
+                                                        // 24+ hours - show days
+                                                        $days = ceil($decay_time / 86400);
+                                                        echo '<span class="decay-countdown">' . $days . 'd</span>';
+                                                        echo '<small> to Level ' . max(1, $client->ban_level - 1) . '</small>';
+                                                    }
+                                                    ?>
+                                                <?php else : ?>
+                                                    <span class="decay-ready">Ready to decay!</span>
+                                                    <small>to Level <?php echo max(1, $client->ban_level - 1); ?></small>
+                                                <?php endif; ?>
+                                            </div>
+                                        <?php elseif ($client->ban_level >= Arcanov_Security_IP_Blocker::get_max_level()) : ?>
+                                            <span class="no-decay">No decay</span>
+                                            <small>Permanent</small>
+                                        <?php else : ?>
+                                            <span class="no-ban">No ban</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    
+                                    <td class="client-domain">
+                                        <div class="domain-info">
+                                            <div class="dns-lookup" data-ip="<?php echo esc_attr($client->client_ip); ?>">
+                                                <button class="button button-small dns-lookup__button">Request for a Domain</button>
+                                                <small class="dns-loading" style="display:none; color: #666;">Loading DNS...</small>
+                                                <small class="dns-result" style="display:none; color: #444;"></small>
+                                            </div>
+                                            
+                                            <?php if ($client->domain) : ?>
+                                                <div class="domain-main">
+                                                    <strong><?php echo esc_html($client->domain); ?></strong>
+                                                </div>
+                                            <?php endif; ?>
+
+                                            <?php if (!$is_verified && ($client->target_endpoint || $client->user_agent)) : ?>
+                                                <div class="bot-details">
+                                                    <?php if ($client->target_endpoint) : ?>
+                                                        <div class="detail-item">
+                                                            <small><strong>Target:</strong> <?php echo esc_html($client->target_endpoint); ?></small>
+                                                        </div>
+                                                    <?php endif; ?>
+                                                    
+                                                    <?php 
+                                                    // Show user-agent from fingerprint_data
+                                                    if (!empty($client->user_agent_display)) : ?>
+                                                        <div class="detail-item">
+                                                            <small title="<?php echo esc_attr($client->user_agent_display); ?>">
+                                                                <strong>UA:</strong> <?php echo esc_html($client->user_agent_display); ?>
+                                                            </small>
+                                                        </div>
+                                                    <?php endif; ?>
+                                                </div>
+                                                <?php elseif ($is_verified) : ?>
+                                                <small class="verified-note">✓ Verified Browser</small>
+                                            <?php endif; ?>
+                                            <?php if (!empty($client->browser_name)) : ?>
+                                                <div class="browser-name">
+                                                    <?php echo esc_html($client->browser_name); ?>
+                                                    <?php if (!empty($client->browser_version)) : ?>
+                                                        <?php echo esc_html($client->browser_version); ?>
+                                                    <?php endif; ?>
+                                                </div>
+                                            <?php endif; ?>
+                                        </div>
+                                    </td>
+                                    
+                                    <td class="client-last-seen">
+                                        <?php echo esc_html(human_time_diff(strtotime($client->last_seen), current_time('timestamp'))); ?> ago
+                                    </td>
+                                    
+                                    <td class="client-actions">
+                                        <div class="action-buttons">
+                                            <button class="button button-small button-primary view-details" 
+                                                    data-client-id="<?php echo esc_attr($client->client_id); ?>">
+                                                📊 Details
+                                            </button>
+                                            
+                                            <button class="button button-small button-ban ban-client" 
+                                                    data-client-id="<?php echo esc_attr($client->client_id); ?>"
+                                                    data-client-ip="<?php echo esc_attr($client->client_ip); ?>">
+                                                🚫 Ban
+                                            </button>
+                                            
+                                            <?php if ($is_banned) : ?>
+                                                <form method="post" style="display: inline;">
+                                                    <?php wp_nonce_field('arcanov_security_client_action'); ?>
+                                                    <input type="hidden" name="client_id" value="<?php echo esc_attr($client->client_id); ?>">
+                                                    <button type="submit" name="unban_client" class="button button-small button-secondary">
+                                                        🔓 Unban
+                                                    </button>
+                                                </form>
+                                            <?php endif; ?>
+                                            
+                                            <?php if (!$is_whitelisted) : ?>
+                                                <form method="post" style="display: inline;">
+                                                    <?php wp_nonce_field('arcanov_security_client_action'); ?>
+                                                    <input type="hidden" name="client_ip" value="<?php echo esc_attr($client->client_ip); ?>">
+                                                    <input type="hidden" name="client_id" value="<?php echo esc_attr($client->client_id); ?>">
+                                                    <button type="submit" name="add_to_whitelist" class="button button-small">
+                                                        ✅ Whitelist
+                                                    </button>
+                                                </form>
+                                            <?php endif; ?>
+                                        </div>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </tbody>
+                </table>  
+            </div>
+
             <!-- Pagination Controls (Bottom) -->
             <?php if ($total_pages > 1): ?>
-            <div class="pagination-controls">
-                <?php
-                // Previous page
-                if ($current_page > 1): ?>
-                    <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => $current_page - 1])); ?>" class="button button-secondary">‹ Previous</a>
-                <?php endif; ?>
-                
-                <?php
-                // Page numbers (simplified for bottom)
-                $start_page = max(1, $current_page - 2);
-                $end_page = min($total_pages, $current_page + 2);
-                
-                for ($i = $start_page; $i <= $end_page; $i++): ?>
-                    <?php if ($i == $current_page): ?>
-                        <span class="button button-primary"><?php echo $i; ?></span>
-                    <?php else: ?>
-                        <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => $i])); ?>" class="button button-secondary"><?php echo $i; ?></a>
+            <div class="pagination-module pagination-module--center">
+                <div class="pagination-controls">
+                    <?php
+                    // Previous page
+                    if ($current_page > 1): ?>
+                        <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => $current_page - 1])); ?>" class="button button-secondary">‹ Previous</a>
                     <?php endif; ?>
-                <?php endfor; ?>
-                
-                <?php
-                // Next page  
-                if ($current_page < $total_pages): ?>
-                    <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => $current_page + 1])); ?>" class="button button-secondary">Next ›</a>
-                <?php endif; ?>
-                
-                <span class="pagination-page-info">
-                    Page <?php echo $current_page; ?> of <?php echo $total_pages; ?>
-                </span>
+                    
+                    <?php
+                    // Page numbers (simplified for bottom)
+                    $start_page = max(1, $current_page - 2);
+                    $end_page = min($total_pages, $current_page + 2);
+                    
+                    for ($i = $start_page; $i <= $end_page; $i++): ?>
+                        <?php if ($i == $current_page): ?>
+                            <span class="button button-primary"><?php echo $i; ?></span>
+                        <?php else: ?>
+                            <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => $i])); ?>" class="button button-secondary"><?php echo $i; ?></a>
+                        <?php endif; ?>
+                    <?php endfor; ?>
+                    
+                    <?php
+                    // Next page  
+                    if ($current_page < $total_pages): ?>
+                        <a href="?<?php echo http_build_query(array_merge($_GET, ['paged' => $current_page + 1])); ?>" class="button button-secondary">Next ›</a>
+                    <?php endif; ?>
+                    
+                    <span class="pagination-page-info">
+                        Page <?php echo $current_page; ?> of <?php echo $total_pages; ?>
+                    </span>
+                </div>
             </div>
             <?php endif; ?>
         </div>
