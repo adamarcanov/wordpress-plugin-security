@@ -83,6 +83,8 @@ class Arcanov_Security_Unified_Protector {
     public static function protect_direct_posts() {
         // Only for POST requests to WordPress (not admin, not REST, not AJAX)
         $request_uri = $_SERVER['REQUEST_URI'] ?? '/';
+
+        // error_log('DIRECT POST Protection triggered for URI: ' . $request_uri);
         
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && 
             !is_admin() && 
@@ -240,7 +242,7 @@ class Arcanov_Security_Unified_Protector {
             '/robots\.txt',
             '/sitemap',
             '/wp-content/uploads/',
-            '/wp-content/themes/.*\.(css|js|png|jpg|jpeg|gif|svg|woff|woff2|ttf|eot)$',
+            '/wp-content/themes/.*\.(css|js|png|jpg|jpeg|gif|svg|webp|avif|mp4|webm|woff|woff2|otf|ttf|eot)$',
             '/wp-includes/.*\.(css|js|png|jpg|jpeg|gif|svg)$',
             '/wp-admin/.*\.(css|js|png|jpg|jpeg|gif|svg)$',
             '/\.well-known/',

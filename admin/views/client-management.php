@@ -558,6 +558,8 @@ $stats = [
                             // Determine status - include all ban types
                             $is_banned = !empty($client->ban_level) || $client->ban_type === 'permanent' || !empty($client->block_type);
                             
+                            // error_log('DEBUG Client object' . print_r($client, true));
+
                             // Enhanced whitelist checking - check all types
                             $is_ip_whitelisted = !empty($client->is_whitelisted);
                             $is_fingerprint_whitelisted = !empty($client->is_fingerprint_whitelisted);
