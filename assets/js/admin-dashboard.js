@@ -153,6 +153,7 @@
                             $button.hide();
                             $result.text(response.data.domain).show();
                         } else {
+                            $button.hide();
                             $loading.text('DNS not available').css('color', '#999');
                         }
                     },
