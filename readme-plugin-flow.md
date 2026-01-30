@@ -107,11 +107,14 @@ User can now submit forms with complete security validation.
 - **Unverified clients blocked** (no fingerprint = no access)
 - Only fingerprint handshake allowed for unverified
 
-### Layer 1: IP/Fingerprint Blocker 
-- **Progressive decay system** with ban ladder
-- **6 levels:** 2min → 5min → 15min → 3hrs → 24hrs → 30days → **permanent**
-- **Smart escalation:** Security threats (SQL injection, XSS) = immediate Level 7 (permanent)
-- **Decay logic:** Security threats = 24h decay, performance issues = 2x ban duration decay
+### Layer 1: IP/Fingerprint Blocker
+- **Progressive decay system** with dynamic level calculation (no cron required)
+- **7 levels:** 2min → 5min → 15min → 3hrs → 24hrs → 30days → **permanent**
+- **Smart escalation:** Security threats (SQL injection, XSS) start at Level 7 (permanent)
+- **Dynamic decay:** Each level has its own decay time calculated in real-time
+  - **Security threats:** 24h per level (constant for severity)
+  - **Performance issues:** 2x ban duration of that specific level
+  - Example: Level 3→2: 30min, Level 2→1: 10min, Level 1→0: 4min
 
 ### Layer 2: Rate Limiter
 - **Grace period:** 60 requests for new clients
@@ -173,9 +176,13 @@ Admin Panel → Client Management → Ban Button → Modal Selection → Databas
 ### **Ban Scopes**
 ```
 CLIENT   → Fingerprint hash (device-specific)
-IP       → IP address (affects all devices from IP)  
-DOMAIN   → Domain name (affects all requests from domain)
+IP       → IP address (affects all devices from IP)
 ```
+
+**Note on Domain Bans:**
+- Domain resolution removed from automatic ban system (performance/security)
+- Optional manual DNS lookup available in Client Management panel
+- Use IP bans for network-level blocking instead
 
 ### **Ban Types**
 ```
@@ -214,7 +221,6 @@ Request → emergency_full_block() [Priority 1] → 403 Die
 ```php
 // Client Management shows ban status for all matching clients
 IP Ban → All clients from that IP show "🚫 BANNED (IP: 192.168.1.100)"
-Domain Ban → All clients from domain show "🚫 BANNED (Domain: evil.com)"
 Client Ban → Specific client shows "🚫 Level X Ban"
 ```
 
@@ -235,12 +241,16 @@ Client Ban → Specific client shows "🚫 Level X Ban"
 ### **Manual Ban Database Schema**
 ```sql
 wp_arcanov_security_bans:
-  - ban_scope: 'client' | 'ip' | 'domain'
-  - banned_value: fingerprint | IP | domain (what's actually banned)
-  - block_type: 'endpoint' | 'full' 
-  - client_id: fingerprint | NULL (for IP/domain bans)
-  - user_agent: admin/attacker user agent (for analysis)
-  - created_by: admin user ID (audit trail)
+  - ban_scope: 'client' | 'ip'
+  - banned_value: fingerprint | IP (what's actually banned)
+  - block_type: 'endpoint' | 'full'
+  - ban_level: 1-7 (progressive ladder)
+  - created_at: DATETIME (for decay calculation)
+  - expires_at: DATETIME | NULL (NULL = permanent)
+  - reason: VARCHAR (why banned - used for decay rules)
+  - client_id: fingerprint | NULL (for IP bans)
+  - user_agent: VARCHAR (for analysis)
+  - created_by: BIGINT (admin user ID for audit trail)
 ```
 
 ### **Priority & Enforcement**
@@ -336,36 +346,169 @@ DELETE bans WHERE expired AND age > 90 days
 
 ## 📈 Ban System Architecture
 
-### **Progressive Decay System**
+### **Dynamic Progressive Decay System (No Cron Required)**
 ```
-Strike → Calculate Level → Apply Ban → Wait → Decay → Lower Level
+Strike → Calculate Current Level → Apply New Ban → Real-time Decay → Lower Level
+```
+
+### **Core Innovation: Real-Time Level Calculation**
+The system calculates the **current effective ban level** dynamically based on:
+- Original ban level stored in database
+- Time elapsed since ban creation
+- Threat type (security vs performance)
+- Ban ladder durations for each specific level
+
+**Key Benefits:**
+- ✅ No cron jobs needed - decay calculated on-demand
+- ✅ Accurate to the second - no delays in level reduction
+- ✅ Level-specific decay times - each level has unique decay period
+- ✅ Persistent history - original ban data preserved for calculation
+
+### **Ban Level Calculator** (`class-ban-level-calculator.php`)
+```php
+// Real-time calculation of current ban level
+Arcanov_Security_Ban_Level_Calculator::get_current_level($ban_data)
+  → Returns: 0-7 (current level with decay applied)
+
+// Time until next decay step
+Arcanov_Security_Ban_Level_Calculator::get_time_to_next_decay($ban_data)
+  → Returns: seconds until next level reduction | null if permanent
 ```
 
 ### **Starting Levels by Threat Type**
 ```php
 'rate_limit_exceeded'    => 1  // Performance issues
-'csrf_validation_failed' => 1  // Form problems  
+'csrf_validation_failed' => 1  // Form problems
 'honeypot_filled'        => 2  // Bot detection
 'timing_too_fast'        => 1  // Speed violations
 'threat_detected'        => 7  // Security attacks → PERMANENT
 'sql_injection'          => 7  // Critical threats → PERMANENT
+'xss_attempt'            => 7  // Critical threats → PERMANENT
+'path_traversal'         => 7  // Critical threats → PERMANENT
+'command_injection'      => 7  // Critical threats → PERMANENT
 ```
 
 ### **Ban Ladder** (Single source of truth: Settings Manager)
 ```
-Level 1: 2 minutes
-Level 2: 5 minutes  
-Level 3: 15 minutes
-Level 4: 3 hours
-Level 5: 24 hours
-Level 6: 30 days
-Level 7: PERMANENT (null duration)
+Level 1: 120 seconds    (2 minutes)   → Decay: 240s (4 min)
+Level 2: 300 seconds    (5 minutes)   → Decay: 600s (10 min)
+Level 3: 900 seconds    (15 minutes)  → Decay: 1800s (30 min)
+Level 4: 10800 seconds  (3 hours)     → Decay: 21600s (6 hours)
+Level 5: 86400 seconds  (24 hours)    → Decay: 172800s (2 days)
+Level 6: 2592000 sec    (30 days)     → Decay: 5184000s (60 days)
+Level 7: NULL           (PERMANENT)   → Decay: NEVER
 ```
 
-### **Decay Calculation**
-- **Security threats:** Fixed 24-hour decay period
-- **Performance issues:** 2x ban duration decay period
-- **Rate limits preserved** for banned clients (integrity protection)
+### **Decay Rules by Threat Type**
+
+#### **Security Threats (Critical):**
+- SQL injection, XSS, Path traversal, Command injection, Threat detected
+- **Decay Time: Fixed 24 hours per level** (constant for severity)
+- Example timeline:
+  ```
+  Level 6 → Level 5: 24 hours
+  Level 5 → Level 4: 24 hours
+  Level 4 → Level 3: 24 hours
+  (continues at 24h per level)
+  ```
+
+#### **Performance Issues (Non-Critical):**
+- Rate limit, CSRF failed, Honeypot, Timing violations
+- **Decay Time: 2× ban duration of that specific level**
+- Example timeline for Level 3 ban:
+  ```
+  t=0:     Ban Level 3 created (ban expires in 15 min)
+  t=30m:   Level 3 → Level 2 (2 × 15min = 30min decay)
+  t=40m:   Level 2 → Level 1 (2 × 5min = 10min decay)
+  t=44m:   Level 1 → Level 0 (2 × 2min = 4min decay)
+  t=44m+:  Fully cleared (current_ban_level = 0)
+  ```
+
+### **How Dynamic Decay Works**
+
+#### **Step 1: Store Ban in Database**
+```php
+// When strike occurs, store original ban level
+INSERT INTO wp_arcanov_security_bans (
+    client_id,
+    ban_level = 3,              // Original level
+    created_at = '2024-01-15 10:00:00',
+    reason = 'rate_limit_exceeded',
+    expires_at = '2024-01-15 10:15:00'
+)
+```
+
+#### **Step 2: Real-Time Level Calculation**
+```php
+// Calculate current level whenever needed (admin panel, new strike, etc.)
+$current_level = Ban_Level_Calculator::get_current_level($ban_data);
+
+// Internal calculation:
+1. Start at original_ban_level = 3
+2. Calculate decay time for Level 3: 900s × 2 = 1800s (30 min)
+3. Time since ban: 2500s (41 min 40s)
+4. Level 3 decayed? YES (2500s > 1800s) → Now Level 2
+5. Calculate decay time for Level 2: 300s × 2 = 600s (10 min)
+6. Total time to reach Level 2: 1800s + 600s = 2400s
+7. Level 2 decayed? YES (2500s > 2400s) → Now Level 1
+8. Calculate decay time for Level 1: 120s × 2 = 240s (4 min)
+9. Total time to reach Level 1: 2400s + 240s = 2640s
+10. Level 1 decayed? NO (2500s < 2640s) → Stay at Level 1
+11. Return: current_level = 1 ✅
+```
+
+#### **Step 3: Calculate Time to Next Decay**
+```php
+$time_remaining = Ban_Level_Calculator::get_time_to_next_decay($ban_data);
+
+// For current_level = 1 at t=2500s:
+1. Time accumulated from Level 3→2→1: 1800s + 600s = 2400s
+2. Decay time for current Level 1: 240s
+3. Total time to next decay: 2400s + 240s = 2640s
+4. Time remaining: 2640s - 2500s = 140s (2 min 20s)
+5. Return: 140 seconds ✅
+```
+
+#### **Step 4: Apply to New Strike**
+```php
+// When client gets new strike during decay period
+$current_level = Ban_Level_Calculator::get_current_level($last_ban);
+// Returns: 1 (not 3!) because decay already applied
+
+// Escalate from current level
+$new_level = $current_level + 1; // 1 + 1 = 2
+
+// Store new ban with escalated level
+INSERT INTO bans (ban_level = 2, created_at = NOW(), ...)
+```
+
+### **Level 7 (Permanent) - No Decay**
+```php
+// Permanent bans never decay
+if ($original_ban_level >= 7) {
+    return 7; // Always returns 7, no decay calculation
+}
+
+// Time to decay returns null for permanent
+if ($current_level >= 7) {
+    return null; // No decay time available
+}
+```
+
+### **Admin Panel Display**
+```php
+// Client Management shows real-time status
+- Status: "Clean" (ban expired) or "Level X Ban" (still active)
+- Time to Decay: "15m to Level 2" or "2h 20m to Clear"
+- Current Level: Calculated dynamically, not from database
+- Original Level: Stored in database for history
+```
+
+### **Database Efficiency**
+- **Bans table:** Stores original ban data (never modified)
+- **No updates needed:** Decay calculated on-demand from original data
+- **History preserved:** Can always see when ban was created and at what level
+- **Cleanup:** Expired bans deleted after 90 days (for storage efficiency)
 
 ---
 
@@ -518,14 +661,7 @@ WHERE ban_scope = 'ip' AND banned_value = '192.168.1.100'
 - ⚡ **Immediate blocking** - fastest response
 - 🔒 **No fingerprint required** - blocks before verification
 - 🎯 **Network-level protection** - entire IP ranges
-
-#### **Domain Bans (Early Check):**
-```sql
-WHERE ban_scope = 'domain' AND banned_value = 'suspicious-domain.com'
-```
-- 🌐 **ISP/Organization blocking** - ban entire providers
-- 📡 **Reverse DNS based** - gethostbyaddr() resolution
-- 🏢 **Corporate/datacenter blocking** - hosting providers
+- 💪 **Recommended for network threats** - use instead of domain bans
 
 #### **Client Fingerprint Bans (Post-Verification):**
 ```sql
@@ -535,19 +671,25 @@ WHERE ban_scope = 'client' AND banned_value = '68151ea9cb14b453...'
 - ✅ **After verification** - requires completed handshake
 - 💯 **Highest precision** - unique browser/device identification
 
+#### **Domain Resolution (Optional Manual Feature):**
+- 🔍 **Available in Client Management** - on-demand DNS lookup button
+- ⚠️ **Not used for automatic banning** - performance/security concerns
+- 📊 **Analysis only** - helps identify ISP/organization
+- 💡 **Use IP bans instead** - for blocking entire networks/providers
+
 ### **Request Flow with Split Bans:**
 
 ```
 1. Request Arrival
    ↓
 2. emergency_full_block() → is_full_banned_early()
-   ↓ (Check IP + Domain bans only)
+   ↓ (Check IP bans only - fast network-level block)
 3. If not banned: Proceed with fingerprint verification
    ↓
 4. Fingerprint generation → Cookie creation → Session assignment
    ↓
 5. handle_handshake_ready() → is_full_banned_fingerprint()
-   ↓ (Check client fingerprint bans)
+   ↓ (Check client fingerprint bans - device-level block)
 6. If not banned: Complete handshake success
    ↓
 7. Normal request processing
@@ -563,25 +705,20 @@ WHERE ban_scope = 'client' AND banned_value = '68151ea9cb14b453...'
 
 ### **Ban Triggers by Scope:**
 
-#### **IP Ban Triggers (Early Check):**
+#### **IP Ban Triggers (Manual - Admin Panel):**
 ```php
-// Network-level threats - immediate blocking
-'ddos_detected', 'rate_limit_severe', 'malicious_ip_reputation'
-'datacenter_abuse', 'proxy_detected', 'tor_exit_node'
+// Network-level threats - for manual IP blocking
+'repeated_attacks_from_ip', 'datacenter_abuse', 'proxy_detected'
+'malicious_ip_reputation', 'tor_exit_node', 'vpn_abuse'
+'entire_subnet_blocking', 'organization_policy_violation'
 ```
 
-#### **Domain Ban Triggers (Early Check):**  
+#### **Client Fingerprint Ban Triggers (Automatic):**
 ```php
-// ISP/Organization-level threats
-'hosting_provider_abuse', 'suspicious_domain_reputation'
-'corporate_policy_violation', 'datacenter_mass_violations'
-```
-
-#### **Client Fingerprint Ban Triggers (Post-Verification):**
-```php
-// Device/browser-specific threats - precise targeting
+// Device/browser-specific threats - automatic progressive bans
 'threat_detected', 'sql_injection', 'xss_attempt', 'path_traversal'
-'behavioral_suspicious', 'honeypot_filled', 'csrf_failed_repeatedly'
+'command_injection', 'behavioral_suspicious', 'honeypot_filled'
+'csrf_failed_repeatedly', 'rate_limit_exceeded', 'timing_too_fast'
 'device_fingerprint_spoofing', 'session_hijacking_attempt'
 ```
 
@@ -604,10 +741,10 @@ Level 7: Permanent Ban (security threats)
 ```
 
 ### **Search Bot Protection:**
-- ✅ **Verified Crawlers** - Complete bypass via reverse DNS verification
-- ✅ **Legitimate Traffic** - Google, Bing, Yandex automatically whitelisted
+- ✅ **Verified Crawlers** - Complete bypass for legitimate search engines
+- ✅ **Whitelist-Based** - Google, Bing, Yandex automatically whitelisted by User-Agent
 - ❌ **Fake Crawlers** - Spoofed user-agents still get banned if they violate rules
-- 🔍 **DNS Verification** - `gethostbyaddr()` + `gethostbyname()` double-check
+- 🔍 **Manual Verification** - Optional DNS lookup available in Client Management panel
 
 ---
 
@@ -686,13 +823,15 @@ Level 7: Permanent Ban (security threats)
 
 ### **Current Protection Coverage**
 - ✅ **8 Security Layers** + Universal request tracking
-- ✅ **7-Level Progressive Ban System** with smart decay
+- ✅ **7-Level Progressive Ban System** with real-time dynamic decay (no cron)
+- ✅ **Level-Specific Decay Times** (each level has unique decay period)
 - ✅ **Two-Tier Log Management** (noise vs security)
 - ✅ **Multi-Channel Protection** (REST, AJAX, Forms, Admin, GET)
-- ✅ **Smart Whitelist System** (IP, Domain, Fingerprint, Search Bots)
+- ✅ **Smart Whitelist System** (IP, Fingerprint, Search Bots)
 - ✅ **Real-time Client Dashboard** with advanced filtering
+- ✅ **Optional DNS Lookup** (manual, on-demand in admin panel)
 - ✅ **Single Configuration Source** (zero conflicts)
-- ✅ **Performance Optimized** (lightweight GET tracking)
+- ✅ **Performance Optimized** (lightweight GET tracking, no automatic DNS)
 - ✅ **Future Analytics Ready** (expansion hook prepared)
 
 ### **Database Efficiency**

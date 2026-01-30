@@ -272,8 +272,15 @@ $clients_query = "
         END) as access_channel,
         MAX(l.user_agent) as user_agent
     FROM {$wpdb->prefix}arcanov_security_fingerprints f
-    LEFT JOIN {$wpdb->prefix}arcanov_security_bans b ON f.fingerprint_hash = b.client_id 
-        AND (b.expires_at IS NULL OR b.expires_at > %s)
+    LEFT JOIN (
+        SELECT b1.*
+        FROM {$wpdb->prefix}arcanov_security_bans b1
+        INNER JOIN (
+            SELECT client_id, MAX(created_at) as max_created_at
+            FROM {$wpdb->prefix}arcanov_security_bans
+            GROUP BY client_id
+        ) b2 ON b1.client_id = b2.client_id AND b1.created_at = b2.max_created_at
+    ) b ON f.fingerprint_hash = b.client_id
     LEFT JOIN {$wpdb->prefix}arcanov_security_whitelist w ON f.client_ip = w.whitelist_value AND w.whitelist_type = 'ip'
     LEFT JOIN {$wpdb->prefix}arcanov_security_whitelist wf ON f.fingerprint_hash = wf.whitelist_value AND wf.whitelist_type = 'fingerprint'
     LEFT JOIN {$wpdb->prefix}arcanov_security_log l ON f.fingerprint_hash = l.client_id
@@ -284,7 +291,7 @@ $clients_query = "
 ";
 
 $current_time = current_time('mysql');
-$all_params = array_merge([$current_time, $log_retention_days, $current_time], $query_params, [$per_page, $offset]);
+$all_params = array_merge([$current_time, $log_retention_days], $query_params, [$per_page, $offset]);
 
 $clients = $wpdb->get_results($wpdb->prepare($clients_query, ...$all_params));
 // if (!empty($query_params)) {
@@ -335,8 +342,15 @@ foreach ($clients as $client) {
 $count_query = "
     SELECT COUNT(DISTINCT f.fingerprint_hash)
     FROM {$wpdb->prefix}arcanov_security_fingerprints f
-    LEFT JOIN {$wpdb->prefix}arcanov_security_bans b ON f.fingerprint_hash = b.client_id 
-        AND (b.expires_at IS NULL OR b.expires_at > %s)
+    LEFT JOIN (
+        SELECT b1.*
+        FROM {$wpdb->prefix}arcanov_security_bans b1
+        INNER JOIN (
+            SELECT client_id, MAX(created_at) as max_created_at
+            FROM {$wpdb->prefix}arcanov_security_bans
+            GROUP BY client_id
+        ) b2 ON b1.client_id = b2.client_id AND b1.created_at = b2.max_created_at
+    ) b ON f.fingerprint_hash = b.client_id
     LEFT JOIN {$wpdb->prefix}arcanov_security_whitelist w ON f.client_ip = w.whitelist_value AND w.whitelist_type = 'ip'
     LEFT JOIN {$wpdb->prefix}arcanov_security_whitelist wf ON f.fingerprint_hash = wf.whitelist_value AND wf.whitelist_type = 'fingerprint'
     LEFT JOIN {$wpdb->prefix}arcanov_security_log l ON f.fingerprint_hash = l.client_id
@@ -349,10 +363,10 @@ $count_query = "
 // error_log("PAGINATION DEBUG - Query Params: " . json_encode($query_params));
 
 if (!empty($query_params)) {
-    $count_params = array_merge([$current_time, $log_retention_days, $current_time], $query_params);
+    $count_params = array_merge([$current_time, $log_retention_days], $query_params);
     $total_clients = $wpdb->get_var($wpdb->prepare($count_query, ...$count_params));
 } else {
-    $total_clients = $wpdb->get_var($wpdb->prepare($count_query, $current_time, $log_retention_days, $current_time));
+    $total_clients = $wpdb->get_var($wpdb->prepare($count_query, $current_time, $log_retention_days));
 }
 
 // error_log("PAGINATION DEBUG - Total Clients Count: " . $total_clients);
@@ -557,8 +571,19 @@ $stats = [
                         <?php else : ?>
                             <?php foreach ($clients as $client) : ?>
                                 <?php
-                                // Determine status - include all ban types
-                                $is_banned = !empty($client->ban_level) || $client->ban_type === 'permanent' || !empty($client->block_type);
+                                // Determine status - check if ban is currently active
+                                $ban_is_active = false;
+                                if (!empty($client->ban_level)) {
+                                    // Permanent bans are always active
+                                    if ($client->ban_type === 'permanent' || empty($client->ban_expires_at)) {
+                                        $ban_is_active = true;
+                                    }
+                                    // Temporary bans: check if not yet expired
+                                    elseif (!empty($client->ban_expires_at)) {
+                                        $ban_is_active = (strtotime($client->ban_expires_at) > current_time('timestamp'));
+                                    }
+                                }
+                                $is_banned = $ban_is_active;
                                 
                                 // error_log('DEBUG Client object' . print_r($client, true));
 
@@ -573,8 +598,11 @@ $stats = [
                                 $is_verified = !empty($client->is_verified);
                                 
                                 // NEW: Calculate additional stats
-                                $client->max_hits_per_minute = calculate_max_hits_per_minute($client->client_id);  
-                                $client->time_to_decay = $is_banned ? calculate_time_to_decay($client) : null;
+                                $client->max_hits_per_minute = calculate_max_hits_per_minute($client->client_id);
+                                // Calculate current ban level with decay applied (can be 0)
+                                $client->current_ban_level = calculate_current_ban_level($client);
+                                // Calculate time to decay if client has ban_level (even if ban expired)
+                                $client->time_to_decay = calculate_time_to_decay($client);
                                 
                                 // Check for bans affecting this client (IP/client) 
                                 $affecting_ban = check_full_ban_for_client($client);
@@ -641,7 +669,9 @@ $stats = [
                                     } else {
                                         // For endpoint bans, show scope info or level
                                         if ($display_scope === 'client') {
-                                            $status_text = 'Level ' . ($primary_ban->ban_level ?? $client->ban_level) . ' Ban';
+                                            // Use current ban level (with decay applied) for display
+                                            $display_level = $primary_ban === $client ? $client->current_ban_level : ($primary_ban->ban_level ?? $client->current_ban_level);
+                                            $status_text = 'Level ' . $display_level . ' Ban';
                                         } else {
                                             // IP ban - show scope
                                             $ban_info .= ' (IP: ' . substr($display_value, 0, 15) . ')';
@@ -774,34 +804,41 @@ $stats = [
                                     </td>
                                     
                                     <td class="client-decay">
-                                        <?php if ($is_banned && $client->time_to_decay !== null) : ?>
+                                        <?php if ($client->time_to_decay !== null) : ?>
                                             <div class="decay-timer">
                                                 <?php if ($client->time_to_decay > 0) : ?>
                                                     <?php
                                                     $decay_time = $client->time_to_decay;
+                                                    $next_level = $client->current_ban_level - 1;
+                                                    $decay_label = $next_level > 0 ? 'to Level ' . $next_level : 'to Clear';
+
                                                     if ($decay_time < 3600) {
                                                         // Less than 1 hour - show minutes
                                                         $minutes = ceil($decay_time / 60);
                                                         echo '<span class="decay-countdown">' . $minutes . 'm</span>';
-                                                        echo '<small> to Level ' . max(1, $client->ban_level - 1) . '</small>';
+                                                        echo '<small> ' . $decay_label . '</small>';
                                                     } elseif ($decay_time < 86400) {
-                                                        // Less than 24 hours - show hours  
+                                                        // Less than 24 hours - show hours
                                                         $hours = ceil($decay_time / 3600);
                                                         echo '<span class="decay-countdown">' . $hours . 'h</span>';
-                                                        echo '<small> to Level ' . max(1, $client->ban_level - 1) . '</small>';
+                                                        echo '<small> ' . $decay_label . '</small>';
                                                     } else {
                                                         // 24+ hours - show days
                                                         $days = ceil($decay_time / 86400);
                                                         echo '<span class="decay-countdown">' . $days . 'd</span>';
-                                                        echo '<small> to Level ' . max(1, $client->ban_level - 1) . '</small>';
+                                                        echo '<small> ' . $decay_label . '</small>';
                                                     }
                                                     ?>
                                                 <?php else : ?>
+                                                    <?php
+                                                    $next_level = $client->current_ban_level - 1;
+                                                    $decay_label = $next_level > 0 ? 'to Level ' . $next_level : 'to Clear';
+                                                    ?>
                                                     <span class="decay-ready">Ready to decay!</span>
-                                                    <small>to Level <?php echo max(1, $client->ban_level - 1); ?></small>
+                                                    <small><?php echo $decay_label; ?></small>
                                                 <?php endif; ?>
                                             </div>
-                                        <?php elseif ($client->ban_level >= Arcanov_Security_IP_Blocker::get_max_level()) : ?>
+                                        <?php elseif ($client->current_ban_level >= Arcanov_Security_IP_Blocker::get_max_level()) : ?>
                                             <span class="no-decay">No decay</span>
                                             <small>Permanent</small>
                                         <?php else : ?>
@@ -1001,35 +1038,25 @@ function calculate_max_hits_per_minute($client_id) {
 }
 
 /**
- * Calculate time until ban level decays
+ * Calculate current effective ban level with decay applied
+ * Wrapper for Arcanov_Security_Ban_Level_Calculator::get_current_level()
+ *
+ * @param object $client Client object with ban_level, ban_created_at, ban_reason
+ * @return int Current ban level (0 if fully decayed, 1-7 otherwise)
+ */
+function calculate_current_ban_level($client) {
+    return Arcanov_Security_Ban_Level_Calculator::get_current_level($client);
+}
+
+/**
+ * Calculate time until ban level decays to next lower level
+ * Wrapper for Arcanov_Security_Ban_Level_Calculator::get_time_to_next_decay()
+ *
+ * @param object $client Client object with ban_level, ban_created_at, ban_reason
+ * @return int|null Seconds until next decay (0 if ready to decay, null if no ban)
  */
 function calculate_time_to_decay($client) {
-    if (!$client->ban_level || !$client->ban_created_at) {
-        return null;
-    }
-    
-    // Use Settings Manager BAN_LADDER (SINGLE SOURCE OF TRUTH)
-    require_once ARCANOV_SECURITY_PATH . 'admin/class-settings-manager.php';
-    $ban_ladder = Arcanov_Security_Settings_Manager::DEFAULTS['ban_ladder'];
-    
-    $ban_level = (int) $client->ban_level;
-    $ban_reason = $client->ban_reason;
-    $ban_created = strtotime($client->ban_created_at);
-    $current_time = current_time('timestamp');
-    $time_since_ban = $current_time - $ban_created;
-    
-    // Security threats = 24h decay, others = 2x ban duration
-    $security_threats = ['sql_injection', 'xss_attempt', 'path_traversal', 'command_injection', 'threat_detected'];
-    
-    if (in_array($ban_reason, $security_threats)) {
-        $decay_time = 86400; // 24 hours
-    } else {
-        $ban_duration = $ban_ladder[$ban_level] ?? 120;
-        $decay_time = $ban_duration * 2;
-    }
-    
-    $time_remaining = $decay_time - $time_since_ban;
-    return max(0, $time_remaining);
+    return Arcanov_Security_Ban_Level_Calculator::get_time_to_next_decay($client);
 }
 
 /**

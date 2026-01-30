@@ -206,48 +206,22 @@ class Arcanov_Security_IP_Blocker {
         if ($last_ban) {
             $ban_created_timestamp = strtotime($last_ban->created_at);
             $time_since_last_ban = $current_wp_timestamp - $ban_created_timestamp;
-            $ban_ladder = self::get_ban_ladder();
-            $last_ban_duration = $ban_ladder[$last_ban->ban_level] ?? 0;
-            
-            // Get decay timeout based on threat type
-            $threat_specific_timeouts = [
-                'sql_injection' => 86400,      // 24 hours for security threats
-                'xss_attempt' => 86400,        // 24 hours
-                'path_traversal' => 86400,     // 24 hours
-                'command_injection' => 86400,  // 24 hours
-                'threat_detected' => 86400     // 24 hours
-            ];
-            
-            // For security threats, use fixed 24h decay. For others, use ban duration based decay
-            if (isset($threat_specific_timeouts[$reason])) {
-                $total_decay_time = $threat_specific_timeouts[$reason]; // 24 hours for security threats
-                error_log("STRIKE DEBUG - Security threat: using fixed 24h decay time");
-            } else {
-                $total_decay_time = $last_ban_duration * 2; // Double the ban time for performance issues
-                error_log("STRIKE DEBUG - Performance issue: using 2x ban duration decay time");
-            }
-            
+
             error_log("STRIKE DEBUG - Last ban level: " . $last_ban->ban_level);
             error_log("STRIKE DEBUG - Last ban reason: " . $last_ban->reason);
             error_log("STRIKE DEBUG - Current threat: " . $reason);
             error_log("STRIKE DEBUG - Starting level for '{$reason}': {$starting_level}");
             error_log("STRIKE DEBUG - Last ban created: " . $last_ban->created_at);
-            error_log("STRIKE DEBUG - Last ban duration: {$last_ban_duration}s");
-            error_log("STRIKE DEBUG - Total decay time: {$total_decay_time}s");
             error_log("STRIKE DEBUG - Time since last ban: {$time_since_last_ban}s");
-            
-            // STEP 1: Calculate current level (with decay applied)
-            $current_level = $last_ban->ban_level;
+
+            // STEP 1: Calculate current level (with decay applied) using Ban Level Calculator
+            $current_level = Arcanov_Security_Ban_Level_Calculator::get_current_level($last_ban);
             $max_level = self::get_max_level();
-            
-            if ($time_since_last_ban >= $total_decay_time) {
-                $current_level = max(1, $last_ban->ban_level - 1); // Absolute minimum is 1
-                $current_level = min($current_level, $max_level); // Safety: max is dynamic
-                error_log("STRIKE DEBUG - Decay applied to current level: {$last_ban->ban_level} -> {$current_level} (waited {$time_since_last_ban}s >= {$total_decay_time}s)");
-            } else {
-                $current_level = min($current_level, $max_level); // Safety check
-                error_log("STRIKE DEBUG - No decay applied: {$current_level} (waited only {$time_since_last_ban}s < {$total_decay_time}s)");
-            }
+
+            // Safety: ensure current level doesn't exceed max
+            $current_level = min($current_level, $max_level);
+
+            error_log("STRIKE DEBUG - Current level with decay applied: {$last_ban->ban_level} -> {$current_level}");
             
             // STEP 2: Apply escalation based on timing and threat type
             if ($time_since_last_ban < 60) {

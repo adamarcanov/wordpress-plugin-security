@@ -493,7 +493,7 @@ class Arcanov_Security_Unified_Protector {
             
             Arcanov_Security_Logger::log(
                 'unverified_blocked_' . strtolower($channel),
-                "Unverified client blocked via $channel",
+                "Unverified client blocked via $channel. Route: $route",
                 'medium',
                 ['channel' => $channel, 'route' => $route],
                 $client_id,
