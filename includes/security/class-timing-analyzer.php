@@ -39,7 +39,6 @@ class Arcanov_Security_Timing_Analyzer {
         
         // Get thresholds
         $min_time = (int) get_option('arcanov_security_timing_min', 2); // 2 seconds
-        $max_time = (int) get_option('arcanov_security_timing_max', 300); // 5 minutes
         
         // Check if too fast
         if ($time_taken < $min_time) {
@@ -61,25 +60,6 @@ class Arcanov_Security_Timing_Analyzer {
                 ['status' => 403]
             );
         }
-        
-        // Check if too slow (possible abandoned form resubmit)
-        // if ($time_taken > $max_time) {
-        //     Arcanov_Security_Logger::log(
-        //         'timing_too_slow',
-        //         'Form took too long to submit',
-        //         'low',
-        //         [
-        //             'time_taken' => $time_taken,
-        //             'max_time' => $max_time
-        //         ]
-        //     );
-            
-        //     return new WP_Error(
-        //         'session_expired',
-        //         'Session expired. Please refresh and try again.',
-        //         ['status' => 403]
-        //     );
-        // }
         
         // Check for suspiciously consistent timing (advanced bot detection)
         if (self::is_timing_suspicious($time_taken)) {

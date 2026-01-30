@@ -12,7 +12,7 @@ class Arcanov_Security_Settings_Manager {
     const PREFIX = 'arcanov_security_';
     
     /**
-     * Default settings - SINGLE SOURCE OF TRUTH
+     * Default settings
      */
     const DEFAULTS = [
         'enabled' => true,
@@ -44,11 +44,10 @@ class Arcanov_Security_Settings_Manager {
         
         // Timing
         'timing_enabled' => true,
-        'timing_min' => 2,
-        'timing_max' => 300,
+        'timing_min' => 2, // seconds
         
         // Behavioral
-        'behavioral_enabled' => true,
+        'behavioral_enabled' => false,
         'behavioral_min_interactions' => 3,
         'behavioral_min_timespan' => 1000,
         
@@ -59,7 +58,7 @@ class Arcanov_Security_Settings_Manager {
         'recaptcha_threshold' => 0.5,
         
         // Threat Detection
-        'threat_detection_enabled' => true,
+        'threat_detection_enabled' => false,
         
         // Logging
         'log_retention_days' => 7
@@ -266,7 +265,6 @@ class Arcanov_Security_Settings_Manager {
                 case 'rate_limit_window':
                 case 'csrf_max_age':
                 case 'timing_min':
-                case 'timing_max':
                 case 'behavioral_min_interactions':
                 case 'behavioral_min_timespan':
                 case 'log_retention_days':

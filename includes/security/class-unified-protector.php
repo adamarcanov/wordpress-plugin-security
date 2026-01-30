@@ -927,13 +927,9 @@ class Arcanov_Security_Unified_Protector {
             if ($form_loaded_at && $form_submitted_at) {
                 $time_taken = ($form_submitted_at - $form_loaded_at) / 1000;
                 $min_time = get_option('arcanov_security_timing_min', 2);
-                $max_time = get_option('arcanov_security_timing_max', 300);
                 
                 if ($time_taken < $min_time) {
                     return new WP_Error('timing_too_fast', 'Form submitted too quickly', ['status' => 403]);
-                }
-                if ($time_taken > $max_time) {
-                    return new WP_Error('timing_too_slow', 'Session expired', ['status' => 403]);
                 }
             }
             return true;

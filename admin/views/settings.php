@@ -19,7 +19,6 @@ function get_field_description($field_key) {
         'honeypot_enabled' => 'Honeypot Detection',
         'timing_enabled' => 'Timing Analysis',
         'timing_min' => 'Minimum Form Time (seconds)',
-        'timing_max' => 'Maximum Form Time (seconds)',
         'behavioral_enabled' => 'Behavioral Analysis',
         'behavioral_min_interactions' => 'Min Required Interactions',
         'behavioral_min_timespan' => 'Min Interaction Timespan (ms)',
@@ -76,7 +75,6 @@ if (isset($_POST['arcanov_security_save_settings']) && check_admin_referer('arca
     $settings['honeypot_enabled'] = isset($_POST['honeypot_enabled']);
     $settings['timing_enabled'] = isset($_POST['timing_enabled']);
     $settings['timing_min'] = absint($_POST['timing_min'] ?? $defaults['timing_min']);
-    $settings['timing_max'] = absint($_POST['timing_max'] ?? $defaults['timing_max']);
     $settings['behavioral_enabled'] = isset($_POST['behavioral_enabled']);
     $settings['behavioral_min_interactions'] = absint($_POST['behavioral_min_interactions'] ?? $defaults['behavioral_min_interactions']);
     $settings['behavioral_min_timespan'] = absint($_POST['behavioral_min_timespan'] ?? $defaults['behavioral_min_timespan']);
@@ -325,17 +323,10 @@ $settings = Arcanov_Security_Settings_Manager::get_all();
                                            min="1" max="10" style="width: 80px;">
                                     seconds
                                 </label>
-                                <span style="margin: 0 10px;">&</span>
-                                <label>
-                                    Max time: 
-                                    <input type="number" name="timing_max" value="<?php echo esc_attr($settings['timing_max']); ?>" 
-                                           min="60" max="600" style="width: 80px;">
-                                    seconds
-                                </label>
                             </div>
                             
                             <p class="description">
-                                Detect bots that submit forms too quickly or too slowly.
+                                Detect bots that submit forms too quickly.
                             </p>
                         </td>
                     </tr>

@@ -269,6 +269,9 @@ class Arcanov_Security_Database_Manager {
         $log_retention_days = (int) get_option('arcanov_security_log_retention_days', 30);
         $security_retention_days = 90; // Fixed 90 days for security events
         
+        // $log_retention_days = 0.000694444; // 1min for testing
+        // $security_retention_days = 0.000694444; // 1min for testing
+        
         // 1. NOISE CLEANUP - Delete info/low severity logs based on panel setting
         $deleted_noise = $wpdb->query($wpdb->prepare(
             "DELETE FROM {$wpdb->prefix}arcanov_security_log 
