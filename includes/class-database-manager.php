@@ -53,7 +53,7 @@ class Arcanov_Security_Database_Manager {
             expires_at DATETIME,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             block_type ENUM('endpoint','full') DEFAULT 'endpoint',
-            ban_scope ENUM('client','ip','domain') DEFAULT 'client',
+            ban_scope ENUM('client','ip') DEFAULT 'client',
             banned_value VARCHAR(255),
             created_by BIGINT UNSIGNED,
             user_agent VARCHAR(255),
@@ -90,7 +90,7 @@ class Arcanov_Security_Database_Manager {
         $table_whitelist = $wpdb->prefix . 'arcanov_security_whitelist';
         $sql_whitelist = "CREATE TABLE {$table_whitelist} (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-            whitelist_type ENUM('ip','domain','fingerprint') DEFAULT 'ip',
+            whitelist_type ENUM('ip','fingerprint') DEFAULT 'ip',
             whitelist_value VARCHAR(255) NOT NULL,
             client_ip VARCHAR(45),
             fingerprint_hash VARCHAR(64),

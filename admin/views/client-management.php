@@ -586,6 +586,9 @@ $stats = [
                                     // Determine which ban to show (direct client ban has priority)
                                     $display_ban = $is_banned ? $client : $affecting_ban;
                                     
+                                    error_log('DEBUG is_banned: ' . print_r($is_banned, true));
+                                    error_log('DEBUG affecting_ban: ' . print_r($affecting_ban, true));
+                                    
                                     // Check if it's a full ban 
                                     if ($display_ban->block_type === 'full') {
                                         $status_class = 'full-banned';

@@ -1181,9 +1181,7 @@ class Arcanov_Security_Unified_Protector {
             FROM {$wpdb->prefix}arcanov_security_bans 
             WHERE block_type = 'full'
             AND (expires_at IS NULL OR expires_at > NOW())
-            AND (
-                (ban_scope = 'ip' AND banned_value = %s)
-            )
+            AND (ban_scope = 'ip' AND banned_value = %s)
             LIMIT 1
         ", $client_ip));
         
