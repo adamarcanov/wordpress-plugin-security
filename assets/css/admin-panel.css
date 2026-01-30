@@ -144,7 +144,7 @@
 }
 
 .panel-content {
-    padding: 0 20px 20px;
+    padding: 20px;
 }
 
 .pagination-module,
@@ -155,7 +155,7 @@
 }
 
 .pagination-module {
-    padding: 0 20px 20px;
+    padding: 0 20px;
     justify-content: space-between;
     gap: 10px;
 }
