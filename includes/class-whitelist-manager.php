@@ -2,18 +2,17 @@
 /**
  * Whitelist Manager
  * 
- * Handles IP, Domain, and Fingerprint whitelisting
+ * Handles IP and Fingerprint whitelisting
  */
 class Arcanov_Security_Whitelist_Manager {
     
     const TYPE_IP = 'ip';
-    const TYPE_DOMAIN = 'domain';
     const TYPE_FINGERPRINT = 'fingerprint';
     
     /**
      * Add entry to whitelist
      * 
-     * @param string $type Type: 'ip', 'domain', or 'fingerprint'
+     * @param string $type Type: 'ip' or 'fingerprint'
      * @param string $value The value to whitelist
      * @param string $reason Optional reason
      * @param array $metadata Optional metadata (client_ip, fingerprint_hash)
@@ -23,7 +22,7 @@ class Arcanov_Security_Whitelist_Manager {
         global $wpdb;
         
         // Validate type
-        if (!in_array($type, [self::TYPE_IP, self::TYPE_DOMAIN, self::TYPE_FINGERPRINT])) {
+        if (!in_array($type, [self::TYPE_IP, self::TYPE_FINGERPRINT])) {
             return new WP_Error('invalid_type', 'Invalid whitelist type');
         }
         
@@ -37,13 +36,6 @@ class Arcanov_Security_Whitelist_Manager {
             case self::TYPE_IP:
                 if (!filter_var($value, FILTER_VALIDATE_IP)) {
                     return new WP_Error('invalid_ip', 'Invalid IP address');
-                }
-                break;
-                
-            case self::TYPE_DOMAIN:
-                // Basic domain validation
-                if (!preg_match('/^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/', $value)) {
-                    return new WP_Error('invalid_domain', 'Invalid domain format');
                 }
                 break;
                 
@@ -134,39 +126,39 @@ class Arcanov_Security_Whitelist_Manager {
      * @param string $domain Domain name
      * @return bool True if whitelisted
      */
-    public static function is_domain_whitelisted($domain) {
-        global $wpdb;
+    // public static function is_domain_whitelisted($domain) {
+    //     global $wpdb;
         
-        // Check manual domain whitelist (existing functionality)
-        $count = $wpdb->get_var($wpdb->prepare(
-            "SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_whitelist 
-             WHERE whitelist_type = 'domain' AND whitelist_value = %s",
-            $domain
-        ));
+    //     // Check manual domain whitelist (existing functionality)
+    //     $count = $wpdb->get_var($wpdb->prepare(
+    //         "SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_whitelist 
+    //          WHERE whitelist_type = 'domain' AND whitelist_value = %s",
+    //         $domain
+    //     ));
         
-        if ($count > 0) {
-            return true;
-        }
+    //     if ($count > 0) {
+    //         return true;
+    //     }
         
-        // Check subdomain matches (existing functionality)
-        $domains = $wpdb->get_col(
-            "SELECT whitelist_value FROM {$wpdb->prefix}arcanov_security_whitelist 
-             WHERE whitelist_type = 'domain'"
-        );
+    //     // Check subdomain matches (existing functionality)
+    //     $domains = $wpdb->get_col(
+    //         "SELECT whitelist_value FROM {$wpdb->prefix}arcanov_security_whitelist 
+    //          WHERE whitelist_type = 'domain'"
+    //     );
         
-        foreach ($domains as $whitelisted_domain) {
-            if (strpos($domain, $whitelisted_domain) !== false) {
-                return true;
-            }
-        }
+    //     foreach ($domains as $whitelisted_domain) {
+    //         if (strpos($domain, $whitelisted_domain) !== false) {
+    //             return true;
+    //         }
+    //     }
         
-        require_once ARCANOV_SECURITY_PATH . 'includes/class-search-bots-manager.php';
-        if (Arcanov_Security_Search_Bots_Manager::is_bot_domain_whitelisted($domain)) {
-            return true;
-        }
+    //     require_once ARCANOV_SECURITY_PATH . 'includes/class-search-bots-manager.php';
+    //     if (Arcanov_Security_Search_Bots_Manager::is_bot_domain_whitelisted($domain)) {
+    //         return true;
+    //     }
         
-        return false;
-    }
+    //     return false;
+    // }
     
     /**
      * Universal whitelist check
@@ -184,16 +176,6 @@ class Arcanov_Security_Whitelist_Manager {
         // Check fingerprint whitelist
         if ($fingerprint_hash && self::is_fingerprint_whitelisted($fingerprint_hash)) {
             return true;
-        }
-        
-        // Check domain whitelist (reverse DNS)
-        $domain = gethostbyaddr($ip);
-        if ($domain !== $ip && self::is_domain_whitelisted($domain)) {
-            // Verify reverse DNS
-            $verified_ip = gethostbyname($domain);
-            if ($verified_ip === $ip) {
-                return true;
-            }
         }
         
         return false;

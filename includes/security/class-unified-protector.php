@@ -414,28 +414,20 @@ class Arcanov_Security_Unified_Protector {
         }
         
         // Check whitelist and search engine bots
-        // if (Arcanov_Security_Client_Identifier::is_whitelisted() || 
-        //     self::is_search_engine_bot($client_ip)) {
-            
-        //     $bypass_reason = Arcanov_Security_Client_Identifier::is_whitelisted() ? 'whitelisted' : 'search_engine_bot';
-            
-        //     $is_whitelisted = Arcanov_Security_Client_Identifier::is_whitelisted();
-        //     $is_search_bot = self::is_search_engine_bot($client_ip);
-            
-        //     if ($is_whitelisted || $is_search_bot) {
-        //         $bypass_reason = $is_search_bot ? 'search_engine_bot' : 'whitelisted';
-        //     }
+        $is_whitelisted = Arcanov_Security_Client_Identifier::is_whitelisted();
+        if ( $is_whitelisted ) {
+            $bypass_reason = 'whitelisted';
 
-        //     Arcanov_Security_Logger::log(
-        //         $bypass_reason . '_access',
-        //         ucfirst(str_replace('_', ' ', $bypass_reason)) . ' allowed',
-        //         'info',
-        //         ['ip' => $client_ip],
-        //         $client_id,
-        //         $is_verified
-        //     );
-        //     return $context['original_result'] ?? null;
-        // }
+            Arcanov_Security_Logger::log(
+                $bypass_reason . '_access',
+                ucfirst(str_replace('_', ' ', $bypass_reason)) . ' allowed',
+                'info',
+                ['ip' => $client_ip],
+                $client_id,
+                $is_verified
+            );
+            return $context['original_result'] ?? null;
+        }
         
         // === ADMIN BYPASS - Minimal Security ===
         if (self::is_admin_request($context)) {
@@ -623,27 +615,27 @@ class Arcanov_Security_Unified_Protector {
      * @param string $ip Client IP address
      * @return bool True if verified search engine bot or whitelisted domain
      */
-    private static function is_search_engine_bot($ip) {
-        require_once ARCANOV_SECURITY_PATH . 'includes/class-whitelist-manager.php';
+    // private static function is_search_engine_bot($ip) {
+    //     require_once ARCANOV_SECURITY_PATH . 'includes/class-whitelist-manager.php';
         
-        // Get reverse DNS
-        $host = gethostbyaddr($ip);
+    //     // Get reverse DNS
+    //     $host = gethostbyaddr($ip);
         
-        if ($host === $ip) {
-            return false; // No reverse DNS found
-        }
+    //     if ($host === $ip) {
+    //         return false; // No reverse DNS found
+    //     }
         
-        // Check if domain is whitelisted
-        if (Arcanov_Security_Whitelist_Manager::is_domain_whitelisted($host)) {
-            // Verify with forward DNS lookup
-            $verified_ip = gethostbyname($host);
-            if ($verified_ip === $ip) {
-                return true;
-            }
-        }
+    //     // Check if domain is whitelisted
+    //     if (Arcanov_Security_Whitelist_Manager::is_domain_whitelisted($host)) {
+    //         // Verify with forward DNS lookup
+    //         $verified_ip = gethostbyname($host);
+    //         if ($verified_ip === $ip) {
+    //             return true;
+    //         }
+    //     }
         
-        return false;
-    }
+    //     return false;
+    // }
     
     /**
      * SPECIAL PROTECTION for fingerprint endpoint
