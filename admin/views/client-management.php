@@ -1931,6 +1931,7 @@ jQuery(document).ready(function($) {
             },
             success: function(response) {
                 if (response.success) {
+                    console.log( 'DETAILS OBJECT:', response.data )
                     showClientDetailsModal(response.data);
                 } else {
                     showError('Failed to load client details: ' + response.data);
