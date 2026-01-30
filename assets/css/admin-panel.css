@@ -613,21 +613,6 @@ input:disabled + .toggle-slider {
 }
 
 /* ============================================
-   CHART PLACEHOLDER
-   ============================================ */
-
-.chart-note {
-    text-align: center;
-    color: #646970;
-    margin-top: 10px;
-    font-style: italic;
-}
-
-#blocked-requests-chart {
-    max-height: 300px;
-}
-
-/* ============================================
    NOTICES & ALERTS
    ============================================ */
 
