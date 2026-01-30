@@ -63,23 +63,18 @@ if (isset($_POST['add_to_whitelist']) && check_admin_referer('arcanov_security_c
 
 // Handle manual ban action
 if (isset($_POST['manual_ban']) && check_admin_referer('arcanov_security_manual_ban')) {
-    $ban_scope = sanitize_text_field($_POST['ban_scope']); // client, ip, domain
+    $ban_scope = sanitize_text_field($_POST['ban_scope']); // client, ip
     $ban_duration = sanitize_text_field($_POST['ban_duration']); // permanent or temporary level
     $ban_reason = sanitize_textarea_field($_POST['ban_reason']);
     $block_type = sanitize_text_field($_POST['block_type']); // endpoint or full
     $client_id = sanitize_text_field($_POST['client_id']);
     $client_ip = sanitize_text_field($_POST['client_ip']);
-    $domain = sanitize_text_field($_POST['domain']);
     
     // Determine banned_value and client_id based on scope
     switch ($ban_scope) {
         case 'ip':
             $banned_value = $client_ip;
             $ban_client_id = null; // IP bans don't belong to specific client
-            break;
-        case 'domain':
-            $banned_value = $domain ?: gethostbyaddr($client_ip);
-            $ban_client_id = null; // Domain bans don't belong to specific client
             break;
         case 'client':
         default:
@@ -195,8 +190,7 @@ if (isset($_POST['manual_ban']) && check_admin_referer('arcanov_security_manual_
                 'ban_duration' => $ban_duration,
                 'ban_reason' => $ban_reason,
                 'client_id' => $client_id,
-                'client_ip' => $client_ip,
-                'domain' => $domain
+                'client_ip' => $client_ip
             ]
         );
         
@@ -545,7 +539,7 @@ $stats = [
                         <th>Verification</th>
                         <th>Activity (last <?php echo $log_retention_days; ?> days)</th>
                         <th>Time to Decay</th>
-                        <th>Domain / Origin</th>
+                        <th>Origin</th>
                         <th>Last Seen</th>
                         <th>Actions</th>
                     </tr>
@@ -568,20 +562,8 @@ $stats = [
                             $is_ip_whitelisted = !empty($client->is_whitelisted);
                             $is_fingerprint_whitelisted = !empty($client->is_fingerprint_whitelisted);
                             
-                            // Check domain whitelist via reverse DNS
-                            $is_domain_whitelisted = false;
-                            $is_search_bot = false;
-                            if ($client->domain && $client->domain !== 'No DNS') {
-                                $is_domain_whitelisted = Arcanov_Security_Whitelist_Manager::is_domain_whitelisted($client->domain);
-
-                                // Check if it's a search bot specifically
-                                if ($is_domain_whitelisted) {
-                                    $is_search_bot = Arcanov_Security_Search_Bots_Manager::is_bot_domain_whitelisted($client->domain);
-                                }
-                            }
-                            
                             // ANY type of whitelist counts as whitelisted
-                            $is_whitelisted = $is_ip_whitelisted || $is_fingerprint_whitelisted || $is_domain_whitelisted;
+                            $is_whitelisted = $is_ip_whitelisted || $is_fingerprint_whitelisted;
                             
                             // Check actual verification status from database column
                             $is_verified = !empty($client->is_verified);
@@ -590,7 +572,7 @@ $stats = [
                             $client->max_hits_per_minute = calculate_max_hits_per_minute($client->client_id);  
                             $client->time_to_decay = $is_banned ? calculate_time_to_decay($client) : null;
                             
-                            // Check for bans affecting this client (IP/domain/client) 
+                            // Check for bans affecting this client (IP/client) 
                             $affecting_ban = check_full_ban_for_client($client);
                             $is_affected_by_ban = $affecting_ban !== null;
                             
@@ -625,12 +607,12 @@ $stats = [
                                         $display_scope = 'client';
                                         $display_value = $client->client_id;
                                     } else {
-                                        // Scope ban (IP/domain) that this client is caught by
+                                        // Scope ban IP that this client is caught by
                                         $display_scope = $client->ban_scope;
                                         $display_value = $client->banned_value;
                                     }
                                 } elseif ($is_affected_by_ban) {
-                                    // Indirect ban via IP/domain
+                                    // Indirect ban via IP
                                     $primary_ban = $affecting_ban;
                                     $display_scope = $affecting_ban->ban_scope;
                                     $display_value = $affecting_ban->banned_value;
@@ -643,9 +625,6 @@ $stats = [
                                         case 'ip':
                                             $ban_info .= 'IP: ' . substr($display_value, 0, 15);
                                             break;
-                                        case 'domain':
-                                            $ban_info .= 'Domain: ' . $display_value;
-                                            break;
                                         default:
                                             $ban_info .= 'Client';
                                             break;
@@ -657,15 +636,8 @@ $stats = [
                                     if ($display_scope === 'client') {
                                         $status_text = 'Level ' . ($primary_ban->ban_level ?? $client->ban_level) . ' Ban';
                                     } else {
-                                        // IP/Domain ban - show scope
-                                        switch ($display_scope) {
-                                            case 'ip':
-                                                $ban_info .= ' (IP: ' . substr($display_value, 0, 15) . ')';
-                                                break;
-                                            case 'domain':
-                                                $ban_info .= ' (Domain: ' . $display_value . ')';
-                                                break;
-                                        }
+                                        // IP ban - show scope
+                                        $ban_info .= ' (IP: ' . substr($display_value, 0, 15) . ')';
                                         $status_text = $ban_info;
                                     }
                                 }
@@ -678,8 +650,6 @@ $stats = [
                                         $status_text .= ' (Whitelisted User)';
                                     } elseif ($is_ip_whitelisted) {
                                         $status_text .= ' (Whitelisted IP)';
-                                    } elseif ($is_domain_whitelisted) {
-                                        $status_text .= ' (Whitelisted Domain)';
                                     }
                                     $status_class .= ' whitelisted-banned';
                                 }
@@ -700,10 +670,6 @@ $stats = [
                                     $status_text = 'Whitelisted IP';
                                     $status_icon = '🌐';
                                     $status_class .= ' ip';
-                                } elseif ($is_domain_whitelisted) {
-                                    $status_text = 'Whitelisted Domain';
-                                    $status_icon = '🏢';
-                                    $status_class .= ' domain';
                                 }
                             } else {
                                 $status_class = 'clean';
@@ -742,7 +708,7 @@ $stats = [
                                     </span>
                                     
                                     <?php 
-                                    // Show ban timer for ANY active ban (client/IP/domain)
+                                    // Show ban timer for ANY active ban (client/IP)
                                     $timer_expires_at = null;
                                     $timer_ban_scope = null;
                                     
@@ -751,7 +717,7 @@ $stats = [
                                         $timer_expires_at = $client->ban_expires_at;
                                         $timer_ban_scope = 'client';
                                     } elseif ($is_affected_by_ban && $affecting_ban && $affecting_ban->expires_at) {
-                                        // IP/domain ban affecting this client
+                                        // IP ban affecting this client
                                         $timer_expires_at = $affecting_ban->expires_at;
                                         $timer_ban_scope = $affecting_ban->ban_scope;
                                     }
@@ -894,8 +860,7 @@ $stats = [
                                         
                                         <button class="button button-small button-ban ban-client" 
                                                 data-client-id="<?php echo esc_attr($client->client_id); ?>"
-                                                data-client-ip="<?php echo esc_attr($client->client_ip); ?>"
-                                                data-domain="<?php echo esc_attr($client->domain ?? ''); ?>">
+                                                data-client-ip="<?php echo esc_attr($client->client_ip); ?>">
                                             🚫 Ban
                                         </button>
                                         
@@ -1057,9 +1022,9 @@ function calculate_time_to_decay($client) {
 }
 
 /**
- * Check if client is affected by any full ban (IP/domain/client)
+ * Check if client is affected by any full ban (IP/client)
  * 
- * @param object $client Client data with IP, domain, client_id
+ * @param object $client Client data with IP, client_id
  * @return object|null Full ban data if found
  */
 function check_full_ban_for_client($client) {
@@ -1067,7 +1032,6 @@ function check_full_ban_for_client($client) {
     
     $client_ip = $client->client_ip;
     $client_id = $client->client_id;
-    $domain = gethostbyaddr($client_ip);
     
     // Check for active bans affecting this client (any block_type)
     $affecting_ban = $wpdb->get_row($wpdb->prepare("
@@ -1076,18 +1040,16 @@ function check_full_ban_for_client($client) {
         WHERE (expires_at IS NULL OR expires_at > NOW())
         AND (
             (ban_scope = 'client' AND banned_value = %s) OR
-            (ban_scope = 'ip' AND banned_value = %s) OR  
-            (ban_scope = 'domain' AND banned_value = %s)
+            (ban_scope = 'ip' AND banned_value = %s)
         )
         ORDER BY 
             CASE ban_scope 
                 WHEN 'client' THEN 1  -- Client-specific bans have highest priority
-                WHEN 'ip' THEN 2      -- IP bans have medium priority  
-                WHEN 'domain' THEN 3  -- Domain bans have lowest priority
+                WHEN 'ip' THEN 2      -- IP bans have medium priority
             END,
             ban_level DESC            -- Higher level bans take precedence
         LIMIT 1
-    ", $client_id, $client_ip, $domain));
+    ", $client_id, $client_ip));
     
     return $affecting_ban;
 }
@@ -2339,10 +2301,6 @@ jQuery(document).ready(function($) {
                             <input type="radio" name="ban_scope" value="ip">
                             IP Address
                         </label>
-                        <label>
-                            <input type="radio" name="ban_scope" value="domain">
-                            Domain
-                        </label>
                     </div>
                 </div>
                 
@@ -2420,13 +2378,11 @@ jQuery(document).ready(function($) {
         
         const clientId = $(this).data('client-id');
         const clientIp = $(this).data('client-ip');
-        const domain = $(this).data('domain');
         
         // Store data for form
         window.banClientData = {
             clientId: clientId,
-            clientIp: clientIp,
-            domain: domain
+            clientIp: clientIp
         };
         
         // Reset form to defaults
@@ -2476,9 +2432,6 @@ jQuery(document).ready(function($) {
             case 'ip':
                 value = window.banClientData.clientIp;
                 break;
-            case 'domain':
-                value = window.banClientData.domain || window.banClientData.clientIp;
-                break;
         }
         
         $('#banned_value').val(value);
@@ -2505,9 +2458,6 @@ jQuery(document).ready(function($) {
                 break;
             case 'ip':
                 warning += 'requests from this IP address.';
-                break;
-            case 'domain':
-                warning += 'requests from this domain.';
                 break;
         }
         
@@ -2582,7 +2532,6 @@ jQuery(document).ready(function($) {
         form.append($('<input>', {type: 'hidden', name: 'block_type', value: blockType})); // ETAP 2
         form.append($('<input>', {type: 'hidden', name: 'client_id', value: window.banClientData.clientId}));
         form.append($('<input>', {type: 'hidden', name: 'client_ip', value: window.banClientData.clientIp}));
-        form.append($('<input>', {type: 'hidden', name: 'domain', value: window.banClientData.domain || ''}));
         
         // Submit form
         $('body').append(form);

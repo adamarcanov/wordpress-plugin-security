@@ -259,8 +259,6 @@ function format_ban_reason($reason) {
                                         echo esc_html(substr($banned_value, 0, 16)) . '...';
                                     } elseif ($ban_scope === 'ip') {
                                         echo esc_html($banned_value);
-                                    } elseif ($ban_scope === 'domain') {
-                                        echo esc_html($banned_value);
                                     }
                                     
                                     echo '</code>';

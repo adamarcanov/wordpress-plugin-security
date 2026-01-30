@@ -414,28 +414,28 @@ class Arcanov_Security_Unified_Protector {
         }
         
         // Check whitelist and search engine bots
-        if (Arcanov_Security_Client_Identifier::is_whitelisted() || 
-            self::is_search_engine_bot($client_ip)) {
+        // if (Arcanov_Security_Client_Identifier::is_whitelisted() || 
+        //     self::is_search_engine_bot($client_ip)) {
             
-            $bypass_reason = Arcanov_Security_Client_Identifier::is_whitelisted() ? 'whitelisted' : 'search_engine_bot';
+        //     $bypass_reason = Arcanov_Security_Client_Identifier::is_whitelisted() ? 'whitelisted' : 'search_engine_bot';
             
-            $is_whitelisted = Arcanov_Security_Client_Identifier::is_whitelisted();
-            $is_search_bot = self::is_search_engine_bot($client_ip);
+        //     $is_whitelisted = Arcanov_Security_Client_Identifier::is_whitelisted();
+        //     $is_search_bot = self::is_search_engine_bot($client_ip);
             
-            if ($is_whitelisted || $is_search_bot) {
-                $bypass_reason = $is_search_bot ? 'search_engine_bot' : 'whitelisted';
-            }
+        //     if ($is_whitelisted || $is_search_bot) {
+        //         $bypass_reason = $is_search_bot ? 'search_engine_bot' : 'whitelisted';
+        //     }
 
-            Arcanov_Security_Logger::log(
-                $bypass_reason . '_access',
-                ucfirst(str_replace('_', ' ', $bypass_reason)) . ' allowed',
-                'info',
-                ['ip' => $client_ip],
-                $client_id,
-                $is_verified
-            );
-            return $context['original_result'] ?? null;
-        }
+        //     Arcanov_Security_Logger::log(
+        //         $bypass_reason . '_access',
+        //         ucfirst(str_replace('_', ' ', $bypass_reason)) . ' allowed',
+        //         'info',
+        //         ['ip' => $client_ip],
+        //         $client_id,
+        //         $is_verified
+        //     );
+        //     return $context['original_result'] ?? null;
+        // }
         
         // === ADMIN BYPASS - Minimal Security ===
         if (self::is_admin_request($context)) {
@@ -619,7 +619,6 @@ class Arcanov_Security_Unified_Protector {
     }
     
     /**
-     * Check if client is a verified search engine bot or whitelisted domain
      * 
      * @param string $ip Client IP address
      * @return bool True if verified search engine bot or whitelisted domain
@@ -1178,27 +1177,25 @@ class Arcanov_Security_Unified_Protector {
     }
     
     /**
-     * Check if client is full banned - EARLY CHECK (IP and domain only, no fingerprint side effects)
+     * Check if client is full banned - EARLY CHECK (IP only, no fingerprint side effects)
      * Called in emergency_full_block before fingerprint verification
      */
     private static function is_full_banned_early() {
         global $wpdb;
         
         $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
-        $domain = gethostbyaddr($client_ip);
         
-        // Check active full bans - IP and domain only (no client_id to avoid side effects)
+        // Check active full bans - IP only (no client_id to avoid side effects)
         $ban_check = $wpdb->get_row($wpdb->prepare("
             SELECT id, ban_scope, banned_value, block_type 
             FROM {$wpdb->prefix}arcanov_security_bans 
             WHERE block_type = 'full'
             AND (expires_at IS NULL OR expires_at > NOW())
             AND (
-                (ban_scope = 'ip' AND banned_value = %s) OR  
-                (ban_scope = 'domain' AND banned_value = %s)
+                (ban_scope = 'ip' AND banned_value = %s)
             )
             LIMIT 1
-        ", $client_ip, $domain));
+        ", $client_ip));
         
         return $ban_check !== null;
     }

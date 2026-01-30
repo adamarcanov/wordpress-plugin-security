@@ -1,6 +1,6 @@
 <?php
 /**
- * Whitelist View - Multi-type support (IP, Domain, Fingerprint)
+ * Whitelist View - Multi-type support (IP, Fingerprint)
  */
 
 global $wpdb;
@@ -87,7 +87,7 @@ $whitelist_entries = Arcanov_Security_Whitelist_Manager::get_all();
     </h1>
     
     <p class="description">
-        Manage trusted IPs, domains, and device fingerprints that bypass security checks.
+        Manage trusted IPs and device fingerprints that bypass security checks.
     </p>
     
     <!-- Statistics -->
@@ -99,23 +99,6 @@ $whitelist_entries = Arcanov_Security_Whitelist_Manager::get_all();
             <div class="stat-content">
                 <h3><?php echo count($whitelist_entries); ?></h3>
                 <p>Whitelist Entries</p>
-            </div>
-        </div>
-        
-        <div class="arcanov-stat-card">
-            <div class="stat-icon success">
-                <span class="dashicons dashicons-admin-site"></span>
-            </div>
-            <div class="stat-content">
-                <h3>
-                    <?php 
-                    $domains = array_filter($whitelist_entries, function($entry) {
-                        return $entry->whitelist_type === 'domain';
-                    });
-                    echo count($domains);
-                    ?>
-                </h3>
-                <p>Domains</p>
             </div>
         </div>
         
@@ -154,7 +137,6 @@ $whitelist_entries = Arcanov_Security_Whitelist_Manager::get_all();
                         <td>
                             <select name="whitelist_type" id="whitelist_type" required onchange="updatePlaceholder()">
                                 <option value="ip">IP Address</option>
-                                <option value="domain">Domain</option>
                                 <option value="fingerprint">Device Fingerprint</option>
                             </select>
                         </td>
@@ -217,7 +199,7 @@ $whitelist_entries = Arcanov_Security_Whitelist_Manager::get_all();
                             <td colspan="6" style="text-align: center; padding: 40px;">
                                 <span class="dashicons dashicons-info" style="font-size: 48px; color: #00a0d2;"></span>
                                 <p style="margin-top: 10px;">
-                                    No whitelist entries yet. Add trusted IPs, domains, or fingerprints above.
+                                    No whitelist entries yet. Add trusted IPs or fingerprints above.
                                 </p>
                             </td>
                         </tr>
@@ -304,11 +286,6 @@ $whitelist_entries = Arcanov_Security_Whitelist_Manager::get_all();
     color: #1565c0;
 }
 
-.type-domain {
-    background: #e8f5e8;
-    color: #2e7d32;
-}
-
 .type-fingerprint {
     background: #fff3e0;
     color: #ef6c00;
@@ -325,10 +302,6 @@ function updatePlaceholder() {
         case 'ip':
             input.placeholder = '192.168.1.100';
             description.textContent = 'Enter the IP address to whitelist (e.g., 192.168.1.100).';
-            break;
-        case 'domain':
-            input.placeholder = 'example.com';
-            description.textContent = 'Enter the domain to whitelist (e.g., googlebot.com, example.com).';
             break;
         case 'fingerprint':
             input.placeholder = 'abc123def456...';
