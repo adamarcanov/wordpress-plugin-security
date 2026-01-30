@@ -264,13 +264,16 @@ $clients_query = "
         0 as max_hits_per_minute,
         -- Additional info for unverified clients
         MAX(CASE WHEN l.event_type LIKE '%unverified%' THEN l.event_type END) as unverified_event_type,
-        MAX(CASE WHEN l.event_type LIKE '%unverified%' THEN 
+        MAX(CASE WHEN l.event_type LIKE '%unverified%' THEN
             JSON_UNQUOTE(JSON_EXTRACT(l.event_data, '$.route'))
         END) as target_endpoint,
-        MAX(CASE WHEN l.event_type LIKE '%unverified%' THEN 
+        MAX(CASE WHEN l.event_type LIKE '%unverified%' THEN
             JSON_UNQUOTE(JSON_EXTRACT(l.event_data, '$.channel'))
         END) as access_channel,
-        MAX(l.user_agent) as user_agent
+        MAX(l.user_agent) as user_agent,
+        -- Unique IPs tracking
+        GROUP_CONCAT(DISTINCT l.client_ip ORDER BY l.created_at DESC SEPARATOR ',') as unique_ips_raw,
+        COUNT(DISTINCT l.client_ip) as total_unique_ips
     FROM {$wpdb->prefix}arcanov_security_fingerprints f
     LEFT JOIN (
         SELECT b1.*
@@ -311,24 +314,50 @@ $clients = $wpdb->get_results($wpdb->prepare($clients_query, ...$all_params));
 //     $clients = [];
 // }
 
-// ATOMIC CHANGE: Add domain resolution and user-agent extraction for each client  
+// ATOMIC CHANGE: Add domain resolution and user-agent extraction for each client
 foreach ($clients as $client) {
     // DNS LOOKUP DISABLED - will be handled async via JavaScript
     $client->domain = null; // Will be populated async
-    
+
+    // Process unique IPs - last 20 + total counter
+    $client->unique_ips = [];
+    $client->total_unique_ips = (int) ($client->total_unique_ips ?? 0);
+    if (!empty($client->unique_ips_raw)) {
+        $all_ips = array_filter(array_unique(explode(',', $client->unique_ips_raw)));
+        $client->unique_ips = array_slice($all_ips, 0, 20); // Last 20 IPs
+        // If query returned accurate count, use it; otherwise count from array
+        if ($client->total_unique_ips === 0) {
+            $client->total_unique_ips = count($all_ips);
+        }
+    }
+    unset($client->unique_ips_raw); // Clean up raw data
+
     // Extract user-agent from fingerprint_data
     $client->user_agent_display = null;
     $client->browser_name = null;
     $client->browser_version = null;
-    
+    $client->os = null;
+    $client->os_version = null;
+    $client->last_url = null;
+    $client->last_method = null;
+
     if ($client->fingerprint_data) {
         $fingerprint_data = json_decode($client->fingerprint_data, true);
-        $ua = $fingerprint_data['last_user_agent'] ?? $fingerprint_data['user_agent'] ?? null;
+        $ua = $fingerprint_data['last_user_agent'] ?? $fingerprint_data['user_agent'] ?? $fingerprint_data['userAgent'] ?? null;
 
-        $client->browser_name = isset($fingerprint_data['browserName']) ? $fingerprint_data['browserName'] : null;
-        $client->browser_version = isset($fingerprint_data['browserVersion']) ? $fingerprint_data['browserVersion'] : null;
-        
+        $client->browser_name = $fingerprint_data['browserName'] ?? null;
+        $client->browser_version = $fingerprint_data['browserVersion'] ?? null;
+        $client->last_url = $fingerprint_data['last_url'] ?? null;
+        $client->last_method = $fingerprint_data['last_method'] ?? null;
+
+        // Parse OS from UA
         if ($ua) {
+            $os_info = parse_os_from_ua($ua);
+            if ($os_info) {
+                $client->os = $os_info['os'];
+                $client->os_version = $os_info['os_version'];
+            }
+
             // Shorten long user agents
             if (strlen($ua) > 50) {
                 $ua = substr($ua, 0, 47) . '...';
@@ -860,20 +889,45 @@ $stats = [
                                                 </div>
                                             <?php endif; ?>
 
-                                            <?php if (!$is_verified && ($client->target_endpoint || $client->user_agent)) : ?>
+                                            <?php
+                                            // Show last URL for all clients (not just unverified)
+                                            $display_url = $client->last_url ?? $client->target_endpoint ?? null;
+                                            if ($display_url || $client->browser_name || $client->os) : ?>
                                                 <div class="bot-details">
-                                                    <?php if ($client->target_endpoint) : ?>
+                                                    <?php if ($display_url) : ?>
                                                         <div class="detail-item">
-                                                            <small><strong>Target:</strong> <?php echo esc_html($client->target_endpoint); ?></small>
+                                                            <small>
+                                                                <strong>Last:</strong>
+                                                                <?php echo esc_html($display_url); ?>
+                                                                <?php if ($client->last_method) : ?>
+                                                                    <span style="color: #666;">(<?php echo esc_html($client->last_method); ?>)</span>
+                                                                <?php endif; ?>
+                                                            </small>
                                                         </div>
                                                     <?php endif; ?>
-                                                    
-                                                    <?php 
-                                                    // Show user-agent from fingerprint_data
-                                                    if (!empty($client->user_agent_display)) : ?>
+
+                                                    <?php
+                                                    // Show Browser + OS info
+                                                    $browser_os_info = [];
+                                                    if ($client->browser_name) {
+                                                        $browser_info = $client->browser_name;
+                                                        if ($client->browser_version) {
+                                                            $browser_info .= ' ' . $client->browser_version;
+                                                        }
+                                                        $browser_os_info[] = $browser_info;
+                                                    }
+                                                    if ($client->os) {
+                                                        $os_info = $client->os;
+                                                        if ($client->os_version) {
+                                                            $os_info .= ' ' . $client->os_version;
+                                                        }
+                                                        $browser_os_info[] = $os_info;
+                                                    }
+
+                                                    if (!empty($browser_os_info)) : ?>
                                                         <div class="detail-item">
-                                                            <small title="<?php echo esc_attr($client->user_agent_display); ?>">
-                                                                <strong>UA:</strong> <?php echo esc_html($client->user_agent_display); ?>
+                                                            <small title="<?php echo esc_attr(implode(' | ', $browser_os_info)); ?>">
+                                                                <strong>Client:</strong> <?php echo esc_html(implode(' | ', $browser_os_info)); ?>
                                                             </small>
                                                         </div>
                                                     <?php endif; ?>
@@ -1035,6 +1089,75 @@ function calculate_max_hits_per_minute($client_id) {
     
     // error_log("DEBUG - Client " . substr($client_id, 0, 16) . "... no activity data found");
     return 0;
+}
+
+/**
+ * Parse OS from User-Agent string
+ *
+ * @param string $ua User-Agent string
+ * @return array ['os' => 'macOS', 'os_version' => '10.15.7'] or null
+ */
+function parse_os_from_ua($ua) {
+    if (empty($ua)) {
+        return null;
+    }
+
+    $os = null;
+    $os_version = null;
+
+    // Windows
+    if (preg_match('/Windows NT ([\d.]+)/', $ua, $matches)) {
+        $os = 'Windows';
+        $nt_version = $matches[1];
+        // Map NT versions to Windows versions
+        $windows_versions = [
+            '10.0' => '10/11',
+            '6.3' => '8.1',
+            '6.2' => '8',
+            '6.1' => '7',
+            '6.0' => 'Vista',
+            '5.1' => 'XP'
+        ];
+        $os_version = $windows_versions[$nt_version] ?? $nt_version;
+    }
+    // macOS
+    elseif (preg_match('/Mac OS X ([\d_]+)/', $ua, $matches)) {
+        $os = 'macOS';
+        $os_version = str_replace('_', '.', $matches[1]);
+    }
+    // iOS
+    elseif (preg_match('/iPhone OS ([\d_]+)/', $ua, $matches)) {
+        $os = 'iOS';
+        $os_version = str_replace('_', '.', $matches[1]);
+    }
+    elseif (preg_match('/iPad.*OS ([\d_]+)/', $ua, $matches)) {
+        $os = 'iPadOS';
+        $os_version = str_replace('_', '.', $matches[1]);
+    }
+    // Android
+    elseif (preg_match('/Android ([\d.]+)/', $ua, $matches)) {
+        $os = 'Android';
+        $os_version = $matches[1];
+    }
+    // Linux
+    elseif (preg_match('/Linux/', $ua)) {
+        $os = 'Linux';
+        // Try to get distro info
+        if (preg_match('/Ubuntu/', $ua)) {
+            $os = 'Ubuntu';
+        } elseif (preg_match('/Debian/', $ua)) {
+            $os = 'Debian';
+        } elseif (preg_match('/Fedora/', $ua)) {
+            $os = 'Fedora';
+        }
+    }
+    // curl/wget
+    elseif (preg_match('/(curl|wget)\/([\d.]+)/', $ua, $matches)) {
+        $os = $matches[1];
+        $os_version = $matches[2];
+    }
+
+    return $os ? ['os' => $os, 'os_version' => $os_version] : null;
 }
 
 /**
@@ -1707,6 +1830,48 @@ function check_full_ban_for_client($client) {
     font-family: 'Courier New', monospace;
 }
 
+/* TOP URLs SECTION */
+.top-urls-section {
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 1px solid #e5e5e5;
+}
+
+.urls-list {
+    max-height: 400px;
+    overflow-y: auto;
+    padding-right: 5px;
+}
+
+.url-entry {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px;
+    margin-bottom: 8px;
+    background: #f6f7f7;
+    border-radius: 5px;
+    border-left: 3px solid #135e96;
+    transition: all 0.2s ease;
+    gap: 15px;
+}
+
+.url-entry:hover {
+    background: #e8f1f8;
+    border-left-color: #0a4b7a;
+}
+
+.url-entry code {
+    font-weight: 500;
+    font-size: 13px;
+    color: #1d2327;
+    word-break: break-all;
+}
+
+.url-count {
+    white-space: nowrap;
+}
+
 /* TIMELINE */
 .timeline-container {
     max-height: 500px;
@@ -2018,16 +2183,23 @@ jQuery(document).ready(function($) {
                         
                         <!-- IP History Section -->
                         <div class="ip-history-section">
-                            <h3>IP Address History</h3>
+                            <h3>IP Address History <span style="font-weight: normal; font-size: 14px;">(${data.total_unique_ips || 0} total unique)</span></h3>
                             <div class="ip-history-list">`;
-        
+
         if (data.ip_history.length === 0) {
             modalContent += '<p class="no-events">No IP history found.</p>';
         } else {
+            // Show message if there are more IPs than displayed
+            if (data.total_unique_ips > data.ip_history.length) {
+                modalContent += `<p style="margin-bottom: 10px; color: #666; font-size: 13px;">
+                    Showing last ${data.ip_history.length} of ${data.total_unique_ips} unique IPs
+                </p>`;
+            }
+
             data.ip_history.forEach(ip => {
                 modalContent += `
                                 <div class="ip-entry">
-                                    <code>${ip.ip}</code> 
+                                    <code>${ip.ip}</code>
                                     <span class="ip-dates">${ip.first_seen} → ${ip.last_seen}</span>
                                 </div>`;
             });
@@ -2036,7 +2208,37 @@ jQuery(document).ready(function($) {
         modalContent += `
                             </div>
                         </div>
-                        
+
+                        <!-- Top URLs Section -->
+                        <div class="top-urls-section">
+                            <h3>Top URLs Visited <span style="font-weight: normal; font-size: 14px;">(${data.total_urls || 0} total unique)</span></h3>
+                            <div class="urls-list">`;
+
+        if (!data.url_stats || Object.keys(data.url_stats).length === 0) {
+            modalContent += '<p class="no-events">No URL data available.</p>';
+        } else {
+            // Show message if there are more URLs than displayed
+            const displayedCount = Object.keys(data.url_stats).length;
+            if (data.total_urls > displayedCount) {
+                modalContent += `<p style="margin-bottom: 10px; color: #666; font-size: 13px;">
+                    Showing top ${displayedCount} of ${data.total_urls} unique URLs
+                </p>`;
+            }
+
+            // Display URLs sorted by count (already sorted from backend)
+            Object.entries(data.url_stats).forEach(([url, count]) => {
+                modalContent += `
+                                <div class="url-entry">
+                                    <code style="flex: 1;">${url}</code>
+                                    <span class="url-count" style="font-weight: bold; color: #135e96; min-width: 60px; text-align: right;">${Number(count).toLocaleString()} hits</span>
+                                </div>`;
+            });
+        }
+
+        modalContent += `
+                            </div>
+                        </div>
+
                         <!-- Security Events Timeline -->
                         <div class="security-timeline-section">
                             <h3>Security Events Timeline</h3>

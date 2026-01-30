@@ -136,8 +136,36 @@ class Arcanov_Security_Client_Fingerprint {
     }
     
     /**
+     * Update URL analytics in fingerprint_data
+     *
+     * @param array $current_data Current fingerprint_data (decoded)
+     * @param string $request_uri Current request URI
+     * @param string $request_method Current request method (GET/POST)
+     * @return array Updated fingerprint_data
+     */
+    private static function update_url_analytics($current_data, $request_uri, $request_method) {
+        // Initialize url_stats if not exists
+        if (!isset($current_data['url_stats']) || !is_array($current_data['url_stats'])) {
+            $current_data['url_stats'] = [];
+        }
+
+        // Increment count for this URL
+        if (!isset($current_data['url_stats'][$request_uri])) {
+            $current_data['url_stats'][$request_uri] = 1;
+        } else {
+            $current_data['url_stats'][$request_uri]++;
+        }
+
+        // Update last URL and method
+        $current_data['last_url'] = $request_uri;
+        $current_data['last_method'] = $request_method;
+
+        return $current_data;
+    }
+
+    /**
      * Store fingerprint in database
-     * 
+     *
      * @param string $fingerprint_hash Fingerprint hash
      * @param array $components Fingerprint components
      * @param bool $is_js_fingerprint Whether this is a JS fingerprint (verified)
@@ -145,7 +173,7 @@ class Arcanov_Security_Client_Fingerprint {
      */
     public static function store($fingerprint_hash, $components, $is_js_fingerprint = null) {
         global $wpdb;
-        
+
         $client_id = $fingerprint_hash; // Client ID = fingerprint hash
         $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
         
@@ -171,50 +199,64 @@ class Arcanov_Security_Client_Fingerprint {
         
         if ($exists) {
             error_log("1.1. FINGERPRINT STORE DEBUG - Fingerprint EXISTS, updating record ID: " . $exists);
-            
-            // Update existing fingerprint
-            $update_data = [
-                'last_seen' => current_time('mysql'),
-                'request_count' => new stdClass(), // Will be incremented in SQL
-                'client_ip' => $client_ip
-            ];
-            
-            $update_format = ['%s', '%s', '%s'];
-            
-            // If this is a JS fingerprint, mark as verified
+
+            // Get current fingerprint_data for URL analytics update
+            $current_fingerprint_data = $wpdb->get_var($wpdb->prepare(
+                "SELECT fingerprint_data FROM {$wpdb->prefix}arcanov_security_fingerprints
+                 WHERE fingerprint_hash = %s",
+                $fingerprint_hash
+            ));
+
+            $decoded_data = $current_fingerprint_data ? json_decode($current_fingerprint_data, true) : [];
+
+            // Update URL analytics
+            $request_uri = $_SERVER['REQUEST_URI'] ?? '/';
+            $request_method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+            $decoded_data = self::update_url_analytics($decoded_data, $request_uri, $request_method);
+
+            // Merge with new components if JS fingerprint
             if ($is_js_fingerprint) {
-                $update_data['is_verified'] = 1;
-                $update_data['fingerprint_data'] = json_encode($components);
-                $update_format[] = '%d';
-                $update_format[] = '%s';
+                $decoded_data = array_merge($decoded_data, $components);
                 error_log("1.2. FINGERPRINT STORE DEBUG - Marking existing fingerprint as VERIFIED");
             }
-            
+
             // Build UPDATE SQL manually to handle request_count increment
             $set_clauses = [
                 'last_seen = %s',
                 'request_count = request_count + 1',
-                'client_ip = %s'
+                'client_ip = %s',
+                'fingerprint_data = %s' // Always update fingerprint_data (for URL analytics)
             ];
-            $prepare_values = [$update_data['last_seen'], $client_ip];
-            
+            $prepare_values = [
+                current_time('mysql'),
+                $client_ip,
+                json_encode($decoded_data)
+            ];
+
             if ($is_js_fingerprint) {
                 $set_clauses[] = 'is_verified = %d';
-                $set_clauses[] = 'fingerprint_data = %s';
                 $prepare_values[] = 1;
-                $prepare_values[] = json_encode($components);
             }
-            
-            $sql = "UPDATE {$wpdb->prefix}arcanov_security_fingerprints 
+
+            $sql = "UPDATE {$wpdb->prefix}arcanov_security_fingerprints
                     SET " . implode(', ', $set_clauses) . "
                     WHERE fingerprint_hash = %s";
             $prepare_values[] = $fingerprint_hash;
-            
+
             $result = $wpdb->query($wpdb->prepare($sql, ...$prepare_values));
             error_log("1.3. FINGERPRINT STORE DEBUG - UPDATE result: " . ($result ? 'SUCCESS' : 'FAILED'));
             return $result;
             
         } else {
+            // Initialize URL analytics for new fingerprint
+            $request_uri = $_SERVER['REQUEST_URI'] ?? '/';
+            $request_method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+            $fingerprint_data_with_analytics = array_merge($components, [
+                'url_stats' => [$request_uri => 1],
+                'last_url' => $request_uri,
+                'last_method' => $request_method
+            ]);
+
             $insert_result = $wpdb->insert(
                 $wpdb->prefix . 'arcanov_security_fingerprints',
                 [
@@ -222,7 +264,7 @@ class Arcanov_Security_Client_Fingerprint {
                     'client_id' => $client_id,
                     'client_ip' => $client_ip,
                     'session_id' => null, // NULL until handshake assigns session
-                    'fingerprint_data' => json_encode($components),
+                    'fingerprint_data' => json_encode($fingerprint_data_with_analytics),
                     'request_count' => 1,
                     'is_verified' => $is_js_fingerprint ? 1 : 0
                 ],

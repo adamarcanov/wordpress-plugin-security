@@ -265,8 +265,8 @@ class Arcanov_Security_Database_Manager {
     public static function cleanup_old_records() {
         global $wpdb;
         
-        // Get log retention setting from panel (default 30 days)
-        $log_retention_days = (int) get_option('arcanov_security_log_retention_days', 30);
+        // Get log retention setting from panel (default 7 days)
+        $log_retention_days = (int) get_option('arcanov_security_log_retention_days', 7);
         $security_retention_days = 90; // Fixed 90 days for security events
         
         // $log_retention_days = 0.000694444; // 1min for testing
@@ -275,7 +275,7 @@ class Arcanov_Security_Database_Manager {
         // 1. NOISE CLEANUP - Delete info/low severity logs based on panel setting
         $deleted_noise = $wpdb->query($wpdb->prepare(
             "DELETE FROM {$wpdb->prefix}arcanov_security_log 
-             WHERE severity IN ('info', 'low') 
+             WHERE severity IN ('info', 'low', 'medium') 
              AND created_at < DATE_SUB(NOW(), INTERVAL %d DAY)",
             $log_retention_days
         ));
@@ -283,7 +283,7 @@ class Arcanov_Security_Database_Manager {
         // 2. SECURITY EVENTS - Delete medium/high/critical after 90 days (fixed)
         $deleted_security = $wpdb->query($wpdb->prepare(
             "DELETE FROM {$wpdb->prefix}arcanov_security_log 
-             WHERE severity IN ('medium', 'high', 'critical') 
+             WHERE severity IN ('high', 'critical') 
              AND created_at < DATE_SUB(NOW(), INTERVAL %d DAY)",
             $security_retention_days
         ));

@@ -32,7 +32,15 @@ function handle_arcanov_get_client_details() {
             wp_send_json_error('Client not found');
         }
         
-        // Get IP history
+        // Get total unique IPs count
+        $total_unique_ips = $wpdb->get_var($wpdb->prepare(
+            "SELECT COUNT(DISTINCT client_ip)
+             FROM {$wpdb->prefix}arcanov_security_log
+             WHERE client_id = %s AND client_ip IS NOT NULL",
+            $client_id
+        ));
+
+        // Get IP history (last 20)
         $ip_history = $wpdb->get_results($wpdb->prepare(
             "SELECT DISTINCT client_ip as ip,
                     MIN(created_at) as first_seen,
@@ -40,11 +48,11 @@ function handle_arcanov_get_client_details() {
              FROM {$wpdb->prefix}arcanov_security_log
              WHERE client_id = %s AND client_ip IS NOT NULL
              GROUP BY client_ip
-             ORDER BY first_seen DESC
-             LIMIT 10",
+             ORDER BY last_seen DESC
+             LIMIT 20",
             $client_id
         ));
-        
+
         // Format IP history
         $formatted_ip_history = [];
         foreach ($ip_history as $ip) {
@@ -92,6 +100,14 @@ function handle_arcanov_get_client_details() {
             $formatted_events[] = $event_data;
         }
         
+        // Parse fingerprint_data for URL stats
+        $decoded_fingerprint = $fingerprint_data->fingerprint_data ? json_decode($fingerprint_data->fingerprint_data, true) : [];
+        $url_stats = $decoded_fingerprint['url_stats'] ?? [];
+
+        // Sort URL stats by count (descending) and get top 20
+        arsort($url_stats);
+        $top_urls = array_slice($url_stats, 0, 20, true);
+
         // Prepare response data
         $response_data = [
             'fingerprint_hash' => $fingerprint_data->fingerprint_hash,
@@ -100,6 +116,9 @@ function handle_arcanov_get_client_details() {
             'last_seen' => date('Y-m-d H:i:s', strtotime($fingerprint_data->last_seen)),
             'request_count' => $fingerprint_data->request_count,
             'ip_history' => $formatted_ip_history,
+            'total_unique_ips' => (int) $total_unique_ips,
+            'url_stats' => $top_urls,
+            'total_urls' => count($url_stats),
             'security_events' => $formatted_events
         ];
         

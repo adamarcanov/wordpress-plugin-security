@@ -188,15 +188,21 @@ class Arcanov_Security_Unified_Protector {
         ));
         
         if (!$existing) {
-            // Create minimal fingerprint record
+            // Create minimal fingerprint record with URL analytics
+            $request_uri = $_SERVER['REQUEST_URI'] ?? '/';
+            $request_method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
             $basic_data = [
                 'user_agent' => $user_agent,
                 'ip' => $client_ip,
                 'is_curl' => $is_curl,
                 'is_bot' => $is_bot,
-                'created_via' => 'lightweight_counter'
+                'created_via' => 'lightweight_counter',
+                'url_stats' => [$request_uri => 1],
+                'last_url' => $request_uri,
+                'last_method' => $request_method
             ];
-            
+
             $wpdb->insert(
                 $wpdb->prefix . 'arcanov_security_fingerprints',
                 [
@@ -213,17 +219,37 @@ class Arcanov_Security_Unified_Protector {
         } else {
             // Update counters and user-agent
             $current_data = $wpdb->get_var($wpdb->prepare(
-                "SELECT fingerprint_data FROM {$wpdb->prefix}arcanov_security_fingerprints 
+                "SELECT fingerprint_data FROM {$wpdb->prefix}arcanov_security_fingerprints
                  WHERE fingerprint_hash = %s",
                 $client_id
             ));
-            
+
             $fingerprint_data = $current_data ? json_decode($current_data, true) : [];
             $fingerprint_data['last_user_agent'] = $user_agent; // Update latest user-agent
-            
+
+            // Update URL analytics
+            $request_uri = $_SERVER['REQUEST_URI'] ?? '/';
+            $request_method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+            // Initialize url_stats if not exists
+            if (!isset($fingerprint_data['url_stats']) || !is_array($fingerprint_data['url_stats'])) {
+                $fingerprint_data['url_stats'] = [];
+            }
+
+            // Increment count for this URL
+            if (!isset($fingerprint_data['url_stats'][$request_uri])) {
+                $fingerprint_data['url_stats'][$request_uri] = 1;
+            } else {
+                $fingerprint_data['url_stats'][$request_uri]++;
+            }
+
+            // Update last URL and method
+            $fingerprint_data['last_url'] = $request_uri;
+            $fingerprint_data['last_method'] = $request_method;
+
             $wpdb->query($wpdb->prepare(
-                "UPDATE {$wpdb->prefix}arcanov_security_fingerprints 
-                 SET last_seen = NOW(), 
+                "UPDATE {$wpdb->prefix}arcanov_security_fingerprints
+                 SET last_seen = NOW(),
                      request_count = request_count + 1,
                      fingerprint_data = %s
                  WHERE fingerprint_hash = %s",
@@ -385,9 +411,16 @@ class Arcanov_Security_Unified_Protector {
         $client_id = Arcanov_Security_Client_Identifier::get_client_id();
         $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
         $is_verified = Arcanov_Security_Client_Identifier::is_verified($client_id);
-        
+
         // error_log("UNIFIED SECURITY - Client: " . substr($client_id, 0, 16) . "... | Verified: " . ($is_verified ? 'YES' : 'NO'));
-        
+
+        // Track URL for REST API and AJAX requests (must happen BEFORE any early returns)
+        // This ensures verified users also get their wp-json/* URLs tracked
+        if (in_array($context['channel'], ['REST_API', 'AJAX'])) {
+            $user_agent = $_SERVER['HTTP_USER_AGENT'] ?? '';
+            self::update_fingerprint_counter($client_id, $client_ip, $user_agent);
+        }
+
         // === UNIVERSAL BYPASSES ===
         
         // Smart GET handling: Progressive blocking based on ban level
