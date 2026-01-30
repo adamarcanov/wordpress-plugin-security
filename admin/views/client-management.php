@@ -286,11 +286,12 @@ $clients_query = "
 $current_time = current_time('mysql');
 $all_params = array_merge([$current_time, $log_retention_days, $current_time], $query_params, [$per_page, $offset]);
 
-if (!empty($query_params)) {
-    $clients = $wpdb->get_results($wpdb->prepare($clients_query, ...$all_params));
-} else {
-    $clients = $wpdb->get_results($wpdb->prepare($clients_query, $current_time, $log_retention_days, $current_time, $per_page, $offset));
-}
+$clients = $wpdb->get_results($wpdb->prepare($clients_query, ...$all_params));
+// if (!empty($query_params)) {
+//     $clients = $wpdb->get_results($wpdb->prepare($clients_query, ...$all_params));
+// } else {
+//     $clients = $wpdb->get_results($wpdb->prepare($clients_query, $current_time, $log_retention_days, $current_time, $per_page, $offset));
+// }
 
 // // DEBUG: Log display query details
 // error_log("PAGINATION DEBUG - Display Query Params: " . json_encode($all_params));

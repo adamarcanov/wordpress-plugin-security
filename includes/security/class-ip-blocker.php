@@ -321,9 +321,12 @@ class Arcanov_Security_IP_Blocker {
                 'ban_type' => $ban_type,
                 'ban_level' => $new_level,
                 'reason' => $reason,
-                'expires_at' => $expires_at
+                'expires_at' => $expires_at,
+                'ban_scope' => 'client',
+                'banned_value' => $client_id,
+                'block_type' => 'endpoint'
             ],
-            ['%s', '%s', '%s', '%s', '%d', '%s', '%s']
+            ['%s', '%s', '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%s']
         );
         
         // Log
