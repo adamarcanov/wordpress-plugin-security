@@ -147,16 +147,23 @@
     padding: 0 20px 20px;
 }
 
+.pagination-module,
 .pagination-controls {
-    padding: 20px; 
     display: flex; 
-    justify-content: space-between; 
     align-items: center; 
+    
+}
+
+.pagination-module {
+    padding: 0 20px 20px;
+    justify-content: space-between;
     gap: 10px;
 }
 
-.pagination-controls--bottom {
+.pagination-controls {
     justify-content: center;
+    gap: 5px;
+    padding-top: 20px;
 }
 
 /* ============================================

@@ -471,25 +471,13 @@ $stats = [
         </div>
         
         <!-- Pagination Controls (Top) -->
-        <div class="pagination-controls">
+        <div class="pagination-module">
             <div class="pagination-info">
                 <span>Showing <?php echo number_format($showing_start); ?>-<?php echo number_format($showing_end); ?> of <?php echo number_format($total_clients); ?> clients</span>
             </div>
             
-            <div class="pagination-options">
-                <label for="per-page-select">Per page:</label>
-                <select id="per-page-select" onchange="changePage(1, this.value)">
-                    <option value="2" <?php selected($per_page, 2); ?>>2 (test)</option>
-                    <option value="5" <?php selected($per_page, 5); ?>>5 (test)</option>
-                    <option value="10" <?php selected($per_page, 10); ?>>10 (test)</option>
-                    <option value="20" <?php selected($per_page, 20); ?>>20</option>
-                    <option value="50" <?php selected($per_page, 50); ?>>50</option>
-                    <option value="100" <?php selected($per_page, 100); ?>>100</option>
-                </select>
-            </div>
-            
             <?php if ($total_pages > 1): ?>
-            <div class="pagination-links">
+            <div class="pagination-controls">
                 <?php
                 // Previous page
                 if ($current_page > 1): ?>
@@ -526,6 +514,18 @@ $stats = [
                 <?php endif; ?>
             </div>
             <?php endif; ?>
+
+            <div class="pagination-options">
+                <label for="per-page-select">Per page:</label>
+                <select id="per-page-select" onchange="changePage(1, this.value)">
+                    <option value="2" <?php selected($per_page, 2); ?>>2 (test)</option>
+                    <option value="5" <?php selected($per_page, 5); ?>>5 (test)</option>
+                    <option value="10" <?php selected($per_page, 10); ?>>10 (test)</option>
+                    <option value="20" <?php selected($per_page, 20); ?>>20</option>
+                    <option value="50" <?php selected($per_page, 50); ?>>50</option>
+                    <option value="100" <?php selected($per_page, 100); ?>>100</option>
+                </select>
+            </div>
         </div>
         
         <div class="panel-content">
@@ -894,7 +894,7 @@ $stats = [
             
             <!-- Pagination Controls (Bottom) -->
             <?php if ($total_pages > 1): ?>
-            <div class="pagination-controls pagination-controls--bottom">
+            <div class="pagination-controls">
                 <?php
                 // Previous page
                 if ($current_page > 1): ?>
