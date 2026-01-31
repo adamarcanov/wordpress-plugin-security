@@ -1,3 +1,5 @@
+to add: init weight of 'Security Plugin Tables' without data is 0.76 MB
+
 ## admin actions
 * admin_plugin_activated
 * admin_plugin_deactivated
