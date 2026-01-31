@@ -253,6 +253,8 @@ class Arcanov_Security_Database_Manager {
         $db_version = get_option('arcanov_security_db_version', '0.0.0');
         $current_version = ARCANOV_SECURITY_VERSION;
 
+        error_log( 'db version ' . $db_version . ' | current version ' . $current_version );
+
         if (version_compare($db_version, $current_version, '<')) {
             // Version changed - run create_tables() to update schema
             self::create_tables();

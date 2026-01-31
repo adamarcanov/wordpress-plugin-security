@@ -20,7 +20,7 @@ if (!defined('ABSPATH')) {
 }
 
 // Define plugin constants
-define('ARCANOV_SECURITY_VERSION', '0.1.3');
+define('ARCANOV_SECURITY_VERSION', '0.1.4');
 define('ARCANOV_SECURITY_PATH', plugin_dir_path(__FILE__));
 define('ARCANOV_SECURITY_URL', plugin_dir_url(__FILE__));
 define('ARCANOV_SECURITY_BASENAME', plugin_basename(__FILE__));
