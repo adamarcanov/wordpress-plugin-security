@@ -453,14 +453,14 @@ class Arcanov_Security_Unified_Protector {
         if ( $is_whitelisted ) {
             $bypass_reason = 'whitelisted';
 
-            Arcanov_Security_Logger::log(
-                $bypass_reason . '_access',
-                ucfirst(str_replace('_', ' ', $bypass_reason)) . ' allowed',
-                'info',
-                ['ip' => $client_ip],
-                $client_id,
-                $is_verified
-            );
+            // Arcanov_Security_Logger::log(
+            //     $bypass_reason . '_access',
+            //     ucfirst(str_replace('_', ' ', $bypass_reason)) . ' allowed',
+            //     'info',
+            //     ['ip' => $client_ip],
+            //     $client_id,
+            //     $is_verified
+            // );
             return $context['original_result'] ?? null;
         }
         
