@@ -1,3 +1,5 @@
+to add: init weight of 'Security Plugin Tables' without data is 0.76 MB
+
 # Arcanov Security - Flow & Protection Layers
 
 ## 🚀 Initial Flow (Page Load)

@@ -3,6 +3,21 @@
  * Client Management View - NEW DASHBOARD
  */
 
+/**
+ * Helper: Format MySQL datetime to WordPress timezone
+ * Prevents timezone offset issues between MySQL (UTC) and WordPress timezone
+ *
+ * @param string $mysql_datetime MySQL datetime string (YYYY-MM-DD HH:MM:SS)
+ * @param string $format PHP date format or 'U' for timestamp
+ * @return string|int Formatted date or timestamp
+ */
+function arcanov_format_db_datetime($mysql_datetime, $format = 'M j, Y H:i') {
+    if (empty($mysql_datetime)) {
+        return '';
+    }
+    return get_date_from_gmt($mysql_datetime, $format);
+}
+
 // Pagination parameters
 $per_page = isset($_GET['per_page']) ? (int)$_GET['per_page'] : 50;
 $per_page = in_array($per_page, [2, 5, 10, 20, 50, 100]) ? $per_page : 50; // Added test values
@@ -611,7 +626,8 @@ $stats = [
                                     }
                                     // Temporary bans: check if not yet expired
                                     elseif (!empty($client->ban_expires_at)) {
-                                        $ban_is_active = (strtotime($client->ban_expires_at) > current_time('timestamp'));
+                                        $ban_expires_timestamp = get_date_from_gmt($client->ban_expires_at, 'U');
+                                        $ban_is_active = ($ban_expires_timestamp > current_time('timestamp'));
                                     }
                                 }
                                 $is_banned = $ban_is_active;
@@ -756,7 +772,7 @@ $stats = [
                                     <td class="client-fingerprint">
                                         <code><?php echo esc_html(substr($client->client_id, 0, 16)); ?>...</code>
                                         <div class="client-meta">
-                                            <small>First seen: <?php echo esc_html(date('M j, Y H:i', strtotime($client->first_seen))); ?></small>
+                                            <small>First seen: <?php echo esc_html(get_date_from_gmt($client->first_seen, 'M j, Y H:i')); ?></small>
                                         </div>
                                     </td>
                                     
@@ -943,7 +959,11 @@ $stats = [
                                     </td>
                                     
                                     <td class="client-last-seen">
-                                        <?php echo esc_html(human_time_diff(strtotime($client->last_seen), current_time('timestamp'))); ?> ago
+                                        <?php
+                                        // Convert MySQL datetime to WordPress timezone before comparison
+                                        $last_seen_timestamp = get_date_from_gmt($client->last_seen, 'U');
+                                        echo esc_html(human_time_diff($last_seen_timestamp, current_time('timestamp')));
+                                        ?> ago
                                     </td>
                                     
                                     <td class="client-actions">
@@ -1061,9 +1081,12 @@ function calculate_max_hits_per_minute($client_id) {
     ", $client_id));
     
     if ($fingerprint_data && $fingerprint_data->request_count > 1) {
-        $time_span_minutes = max(1, (strtotime($fingerprint_data->last_seen) - strtotime($fingerprint_data->first_seen)) / 60);
+        // Convert MySQL datetimes to timestamps (timezone-aware)
+        $last_seen_ts = get_date_from_gmt($fingerprint_data->last_seen, 'U');
+        $first_seen_ts = get_date_from_gmt($fingerprint_data->first_seen, 'U');
+        $time_span_minutes = max(1, ($last_seen_ts - $first_seen_ts) / 60);
         $estimated_max = ceil($fingerprint_data->request_count / $time_span_minutes);
-        
+
         return max(1, $estimated_max);
     }
     
