@@ -209,6 +209,103 @@ $security_percentage = $total_db_size_mb > 0 ? round(($total_security_size_mb / 
         </div>
     </div>
 
+    <!-- Storage Table Analysis -->
+    <?php
+    // Get storage statistics
+    $storage_stats = $wpdb->get_row("
+        SELECT
+            COUNT(*) as total_records,
+            COUNT(CASE WHEN expires_at < NOW() THEN 1 END) as expired_records,
+            COUNT(CASE WHEN expires_at >= NOW() THEN 1 END) as active_records
+        FROM {$wpdb->prefix}arcanov_security_storage
+    ");
+
+    $storage_by_scope = $wpdb->get_results("
+        SELECT
+            scope,
+            COUNT(*) as count,
+            COUNT(CASE WHEN expires_at < NOW() THEN 1 END) as expired,
+            AVG(LENGTH(storage_value)) as avg_size_bytes
+        FROM {$wpdb->prefix}arcanov_security_storage
+        GROUP BY scope
+        ORDER BY count DESC
+    ");
+    ?>
+
+    <?php if ($storage_stats && $storage_stats->total_records > 0): ?>
+    <div class="arcanov-panel" style="margin-top: 20px;">
+        <div class="panel-header">
+            <h2>Storage Table Analysis</h2>
+            <span class="actions-count"><?php echo number_format($storage_stats->total_records); ?> records</span>
+        </div>
+        <div class="panel-content">
+            <?php if ($storage_stats->expired_records > 0): ?>
+                <div class="notice notice-warning inline" style="margin: 0 0 15px 0;">
+                    <p>
+                        <strong>⚠️ <?php echo number_format($storage_stats->expired_records); ?> expired records found!</strong>
+                        These should be cleaned up automatically.
+                        <?php if ($storage_stats->expired_records > 100): ?>
+                            <strong>High count detected - consider running manual cleanup.</strong>
+                        <?php endif; ?>
+                    </p>
+                </div>
+            <?php endif; ?>
+
+            <table class="arcanov-log-table">
+                <thead>
+                    <tr>
+                        <th>Scope</th>
+                        <th style="text-align: right;">Total Records</th>
+                        <th style="text-align: right;">Expired</th>
+                        <th style="text-align: right;">Active</th>
+                        <th style="text-align: right;">Avg Size</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($storage_by_scope as $scope):
+                        $active = $scope->count - $scope->expired;
+                        $size_formatted = $scope->avg_size_bytes < 1024
+                            ? number_format($scope->avg_size_bytes) . ' B'
+                            : number_format($scope->avg_size_bytes / 1024, 2) . ' KB';
+                    ?>
+                        <tr>
+                            <td><code><?php echo esc_html($scope->scope); ?></code></td>
+                            <td style="text-align: right;"><?php echo number_format($scope->count); ?></td>
+                            <td style="text-align: right; <?php echo $scope->expired > 0 ? 'color: #d63638; font-weight: bold;' : ''; ?>">
+                                <?php echo number_format($scope->expired); ?>
+                            </td>
+                            <td style="text-align: right; color: #46b450;">
+                                <?php echo number_format($active); ?>
+                            </td>
+                            <td style="text-align: right;"><?php echo $size_formatted; ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+                <tfoot>
+                    <tr style="background: #f0f0f1; font-weight: bold;">
+                        <td>TOTAL</td>
+                        <td style="text-align: right;"><?php echo number_format($storage_stats->total_records); ?></td>
+                        <td style="text-align: right; <?php echo $storage_stats->expired_records > 0 ? 'color: #d63638;' : ''; ?>">
+                            <?php echo number_format($storage_stats->expired_records); ?>
+                        </td>
+                        <td style="text-align: right; color: #46b450;">
+                            <?php echo number_format($storage_stats->active_records); ?>
+                        </td>
+                        <td style="text-align: right;">-</td>
+                    </tr>
+                </tfoot>
+            </table>
+
+            <?php if ($storage_stats->expired_records > 0): ?>
+                <p style="margin-top: 15px; color: #666; font-size: 13px;">
+                    💡 <strong>Tip:</strong> Expired storage entries are automatically cleaned during the next scheduled cleanup.
+                    Run manual cleanup above to remove them immediately.
+                </p>
+            <?php endif; ?>
+        </div>
+    </div>
+    <?php endif; ?>
+
     <!-- Table Size Details -->
     <div class="arcanov-panel" style="margin-top: 20px;">
         <div class="panel-header">
