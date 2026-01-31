@@ -712,9 +712,7 @@ $stats = [
                                     
                                     // Show if banned client is also whitelisted (unusual situation)
                                     if ($is_whitelisted) {
-                                        if ($is_search_bot) {
-                                            $status_text .= ' (Whitelisted Search Bot)';
-                                        } elseif ($is_fingerprint_whitelisted) {
+                                        if ($is_fingerprint_whitelisted) {
                                             $status_text .= ' (Whitelisted User)';
                                         } elseif ($is_ip_whitelisted) {
                                             $status_text .= ' (Whitelisted IP)';
@@ -726,11 +724,7 @@ $stats = [
                                     $status_icon = '✅';
                                     
                                     // Determine specific whitelist type with priority order
-                                    if ($is_search_bot) {
-                                        $status_text = 'Whitelisted Search Bot';
-                                        $status_icon = '🔍';
-                                        $status_class .= ' search-bot';
-                                    } elseif ($is_fingerprint_whitelisted) {
+                                    if ($is_fingerprint_whitelisted) {
                                         $status_text = 'Whitelisted User';
                                         $status_icon = '👤';
                                         $status_class .= ' user';
