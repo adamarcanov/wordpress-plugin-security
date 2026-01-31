@@ -139,8 +139,9 @@ class Arcanov_Security_Database_Manager {
             expires_at DATETIME NULL,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
-            UNIQUE KEY unique_storage_entry (storage_key, client_id, scope), 
-            INDEX idx_client_id (client_id)
+            UNIQUE KEY unique_storage_key (storage_key),
+            INDEX idx_client_id (client_id),
+            INDEX idx_scope (scope)
         ) {$charset_collate};";
         dbDelta($sql_storage);
         
@@ -251,15 +252,65 @@ class Arcanov_Security_Database_Manager {
     public static function maybe_migrate() {
         $db_version = get_option('arcanov_security_db_version', '0.0.0');
         $current_version = ARCANOV_SECURITY_VERSION;
-        
+
         if (version_compare($db_version, $current_version, '<')) {
             // Version changed - run create_tables() to update schema
             self::create_tables();
-            
+
+            // Run specific migrations
+            self::migrate_storage_unique_key();
+
             // Update database version
             update_option('arcanov_security_db_version', $current_version);
-            
+
             error_log("Arcanov Security: Database schema updated from {$db_version} to {$current_version}");
+        }
+    }
+
+    /**
+     * Migration: Fix storage table UNIQUE KEY
+     *
+     * Problem: UNIQUE KEY (storage_key, client_id, scope) allows duplicates
+     * because storage_key already contains client_id in the string.
+     *
+     * Solution: Use UNIQUE KEY (storage_key) only, since storage_key format is:
+     * "{scope}:{client_id}:{key}" which is already globally unique.
+     */
+    private static function migrate_storage_unique_key() {
+        global $wpdb;
+        $table_storage = $wpdb->prefix . 'arcanov_security_storage';
+
+        // Check if old unique key exists
+        $old_key_exists = $wpdb->get_var("
+            SELECT COUNT(*)
+            FROM information_schema.statistics
+            WHERE table_schema = DATABASE()
+            AND table_name = '{$table_storage}'
+            AND index_name = 'unique_storage_entry'
+            AND seq_in_index = 3
+        ");
+
+        if ($old_key_exists > 0) {
+            // Old 3-column unique key exists - needs migration
+            error_log("ARCANOV MIGRATION: Fixing storage table UNIQUE KEY...");
+
+            // Step 1: Drop old unique key
+            $wpdb->query("ALTER TABLE {$table_storage} DROP INDEX unique_storage_entry");
+
+            // Step 2: Clean up duplicates before adding new constraint
+            // Keep only the most recent record for each storage_key
+            $wpdb->query("
+                DELETE s1 FROM {$table_storage} s1
+                INNER JOIN {$table_storage} s2
+                WHERE s1.storage_key = s2.storage_key
+                AND s1.id < s2.id
+            ");
+
+            // Step 3: Add new unique key (storage_key only)
+            $wpdb->query("ALTER TABLE {$table_storage} ADD UNIQUE KEY unique_storage_key (storage_key)");
+
+            $remaining_records = $wpdb->get_var("SELECT COUNT(*) FROM {$table_storage}");
+            error_log("ARCANOV MIGRATION: Storage table fixed. Remaining records: {$remaining_records}");
         }
     }
     public static function cleanup_old_records() {

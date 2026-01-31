@@ -14,14 +14,18 @@ class Arcanov_Security {
     }
     
     private function load_dependencies() {
+        
         // Utils
         require_once ARCANOV_SECURITY_PATH . 'includes/utils/class-client-fingerprint.php';
-        require_once ARCANOV_SECURITY_PATH . 'includes/utils/class-logger.php';
         require_once ARCANOV_SECURITY_PATH . 'includes/utils/class-client-identifier.php';
         require_once ARCANOV_SECURITY_PATH . 'includes/utils/class-storage-manager.php';
+        require_once ARCANOV_SECURITY_PATH . 'includes/utils/class-logger.php';
         require_once ARCANOV_SECURITY_PATH . 'includes/utils/class-ban-level-calculator.php';
         require_once ARCANOV_SECURITY_PATH . 'includes/class-whitelist-manager.php';
         
+        // Core
+        require_once ARCANOV_SECURITY_PATH . 'includes/class-database-manager.php';
+
         // Security layers
         require_once ARCANOV_SECURITY_PATH . 'includes/security/class-unified-protector.php';
         require_once ARCANOV_SECURITY_PATH . 'includes/security/class-ip-blocker.php';
@@ -32,7 +36,7 @@ class Arcanov_Security {
         require_once ARCANOV_SECURITY_PATH . 'includes/security/class-behavioral-validator.php';
         require_once ARCANOV_SECURITY_PATH . 'includes/security/class-recaptcha-manager.php';
         require_once ARCANOV_SECURITY_PATH . 'includes/security/class-threat-detector.php';
-        
+
         // Admin panel (load only in admin context)
         if (is_admin()) {
             require_once ARCANOV_SECURITY_PATH . 'admin/class-admin-menu.php';
@@ -42,24 +46,27 @@ class Arcanov_Security {
     }
     
     public function run() {
+        // Run database migrations if needed
+        Arcanov_Security_Database_Manager::maybe_migrate();
+        
         // Initialize storage manager
         Arcanov_Security_Storage_Manager::init();
-        
+
         // Initialize REST API protection (priority 1)
         Arcanov_Security_Unified_Protector::init();
-        
+
         // Reset cache at end of request
         add_action('shutdown', [__CLASS__, 'cleanup_cache']);
-        
+
         // Enqueue frontend scripts
         add_action('wp_enqueue_scripts', [$this, 'enqueue_frontend_scripts']);
         add_action('login_enqueue_scripts', [$this, 'enqueue_frontend_scripts']);
-        
+
         // Initialize admin panel
         if (is_admin()) {
             $this->init_admin();
         }
-        
+
         // Run cleanup check on each request (throttled to once per 24h)
         add_action('init', [__CLASS__, 'maybe_run_cleanup']);
     }
@@ -70,10 +77,9 @@ class Arcanov_Security {
     public static function maybe_run_cleanup() {
         $last_cleanup = get_option('arcanov_security_last_cleanup', 0);
         $now = time();
-        
+
         // Run only if 24+ hours have passed (86400 seconds)
         if (($now - $last_cleanup) > 86400) {
-            require_once ARCANOV_SECURITY_PATH . 'includes/class-database-manager.php';
             Arcanov_Security_Database_Manager::cleanup_old_records();
             update_option('arcanov_security_last_cleanup', $now);
         }
