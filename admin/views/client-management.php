@@ -880,7 +880,7 @@ $stats = [
                                     <td class="client-domain">
                                         <div class="domain-info">
                                             <div class="dns-lookup" data-ip="<?php echo esc_attr($client->client_ip); ?>">
-                                                <button class="button button-small dns-lookup__button">Request for a Domain</button>
+                                                <button class="button button-small dns-lookup__button">Request to check Domain</button>
                                                 <small class="dns-loading" style="display:none; color: #666;">Loading DNS...</small>
                                                 <small class="dns-result" style="display:none; color: #444;"></small>
                                             </div>
