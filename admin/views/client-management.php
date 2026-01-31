@@ -391,11 +391,13 @@ $count_query = "
 // error_log("PAGINATION DEBUG - WHERE SQL: " . $where_sql);
 // error_log("PAGINATION DEBUG - Query Params: " . json_encode($query_params));
 
+// Count query doesn't use $current_time or $log_retention_days in WHERE clause
+// Only pass actual query params if they exist
 if (!empty($query_params)) {
-    $count_params = array_merge([$current_time, $log_retention_days], $query_params);
-    $total_clients = $wpdb->get_var($wpdb->prepare($count_query, ...$count_params));
+    $total_clients = $wpdb->get_var($wpdb->prepare($count_query, ...$query_params));
 } else {
-    $total_clients = $wpdb->get_var($wpdb->prepare($count_query, $current_time, $log_retention_days));
+    // No placeholders in count query when no filters - don't use prepare()
+    $total_clients = $wpdb->get_var($count_query);
 }
 
 // error_log("PAGINATION DEBUG - Total Clients Count: " . $total_clients);
