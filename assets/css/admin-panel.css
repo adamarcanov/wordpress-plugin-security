@@ -16,6 +16,15 @@
    GENERAL ADMIN STYLES
    ============================================ */
 
+.arcanov-log-table {
+    width: 100%;
+    padding: 20px;
+}
+
+.arcanov-log-table thead th {
+    text-align: left;
+}
+
 .arcanov-security-admin {
     margin-right: 20px;
 }
