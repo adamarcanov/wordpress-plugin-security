@@ -41,6 +41,39 @@ $current_stats = [
     'total_threats' => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_threat_details")
 ];
 
+// Get database size information
+$db_name = DB_NAME;
+
+// Total size of all security plugin tables
+$security_tables_size = $wpdb->get_results($wpdb->prepare("
+    SELECT
+        table_name,
+        ROUND(((data_length + index_length) / 1024 / 1024), 2) AS size_mb
+    FROM information_schema.TABLES
+    WHERE table_schema = %s
+    AND table_name LIKE %s
+    ORDER BY (data_length + index_length) DESC
+", $db_name, $wpdb->prefix . 'arcanov_security_%'));
+
+// Calculate total security tables size
+$total_security_size_mb = 0;
+foreach ($security_tables_size as $table) {
+    $total_security_size_mb += $table->size_mb;
+}
+
+// Get total WordPress database size
+$total_db_size = $wpdb->get_row($wpdb->prepare("
+    SELECT
+        ROUND(SUM(data_length + index_length) / 1024 / 1024, 2) AS size_mb
+    FROM information_schema.TABLES
+    WHERE table_schema = %s
+", $db_name));
+
+$total_db_size_mb = $total_db_size ? $total_db_size->size_mb : 0;
+
+// Calculate percentage
+$security_percentage = $total_db_size_mb > 0 ? round(($total_security_size_mb / $total_db_size_mb) * 100, 2) : 0;
+
 ?>
 
 <div class="wrap arcanov-security-admin">
@@ -92,6 +125,55 @@ $current_stats = [
             </div>
         </div>
     </div>
+
+    <!-- Database Size Statistics -->
+    <div class="arcanov-stats-grid" style="margin: 20px 0;">
+        <div class="arcanov-stat-card">
+            <div class="stat-icon info">
+                <span class="dashicons dashicons-database"></span>
+            </div>
+            <div class="stat-content">
+                <h3><?php echo number_format($total_db_size_mb, 2); ?> MB</h3>
+                <p>Total WordPress Database</p>
+            </div>
+        </div>
+
+        <div class="arcanov-stat-card">
+            <div class="stat-icon <?php echo $total_security_size_mb > 100 ? 'warning' : ($total_security_size_mb > 50 ? 'info' : 'success'); ?>">
+                <span class="dashicons dashicons-shield"></span>
+            </div>
+            <div class="stat-content">
+                <h3><?php echo number_format($total_security_size_mb, 2); ?> MB</h3>
+                <p>Security Plugin Tables (<?php echo $security_percentage; ?>%)</p>
+            </div>
+        </div>
+
+        <div class="arcanov-stat-card">
+            <div class="stat-icon info">
+                <span class="dashicons dashicons-list-view"></span>
+            </div>
+            <div class="stat-content">
+                <h3><?php echo count($security_tables_size); ?></h3>
+                <p>Security Tables</p>
+            </div>
+        </div>
+
+        <div class="arcanov-stat-card">
+            <div class="stat-icon <?php
+                $avg_size = count($security_tables_size) > 0 ? $total_security_size_mb / count($security_tables_size) : 0;
+                echo $avg_size > 20 ? 'warning' : 'success';
+            ?>">
+                <span class="dashicons dashicons-chart-bar"></span>
+            </div>
+            <div class="stat-content">
+                <h3><?php
+                    $avg_size = count($security_tables_size) > 0 ? $total_security_size_mb / count($security_tables_size) : 0;
+                    echo number_format($avg_size, 2);
+                ?> MB</h3>
+                <p>Average Table Size</p>
+            </div>
+        </div>
+    </div>
     <?php endif; ?>
     
     <!-- Manual Cleanup Panel -->
@@ -126,7 +208,85 @@ $current_stats = [
             </div>
         </div>
     </div>
-    
+
+    <!-- Table Size Details -->
+    <div class="arcanov-panel" style="margin-top: 20px;">
+        <div class="panel-header">
+            <h2>Security Tables Size Breakdown</h2>
+            <span class="actions-count"><?php echo count($security_tables_size); ?> tables</span>
+        </div>
+        <div class="panel-content" style="padding: 0;">
+            <?php if (!empty($security_tables_size)): ?>
+                <table class="arcanov-log-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 50%;">Table Name</th>
+                            <th style="width: 20%; text-align: right;">Size (MB)</th>
+                            <th style="width: 15%; text-align: right;">Records</th>
+                            <th style="width: 15%; text-align: right;">% of Plugin</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($security_tables_size as $table):
+                            $table_name_short = str_replace($wpdb->prefix . 'arcanov_security_', '', $table->table_name);
+                            $table_percentage = $total_security_size_mb > 0 ? round(($table->size_mb / $total_security_size_mb) * 100, 1) : 0;
+
+                            // Get record count for this table
+                            $record_count = $wpdb->get_var("SELECT COUNT(*) FROM {$table->table_name}");
+
+                            // Color coding based on size
+                            $size_class = '';
+                            if ($table->size_mb > 50) {
+                                $size_class = 'style="color: #d63638; font-weight: bold;"';
+                            } elseif ($table->size_mb > 20) {
+                                $size_class = 'style="color: #dba617; font-weight: bold;"';
+                            }
+                        ?>
+                            <tr>
+                                <td>
+                                    <code style="font-size: 12px;"><?php echo esc_html($table_name_short); ?></code>
+                                </td>
+                                <td style="text-align: right;" <?php echo $size_class; ?>>
+                                    <?php echo number_format($table->size_mb, 2); ?> MB
+                                </td>
+                                <td style="text-align: right;">
+                                    <?php echo number_format($record_count); ?>
+                                </td>
+                                <td style="text-align: right;">
+                                    <div style="display: flex; align-items: center; justify-content: flex-end; gap: 8px;">
+                                        <div style="flex: 0 0 60px; height: 8px; background: #e0e0e0; border-radius: 4px; overflow: hidden;">
+                                            <div style="width: <?php echo min(100, $table_percentage); ?>%; height: 100%; background: <?php
+                                                echo $table_percentage > 50 ? '#d63638' : ($table_percentage > 25 ? '#dba617' : '#46b450');
+                                            ?>;"></div>
+                                        </div>
+                                        <span style="font-size: 11px; color: #666;"><?php echo $table_percentage; ?>%</span>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                    <tfoot>
+                        <tr style="background: #f0f0f1; font-weight: bold;">
+                            <td>TOTAL</td>
+                            <td style="text-align: right;"><?php echo number_format($total_security_size_mb, 2); ?> MB</td>
+                            <td style="text-align: right;"><?php
+                                $total_records = array_sum(array_map(function($t) use ($wpdb) {
+                                    return (int) $wpdb->get_var("SELECT COUNT(*) FROM {$t->table_name}");
+                                }, $security_tables_size));
+                                echo number_format($total_records);
+                            ?></td>
+                            <td style="text-align: right;">100%</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            <?php else: ?>
+                <div style="padding: 20px; text-align: center; color: #666;">
+                    No security tables found.
+                </div>
+            <?php endif; ?>
+        </div>
+    </div>
+
     <!-- Cleanup History -->
     <div class="arcanov-panel" style="margin-top: 20px;">
         <div class="panel-header">
