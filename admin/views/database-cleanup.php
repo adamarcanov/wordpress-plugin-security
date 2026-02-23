@@ -21,22 +21,6 @@ if (isset($_POST['run_cleanup_now']) && check_admin_referer('arcanov_security_ma
     }
 }
 
-// Handle trim URL stats
-if (isset($_POST['trim_url_stats']) && check_admin_referer('arcanov_security_manual_cleanup')) {
-    require_once ARCANOV_SECURITY_PATH . 'includes/class-database-manager.php';
-
-    $updated = Arcanov_Security_Database_Manager::trim_url_stats();
-    echo '<div class="notice notice-success is-dismissible"><p>✅ URL stats trimmed! Updated ' . number_format($updated) . ' fingerprint records.</p></div>';
-}
-
-// Handle purge fingerprint scope from storage
-if (isset($_POST['purge_fingerprint_scope']) && check_admin_referer('arcanov_security_manual_cleanup')) {
-    require_once ARCANOV_SECURITY_PATH . 'includes/class-database-manager.php';
-
-    $deleted = Arcanov_Security_Database_Manager::purge_fingerprint_scope();
-    echo '<div class="notice notice-success is-dismissible"><p>✅ Fingerprint scope cleared! Deleted ' . number_format($deleted) . ' storage records.</p></div>';
-}
-
 // Handle purge unverified fingerprints
 if (isset($_POST['purge_unverified']) && check_admin_referer('arcanov_security_manual_cleanup')) {
     require_once ARCANOV_SECURITY_PATH . 'includes/class-database-manager.php';
@@ -227,14 +211,6 @@ $security_percentage = $total_db_size_mb > 0 ? round(($total_security_size_mb / 
                     <button type="submit" name="run_cleanup_now" class="button button-secondary"
                             onclick="return confirm('Are you sure you want to run database cleanup now? This will delete old records according to retention settings.')">
                         🗑️ Run Cleanup Now
-                    </button>
-                    <button type="submit" name="trim_url_stats" class="button button-secondary" style="margin-left: 8px;"
-                            onclick="return confirm('Trim all fingerprint URL stats to last 50 URLs?')">
-                        ✂️ Trim URL Stats
-                    </button>
-                    <button type="submit" name="purge_fingerprint_scope" class="button button-secondary" style="margin-left: 8px;"
-                            onclick="return confirm('Delete all storage records with scope fingerprint? This scope is no longer used.')">
-                        🗑️ Clear Fingerprint Scope
                     </button>
                     <button type="submit" name="purge_unverified" class="button button-secondary" style="margin-left: 8px;"
                             onclick="return confirm('Delete all unverified fingerprint records with no active ban?')">
