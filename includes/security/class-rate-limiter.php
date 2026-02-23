@@ -134,12 +134,8 @@ class Arcanov_Security_Rate_Limiter {
     private static function increment_count($client_id, $action_type, $window_seconds) {
         global $wpdb;
         
-        // Get fingerprint if available
-        $fingerprint_hash = null;
-        $cached_fingerprint = Arcanov_Security_Client_Fingerprint::get_cached_fingerprint($client_id);
-        if ($cached_fingerprint) {
-            $fingerprint_hash = $cached_fingerprint['hash'];
-        }
+        // client_id is the fingerprint hash
+        $fingerprint_hash = $client_id;
         
         // Calculate current window start (rounded to window size)
         $current_time = time();

@@ -33,13 +33,8 @@ class Arcanov_Security_Logger {
         $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
         $user_agent = Arcanov_Security_Client_Identifier::get_user_agent();
         
-        // Get fingerprint if available
-        $fingerprint_hash = null;
-
-        $fingerprint = Arcanov_Security_Client_Fingerprint::get_cached_fingerprint();
-        if ($fingerprint) {
-            $fingerprint_hash = $fingerprint['hash'];
-        }
+        // client_id is the fingerprint hash
+        $fingerprint_hash = $client_id;
         
         // Insert log
         $result = $wpdb->insert(

@@ -159,6 +159,13 @@ class Arcanov_Security_Unified_Protector {
         $client_id = Arcanov_Security_Client_Identifier::get_client_id();
         $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
         
+        // If this client_id is not yet verified, store it as pending PHP hash
+        // so handshake can clean it up after JS verification
+        if (!Arcanov_Security_Client_Identifier::is_verified($client_id)) {
+            $pending_key = 'arc_php_' . md5($client_ip . ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+            set_transient($pending_key, $client_id, 10 * MINUTE_IN_SECONDS);
+        }
+        
         // Create or update fingerprint record (lightweight)
         self::update_fingerprint_counter($client_id, $client_ip, $_SERVER['HTTP_USER_AGENT'] ?? '');
         
@@ -1100,6 +1107,11 @@ class Arcanov_Security_Unified_Protector {
         // Update behavioral data with sanitized fingerprint
         $behavioral['fingerprint'] = $sanitized_fingerprint;
         
+        // Capture PHP hash from transient BEFORE get_client_id() reads JS fingerprint from request body
+        $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
+        $pending_key = 'arc_php_' . md5($client_ip . ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+        $php_client_id = get_transient($pending_key);
+
         // Generate and store fingerprint - ONLY if not already established (OLD LOGIC)
         $client_id = Arcanov_Security_Client_Identifier::get_client_id();
         
@@ -1175,8 +1187,12 @@ class Arcanov_Security_Unified_Protector {
         $session_id = $_COOKIE['arc_bid']; // TRUE session assignment - first time session_id gets value!
         // error_log("HANDSHAKE DEBUG - SESSION ASSIGNED for first time: " . substr($session_id, 0, 8) . "... (was null before)");
 
-        // 3. POST-HANDSHAKE CLEANUP using newly assigned session
-        $cleanup_result = Arcanov_Security_Client_Fingerprint::post_handshake_cleanup($session_id);
+        // 3. POST-HANDSHAKE CLEANUP - delete PHP record using hash captured before JS fingerprint
+        error_log("CLEANUP DEBUG - php_hash (from transient): " . ($php_client_id ? substr($php_client_id, 0, 16) . "..." : "NOT FOUND") . " | js_hash: " . substr($full_hash, 0, 16) . "...");
+        if ($php_client_id && $php_client_id !== $full_hash) {
+            delete_transient($pending_key);
+            Arcanov_Security_Client_Fingerprint::post_handshake_cleanup($php_client_id, $full_hash);
+        }
         if ($cleanup_result) {
             // error_log("HANDSHAKE DEBUG - Cleanup result: SUCCESS");
         } else {

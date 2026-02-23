@@ -83,8 +83,8 @@ class Arcanov_Security_Client_Identifier {
      * Get PHP-only fingerprint (fallback)
      */
     private static function get_php_only_fingerprint() {
-        // NOW auto-store PHP fingerprints as unverified
-        return Arcanov_Security_Client_Fingerprint::generate(null, true)['hash'];
+        // Do not store - PHP-only fingerprint is a temporary identification fallback only
+        return Arcanov_Security_Client_Fingerprint::generate(null, false)['hash'];
     }
     
     /**
@@ -223,13 +223,7 @@ class Arcanov_Security_Client_Identifier {
         require_once ARCANOV_SECURITY_PATH . 'includes/class-whitelist-manager.php';
         
         $ip = self::get_client_ip();
-        
-        // Get fingerprint if available
-        $fingerprint_hash = null;
-        $cached_fingerprint = Arcanov_Security_Client_Fingerprint::get_cached_fingerprint();
-        if ($cached_fingerprint) {
-            $fingerprint_hash = $cached_fingerprint['hash'];
-        }
+        $fingerprint_hash = self::get_client_id();
         
         return Arcanov_Security_Whitelist_Manager::is_whitelisted($ip, $fingerprint_hash);
     }

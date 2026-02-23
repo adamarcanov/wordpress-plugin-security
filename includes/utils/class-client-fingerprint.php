@@ -7,53 +7,10 @@
 class Arcanov_Security_Client_Fingerprint {
 
     /**
-     * Centralized cookie helper - DRY approach for browser ID cookie setting
-     * 
-     * @param bool $force_new Force creation of new cookie even if one exists
-     * @return string Browser ID (existing or newly created)
-     */
-    public static function ensure_browser_cookie($force_new = false) {
-        $browser_id = $_COOKIE['arc_bid'] ?? null;
-        
-        if (!$browser_id || $force_new) {
-            $browser_id = bin2hex(random_bytes(16));
-            
-            $is_secure = is_ssl(); 
-            $cookie_domain = $_SERVER['HTTP_HOST'] ?? '';
-            if (strpos($cookie_domain, ':') !== false) {
-                $cookie_domain = explode(':', $cookie_domain)[0];
-            }
-
-            setcookie('arc_bid', $browser_id, [
-                'expires' => time() + (30 * DAY_IN_SECONDS), // Long lived
-                'path' => '/',
-                'domain' => $cookie_domain,
-                'secure' => $is_secure,
-                'httponly' => true,
-                'samesite' => $is_secure ? 'None' : 'Lax',
-            ]);
-            
-            // Set in $_COOKIE for this request
-            $_COOKIE['arc_bid'] = $browser_id;
-            
-            error_log("COOKIE HELPER - " . ($force_new ? "FORCED" : "NEW") . " cookie created: " . substr($browser_id, 0, 8) . "...");
-        }
-        
-        return $browser_id;
-    }
-    
-    /**
      * Pending PHP record ID for post-handshake cleanup
      */
     private static $pending_php_record_id = null;
     
-    /**
-     * Generate universal fingerprint from request data
-     * 
-     * @param array $frontend_data Fingerprint data from JavaScript
-     * @param bool $auto_store Automatically store in database
-     * @return array Fingerprint hash and components
-     */
     /**
      * Global cache to prevent multiple generations per request
      */
@@ -107,8 +64,6 @@ class Arcanov_Security_Client_Fingerprint {
         $components = array_filter($components, function($value) {
             return $value !== null && $value !== '';
         });
-
-        // error_log('Fingerprint components: ' . print_r($components, true));
         
         // Generate hash
         $fingerprint_hash = hash('sha256', json_encode($components));
@@ -124,9 +79,6 @@ class Arcanov_Security_Client_Fingerprint {
         if ($auto_store) {
             $is_js_fingerprint = $frontend_data !== null;
             self::store($fingerprint_hash, $components, $is_js_fingerprint);
-            
-            // Cache fingerprint for this session
-            self::cache_fingerprint($fingerprint_hash, $result);
         }
         
         return [
@@ -176,9 +128,6 @@ class Arcanov_Security_Client_Fingerprint {
 
         $client_id = $fingerprint_hash; // Client ID = fingerprint hash
         $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
-        
-        // ENSURE COOKIE EXISTS (identification only)
-        self::ensure_browser_cookie();
         
         // SESSION ID STAYS NULL UNTIL HANDSHAKE (true separation)
         $session_id = null;
@@ -295,54 +244,42 @@ class Arcanov_Security_Client_Fingerprint {
     }
     
     /**
-     * Post-handshake cleanup of orphaned PHP fingerprint with session assignment
-     * Called after cookie is promoted to session in handshake endpoint
+     * Post-handshake cleanup of orphaned PHP fingerprint
+     * Called after successful JS verification in handshake endpoint
      * 
-     * @param string $session_id The newly assigned session ID
+     * @param string $php_hash The PHP fingerprint hash (client_id before JS generation)
+     * @param string $js_hash The newly generated JS fingerprint hash
      * @return bool True if cleanup occurred, false if no cleanup needed
      */
-    public static function post_handshake_cleanup($session_id = null) {
+    public static function post_handshake_cleanup($php_hash, $js_hash) {
         global $wpdb;
         
-        // If no session_id provided, try to get from cookie (backward compatibility)
-        if (!$session_id) {
-            $session_id = $_COOKIE['arc_bid'] ?? null;
-        }
+        error_log("CLEANUP DEBUG - Looking for php_hash: " . substr($php_hash, 0, 16) . "... to delete");
         
-        if (!$session_id) {
-            error_log("POST-HANDSHAKE DEBUG - No session ID available, cleanup not possible");
+        // Skip if PHP and JS hashes are the same (already verified client, nothing to clean)
+        if ($php_hash === $js_hash) {
+            error_log("CLEANUP DEBUG - Skipping, hashes are identical");
             return false;
         }
         
-        // Look for orphaned PHP fingerprint with this cookie/session ID
-        $cleanup_key = 'arc_cleanup_' . $session_id;
-        $php_record_id = get_transient($cleanup_key);
+        // Check if record exists before delete
+        $exists = $wpdb->get_var($wpdb->prepare(
+            "SELECT id FROM {$wpdb->prefix}arcanov_security_fingerprints WHERE fingerprint_hash = %s AND is_verified = 0",
+            $php_hash
+        ));
+        error_log("CLEANUP DEBUG - Record exists with is_verified=0: " . ($exists ? "YES id=$exists" : "NO"));
         
-        error_log("POST-HANDSHAKE DEBUG - Checking cleanup key: " . $cleanup_key . " → " . ($php_record_id ? "Found: " . $php_record_id : "Not found"));
+        $deleted = $wpdb->delete(
+            $wpdb->prefix . 'arcanov_security_fingerprints',
+            [
+                'fingerprint_hash' => $php_hash,
+                'is_verified' => 0
+            ],
+            ['%s', '%d']
+        );
         
-        if ($php_record_id) {
-            // Delete the exact orphaned PHP record by record ID
-            $deleted = $wpdb->delete(
-                $wpdb->prefix . 'arcanov_security_fingerprints',
-                ['id' => $php_record_id, 'is_verified' => 0],
-                ['%d', '%d']
-            );
-            
-            if ($deleted) {
-                error_log("POST-HANDSHAKE CLEANUP - Deleted orphaned PHP record ID: " . $php_record_id . " (session assigned)");
-                
-                // Clean up the transient
-                delete_transient($cleanup_key);
-                
-                return true;
-            } else {
-                error_log("POST-HANDSHAKE CLEANUP FAILED - Could not delete PHP record ID: " . $php_record_id);
-                return false;
-            }
-        }
-        
-        error_log("POST-HANDSHAKE DEBUG - No orphaned PHP record found for cleanup");
-        return false; // No cleanup needed
+        error_log("CLEANUP DEBUG - Deleted: " . ($deleted ? $deleted : '0'));
+        return $deleted > 0;
     }
     
     /**
@@ -359,39 +296,6 @@ class Arcanov_Security_Client_Fingerprint {
              WHERE fingerprint_hash = %s",
             $fingerprint_hash
         ));
-    }
-    
-    /**
-     * Get cached fingerprint (from storage system)
-     * 
-     * @param string|null $client_id Client ID (not used anymore, kept for compatibility)
-     * @return array|null Fingerprint or null
-     */
-    public static function get_cached_fingerprint($client_id = null) {
-        return Arcanov_Security_Storage_Manager::get('fingerprint_data', null, 'fingerprint');
-    }
-    
-    /**
-     * Cache fingerprint in storage system
-     * 
-     * @param string $fingerprint_hash Fingerprint hash (used as client_id)
-     * @param array $fingerprint Fingerprint data
-     */
-    public static function cache_fingerprint($fingerprint_hash, $fingerprint) {
-        Arcanov_Security_Storage_Manager::set(
-            'fingerprint_data', 
-            $fingerprint, 
-            86400, // 24 hours
-            'fingerprint'
-        );
-        
-        // Also cache the hash for quick access
-        Arcanov_Security_Storage_Manager::set(
-            'fingerprint_hash',
-            $fingerprint_hash,
-            86400, // 24 hours  
-            'fingerprint'
-        );
     }
     
     /**
@@ -426,22 +330,5 @@ class Arcanov_Security_Client_Fingerprint {
              ORDER BY last_seen DESC",
             $ip
         ));
-    }
-    
-    /**
-     * Check if fingerprint has changed (possible device change or spoofing)
-     * 
-     * @param string $client_id Client ID
-     * @param string $new_fingerprint_hash New fingerprint hash
-     * @return bool True if changed
-     */
-    public static function has_changed($client_id, $new_fingerprint_hash) {
-        $cached = self::get_cached_fingerprint($client_id);
-        
-        if (!$cached) {
-            return false; // First time, no change
-        }
-        
-        return $cached['hash'] !== $new_fingerprint_hash;
     }
 }

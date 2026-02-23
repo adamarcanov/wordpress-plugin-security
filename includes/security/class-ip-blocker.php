@@ -164,18 +164,9 @@ class Arcanov_Security_IP_Blocker {
         
         $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
         error_log("STRIKE: Client IP = $client_ip");
-        error_log("STRIKE: About to get fingerprint...");
-        
-        // Get fingerprint if available
-        error_log("STRIKE: Getting fingerprint...");
-        $fingerprint_hash = null;
-        $cached_fingerprint = Arcanov_Security_Client_Fingerprint::get_cached_fingerprint($client_id);
-        if ($cached_fingerprint) {
-            $fingerprint_hash = $cached_fingerprint['hash'];
-            error_log("STRIKE: Got fingerprint hash = " . substr($fingerprint_hash, 0, 16) . "...");
-        } else {
-            error_log("STRIKE: No cached fingerprint found");
-        }
+
+        // client_id is the fingerprint hash
+        $fingerprint_hash = $client_id;
         
         // Get last ban for progressive decay calculation
         error_log("STRIKE: Querying for last ban...");

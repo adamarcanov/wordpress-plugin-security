@@ -56,17 +56,14 @@ class Arcanov_Security_Behavioral_Validator {
                 $fingerprint_data['components']
             );
             
-            // Cache in session
-            Arcanov_Security_Client_Fingerprint::cache_fingerprint($client_id, $fingerprint_data);
-            
             // Check if fingerprint changed (possible device switch or spoofing)
-            if (Arcanov_Security_Client_Fingerprint::has_changed($client_id, $fingerprint_data['hash'])) {
+            if ($client_id !== $fingerprint_data['hash']) {
                 Arcanov_Security_Logger::log(
                     'fingerprint_changed',
                     'Client fingerprint changed',
                     'medium',
                     [
-                        'old_hash' => Arcanov_Security_Client_Fingerprint::get_cached_fingerprint($client_id)['hash'] ?? 'none',
+                        'old_hash' => $client_id,
                         'new_hash' => $fingerprint_data['hash']
                     ]
                 );
