@@ -315,6 +315,77 @@ class Arcanov_Security_Database_Manager {
     //         error_log("ARCANOV MIGRATION: Storage table fixed. Remaining records: {$remaining_records}");
     //     }
     // }
+    /**
+     * Trim url_stats in all fingerprint records to last 50 URLs
+     *
+     * @return int Number of records updated
+     */
+    public static function trim_url_stats() {
+        global $wpdb;
+
+        $records = $wpdb->get_results(
+            "SELECT fingerprint_hash, fingerprint_data
+             FROM {$wpdb->prefix}arcanov_security_fingerprints
+             WHERE fingerprint_data IS NOT NULL"
+        );
+
+        $updated = 0;
+
+        foreach ($records as $record) {
+            $data = json_decode($record->fingerprint_data, true);
+
+            if (empty($data['url_stats']) || count($data['url_stats']) <= 50) {
+                continue;
+            }
+
+            // Keep first 50 entries (most recent first = chronological order)
+            $data['url_stats'] = array_slice($data['url_stats'], 0, 50, true);
+
+            $wpdb->update(
+                $wpdb->prefix . 'arcanov_security_fingerprints',
+                ['fingerprint_data' => json_encode($data)],
+                ['fingerprint_hash' => $record->fingerprint_hash],
+                ['%s'],
+                ['%s']
+            );
+
+            $updated++;
+        }
+
+        return $updated;
+    }
+
+    /**
+     * Purge all storage records with scope 'fingerprint' - no longer used
+     *
+     * @return int Number of records deleted
+     */
+    public static function purge_fingerprint_scope() {
+        global $wpdb;
+
+        return (int) $wpdb->delete(
+            $wpdb->prefix . 'arcanov_security_storage',
+            ['scope' => 'fingerprint'],
+            ['%s']
+        );
+    }
+
+    /**
+     * Purge unverified fingerprint records that have no active ban
+     *
+     * @return int Number of records deleted
+     */
+    public static function purge_unverified_fingerprints() {
+        global $wpdb;
+
+        return (int) $wpdb->query(
+            "DELETE f FROM {$wpdb->prefix}arcanov_security_fingerprints f
+             LEFT JOIN {$wpdb->prefix}arcanov_security_bans b ON f.fingerprint_hash = b.client_id
+             WHERE f.is_verified = 0
+             AND b.id IS NULL"
+        );
+    }
+
     public static function cleanup_old_records() {
         global $wpdb;
         
