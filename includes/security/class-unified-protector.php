@@ -524,11 +524,35 @@ class Arcanov_Security_Unified_Protector {
             // Block ALL other unverified communication
             // error_log("UNIFIED SECURITY - BLOCKING unverified client from: $route");
             
+            // Collect diagnostic data - extra detail for localhost requests
+            $log_data = [
+                'channel'    => $channel,
+                'route'      => $route,
+                'method'     => $method,
+                'user_agent' => $_SERVER['HTTP_USER_AGENT'] ?? '',
+                'referer'    => $_SERVER['HTTP_REFERER'] ?? '',
+                'script_name'=> $_SERVER['SCRIPT_NAME'] ?? '',
+                'query'      => $_SERVER['QUERY_STRING'] ?? '',
+            ];
+
+            if ($client_ip === '127.0.0.1' || $client_ip === '::1') {
+                $log_data['localhost_debug'] = [
+                    'php_self'       => $_SERVER['PHP_SELF'] ?? '',
+                    'request_uri'    => $_SERVER['REQUEST_URI'] ?? '',
+                    'post_keys'      => array_keys($_POST),
+                    'get_keys'       => array_keys($_GET),
+                    'doing_cron'     => defined('DOING_CRON') ? DOING_CRON : false,
+                    'doing_ajax'     => defined('DOING_AJAX') ? DOING_AJAX : false,
+                    'http_host'      => $_SERVER['HTTP_HOST'] ?? '',
+                    'server_software'=> $_SERVER['SERVER_SOFTWARE'] ?? '',
+                ];
+            }
+
             Arcanov_Security_Logger::log(
                 'unverified_blocked_' . strtolower($channel),
                 "Unverified client blocked via $channel. Route: $route",
                 'medium',
-                ['channel' => $channel, 'route' => $route],
+                $log_data,
                 $client_id,
                 false
             );
