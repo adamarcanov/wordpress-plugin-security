@@ -243,11 +243,16 @@ class Arcanov_Security_Unified_Protector {
                 $fingerprint_data['url_stats'] = [];
             }
 
-            // Increment count for this URL
-            if (!isset($fingerprint_data['url_stats'][$request_uri])) {
-                $fingerprint_data['url_stats'][$request_uri] = 1;
-            } else {
-                $fingerprint_data['url_stats'][$request_uri]++;
+            // Track URL with hit count, maintain chronological order (most recent last)
+            // Move URL to end of array on each visit to reflect latest activity
+            $current_hits = ($fingerprint_data['url_stats'][$request_uri] ?? 0) + 1;
+            unset($fingerprint_data['url_stats'][$request_uri]);
+            $fingerprint_data['url_stats'][$request_uri] = $current_hits;
+
+            // Keep last 50 URLs - remove oldest (first) entry if over limit
+            if (count($fingerprint_data['url_stats']) > 50) {
+                reset($fingerprint_data['url_stats']);
+                unset($fingerprint_data['url_stats'][key($fingerprint_data['url_stats'])]);
             }
 
             // Update last URL and method
@@ -890,7 +895,7 @@ class Arcanov_Security_Unified_Protector {
                 'verification'
             );
         }
-
+        
         $behavioral = $params['behavioral'] ?? null;
         if (is_string($behavioral)) {
             $behavioral = json_decode($behavioral, true);

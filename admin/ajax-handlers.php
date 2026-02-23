@@ -104,8 +104,7 @@ function handle_arcanov_get_client_details() {
         $decoded_fingerprint = $fingerprint_data->fingerprint_data ? json_decode($fingerprint_data->fingerprint_data, true) : [];
         $url_stats = $decoded_fingerprint['url_stats'] ?? [];
 
-        // Sort URL stats by count (descending) and get top 20
-        arsort($url_stats);
+        // Array is already in chronological order (most recent first), take first 20
         $top_urls = array_slice($url_stats, 0, 20, true);
 
         // Prepare response data

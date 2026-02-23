@@ -2207,22 +2207,21 @@ jQuery(document).ready(function($) {
 
                         <!-- Top URLs Section -->
                         <div class="top-urls-section">
-                            <h3>Top URLs Visited <span style="font-weight: normal; font-size: 14px;">(${data.total_urls || 0} total unique)</span></h3>
+                            <h3>Recently Visited URLs <span style="font-weight: normal; font-size: 14px;">(${data.total_urls || 0} total unique)</span></h3>
                             <div class="urls-list">`;
 
         if (!data.url_stats || Object.keys(data.url_stats).length === 0) {
             modalContent += '<p class="no-events">No URL data available.</p>';
         } else {
-            // Show message if there are more URLs than displayed
             const displayedCount = Object.keys(data.url_stats).length;
             if (data.total_urls > displayedCount) {
                 modalContent += `<p style="margin-bottom: 10px; color: #666; font-size: 13px;">
-                    Showing top ${displayedCount} of ${data.total_urls} unique URLs
+                    Showing last ${displayedCount} of ${data.total_urls} unique URLs (most recent first)
                 </p>`;
             }
 
-            // Display URLs sorted by count (already sorted from backend)
-            Object.entries(data.url_stats).forEach(([url, count]) => {
+            // Reverse to show most recent first (backend stores newest first, but ensure order)
+            Object.entries(data.url_stats).reverse().forEach(([url, count]) => {
                 modalContent += `
                                 <div class="url-entry">
                                     <code style="flex: 1;">${url}</code>
