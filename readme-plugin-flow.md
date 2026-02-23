@@ -19,72 +19,56 @@ window.arcanovCSRF = {
 #### **Fingerprint Database Flow & Post-Handshake Cleanup**
 
 **Initial PHP Fingerprint (Page Load):**
-```php
-1. PHP creates basic fingerprint (IP + UserAgent + timing)
-2. INSERT into fingerprints table → Record ID: 827 (is_verified: 0)
-3. Store record ID in transient:
-   - If session exists: set_transient('arc_cleanup_' . $session_id, 827)
-   - If Session: NONE: set_transient('arc_cleanup_ip_' . md5($ip), 827)
-4. Log: "Stored PHP record ID 827 with IP key: arc_cleanup_ip_abc123... (Session: NONE)"
+```
+1. GET request arrives → count_all_requests() runs
+2. get_client_id() generates PHP-only hash (IP + UA + cookie if exists)
+3. PHP hash NOT stored in fingerprints table (auto_store = false)
+4. update_fingerprint_counter() creates lightweight record (is_verified: 0, created_via: lightweight_counter)
+5. PHP hash saved to transient: arc_php_{md5(ip+ua)} → TTL 10 minutes
 ```
 
 **JavaScript Fingerprint Processing (Handshake):**
-```php
-1. JS generates rich fingerprint → INSERT new record → Record ID: 828 
-2. Cookie set → Session: 5569d725... (NOW available)
-3. POST-HANDSHAKE CLEANUP triggers automatically
-4. Lookup stored PHP record ID:
-   - Primary: get_transient('arc_cleanup_' . $session_id)
-   - Fallback: get_transient('arc_cleanup_ip_' . md5($ip))
-5. DELETE PHP record 827 by exact record ID
-6. Clean up transient reference
-7. RESULT: Only verified JS record 828 remains
+```
+1. Handshake reads arc_php_ transient BEFORE get_client_id() reads JS body → captures PHP hash
+2. JS generates rich fingerprint → store() called → INSERT/UPDATE record (is_verified: 1)
+3. post_handshake_cleanup(php_hash, js_hash) called
+4. If php_hash ≠ js_hash: DELETE WHERE fingerprint_hash = php_hash AND is_verified = 0
+5. Transient arc_php_ deleted
+6. RESULT: Only verified JS record remains
 ```
 
 **Post-Handshake Cleanup Logic:**
 ```php
-// Called after cookie is set and session is available
-public static function post_handshake_cleanup() {
-    $session_id = $_COOKIE['arc_bid'] ?? null;
-    $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
-    
-    // Dual lookup strategy
-    if ($session_id) {
-        $php_record_id = get_transient('arc_cleanup_' . $session_id);
-    }
-    if (!$php_record_id) {
-        $php_record_id = get_transient('arc_cleanup_ip_' . md5($client_ip));
-    }
-    
-    if ($php_record_id) {
-        $wpdb->delete(['id' => $php_record_id, 'is_verified' => 0]);
-        delete_transient($cleanup_key);
-        error_log("POST-HANDSHAKE CLEANUP - Deleted orphaned PHP record ID: " . $php_record_id);
-        return true;
-    }
-    return false; // No cleanup needed
+// php_hash = hash captured from transient before JS overrides client_id
+// js_hash  = newly generated JS fingerprint hash
+public static function post_handshake_cleanup($php_hash, $js_hash) {
+    if ($php_hash === $js_hash) return false; // returning client, nothing to clean
+
+    $wpdb->delete(fingerprints_table, [
+        'fingerprint_hash' => $php_hash,
+        'is_verified'      => 0
+    ]);
 }
 ```
 
 **Orphaned Record Prevention:**
-- **Problem:** Multiple browser sessions + cookie timing issues create orphaned PHP fingerprints
-- **Solution:** Post-handshake cleanup using persistent transient storage for record ID tracking
-- **Trigger:** Automatic cleanup during legitimate JS handshake (after cookie is available)
-- **Precision:** Exact record ID targeting via transient key-value storage
-- **Scope:** Only legitimate browsers with JS handshake capability get cleanup
+- **Problem:** PHP lightweight record created on every GET before JS handshake runs
+- **Solution:** PHP hash captured in transient during GET, used for exact deletion after handshake
+- **Precision:** Direct `fingerprint_hash` match - no IP guessing, no cookie dependency
+- **Works in incognito:** Transient key is `md5(ip+ua)` - no cookie required
 - **Result:** One device = One verified fingerprint record (zero orphans for real users)
 
 **Browser Detection Logic:**
-- **Real Browser:** PHP fingerprint → JS handshake → Automatic cleanup → Clean database ✅
-- **Headless/Bot:** PHP fingerprint only → No handshake → No cleanup → Orphaned record (intended) ✅
-- **Cross-session safe:** Transient storage bridges page load → handshake request boundary
-- **Session isolation:** Each browser session manages only its own orphaned records
+- **Real Browser:** lightweight PHP record → JS handshake → exact cleanup → Clean database ✅
+- **Headless/Bot:** lightweight PHP record only → No handshake → record remains (intended) ✅
+- **Returning verified client:** php_hash === js_hash → skip cleanup, update existing record ✅
+- **Incognito:** works identically - transient key based on IP+UA, not cookie ✅
 
 **Expected Database State:**
 ```
-✅ Single verified record per legitimate device 
+✅ Single verified record per legitimate device
 ❌ No orphaned PHP fingerprints for real users
-✅ Orphaned PHP records remain for bots/scrapers (proper filtering)
+✅ Unverified lightweight records remain for bots/scrapers (proper filtering)
 ✅ Clean fingerprint→client mapping
 ✅ Automatic cleanup across normal/incognito/multiple sessions
 ```
@@ -1064,10 +1048,12 @@ Level 7: Permanent Ban (security threats)
 - ✅ **Performance Optimized** (lightweight GET tracking, no automatic DNS)
 - ✅ **URL Analytics System** (endpoint tracking, top 20 URLs, last URL display)
 - ✅ **Client Intelligence** (browser detection, OS parsing, multiple IP tracking)
-- ✅ **REST API Tracking Fixed** (verified users now track wp-json/* URLs correctly)
+- ✅ **Optimized Storage** (removed redundant `fingerprint` scope, verification via direct DB check)
 
 ### **Database Efficiency**
 - **Logs:** Smart cleanup based on severity (7-90 days)
-- **Bans:** Preserved for decay integrity (90 days post-expiry)  
+- **Bans:** Preserved for decay integrity (90 days post-expiry)
 - **Rate Limits:** Cleaned only for non-banned clients (7 days)
 - **Fingerprints:** Permanent record with lightweight updates
+- **Storage scope `fingerprint`:** Removed - `current_fingerprint` replaced by direct `is_verified()` DB check
+- **Storage scope `verification`:** Active - stores `verified_{hash}` flags (24h TTL per client)

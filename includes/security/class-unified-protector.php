@@ -882,24 +882,15 @@ class Arcanov_Security_Unified_Protector {
         if ($behavioral && isset($behavioral['fingerprint'])) {
             $fingerprint_data = Arcanov_Security_Client_Fingerprint::generate($behavioral['fingerprint'], true);
             
-            // Mark as verified and cache
+            // Mark as verified
             Arcanov_Security_Storage_Manager::set(
                 'verified_' . $fingerprint_data['hash'],
                 true,
                 86400,
                 'verification'
             );
-            
-            Arcanov_Security_Storage_Manager::set(
-                'current_fingerprint',
-                $fingerprint_data['hash'],
-                86400,
-                'fingerprint'
-            );
         }
-    }
-    
-    private static function process_params_fingerprint($params) {
+
         $behavioral = $params['behavioral'] ?? null;
         if (is_string($behavioral)) {
             $behavioral = json_decode($behavioral, true);
@@ -908,19 +899,12 @@ class Arcanov_Security_Unified_Protector {
         if ($behavioral && isset($behavioral['fingerprint'])) {
             $fingerprint_data = Arcanov_Security_Client_Fingerprint::generate($behavioral['fingerprint'], true);
             
-            // Same verification process
+            // Mark as verified
             Arcanov_Security_Storage_Manager::set(
                 'verified_' . $fingerprint_data['hash'],
                 true,
                 86400,
                 'verification'
-            );
-            
-            Arcanov_Security_Storage_Manager::set(
-                'current_fingerprint',
-                $fingerprint_data['hash'],
-                86400,
-                'fingerprint'
             );
         }
     }
@@ -1112,18 +1096,16 @@ class Arcanov_Security_Unified_Protector {
         $pending_key = 'arc_php_' . md5($client_ip . ($_SERVER['HTTP_USER_AGENT'] ?? ''));
         $php_client_id = get_transient($pending_key);
 
-        // Generate and store fingerprint - ONLY if not already established (OLD LOGIC)
+        // Generate and store fingerprint - ONLY if not already established
         $client_id = Arcanov_Security_Client_Identifier::get_client_id();
         
-        // Check if client already has established fingerprint
-        $existing_fingerprint = Arcanov_Security_Storage_Manager::get('current_fingerprint', null, 'fingerprint');
+        // Check if client already has verified fingerprint in DB (replaces storage lookup)
+        $existing_fingerprint = Arcanov_Security_Client_Identifier::is_verified($client_id) ? $client_id : null;
         
-        if ($existing_fingerprint && Arcanov_Security_Client_Identifier::is_verified($existing_fingerprint)) {
-            // error_log("HANDSHAKE DEBUG - Using existing fingerprint: " . substr($existing_fingerprint, 0, 16) . "...");
+        if ($existing_fingerprint) {
             $full_hash = $existing_fingerprint;
             $fingerprint_data = ['hash' => $existing_fingerprint];
         } else {
-            // error_log("HANDSHAKE DEBUG - Generating NEW fingerprint (first time for session)");
             $fingerprint_data = Arcanov_Security_Client_Fingerprint::generate($behavioral['fingerprint'], true);
             $full_hash = $fingerprint_data['hash'];
         }
@@ -1133,18 +1115,11 @@ class Arcanov_Security_Unified_Protector {
         
         // error_log("COOKIE DEBUG - Browser ID: $browser_id | Created earlier | Domain: " . ($_SERVER['HTTP_HOST'] ?? ''));
 
-        // 2. Link this specific browser/cookie to the Full Hash in Transients (ONLY if new)
+        // 2. Link browser/cookie to full hash in transient
         $ip = Arcanov_Security_Client_Identifier::get_client_ip();
         $ua = Arcanov_Security_Client_Identifier::get_user_agent();
         $context_key = 'arc_fp_' . md5($ip . $ua . $browser_id);
-
-        // Only update transient if this is a NEW fingerprint (OLD LOGIC)
-        if (!$existing_fingerprint) {
-            set_transient($context_key, $full_hash, 12 * HOUR_IN_SECONDS);
-            // error_log("TRANSIENT DEBUG - UPDATED Key: $context_key | Hash: " . substr($full_hash, 0, 16) . "...");
-        } else {
-            // error_log("TRANSIENT DEBUG - KEEPING existing transient for: " . substr($full_hash, 0, 16) . "...");
-        }
+        set_transient($context_key, $full_hash, 12 * HOUR_IN_SECONDS);
         
         
         // error_log("FINGERPRINT ENDPOINT - Generated hash: " . substr($full_hash, 0, 16) . "...");
@@ -1155,14 +1130,6 @@ class Arcanov_Security_Unified_Protector {
             true,
             86400, // 24 hours
             'verification'
-        );
-        
-        // Cache current fingerprint for subsequent requests
-        Arcanov_Security_Storage_Manager::set(
-            'current_fingerprint',
-            $full_hash,
-            86400, // 24 hours
-            'fingerprint'
         );
         
         // error_log("FINGERPRINT ENDPOINT - Client marked as verified");
