@@ -73,14 +73,21 @@ public static function post_handshake_cleanup($php_hash, $js_hash) {
 ✅ Automatic cleanup across normal/incognito/multiple sessions
 ```
 
-### 3. Challenge Setup
+### 3. CSRF Challenge Setup
 ```javascript
-// Update challenge object
+// Handshake response contains CSRF challenge
 window.arcanovCSRF.challenge = "abc123..."
 
-// CSRF protection activates
+// CSRF protection activates - generate cached token
 CACHED_CSRF = generateCSRFResponse(challenge)
+// Result: { csrf_response: "hash", csrf_timestamp: 1234567890 }
 ```
+
+**CSRF Flow:**
+- **Challenge TTL:** Configurable in Admin Settings (default: 900s = 15 min)
+- **Storage:** Token stored with fingerprint in session storage
+- **Interceptors:** Automatically add CSRF to all POST/PUT/DELETE/PATCH requests
+- **Auto-Regeneration:** Backend regenerates expired tokens for verified clients
 
 ### 4. Full Protection Active
 User can now submit forms with complete security validation.
@@ -118,10 +125,70 @@ Violation: Strike issued → Ban Level 1 (2 minutes) → Progressive escalation
 Search Bots: Complete bypass via DNS verification (googlebot.com, etc.)
 ```
 
-### Layer 3: CSRF Protection
-- Challenge-response system using SHA-256
-- JavaScript execution required
-- Blocks simple curl/wget bots
+### Layer 3: CSRF Protection (Auto-Regenerating)
+
+**Architecture: "Backend Decides, Frontend Reacts"**
+
+#### Configuration:
+```
+Admin Panel → Settings → CSRF
+Challenge max age: [___900___] seconds (15 minutes)
+                    ↑
+              JEDYNE MIEJSCE!
+```
+
+#### How It Works:
+
+**1. Token Generation:**
+```php
+// Backend (class-csrf-challenge.php)
+$ttl = Settings_Manager::get('csrf_max_age'); // From admin setting
+// Token stored with fingerprint for TTL duration
+```
+
+**2. Token Validation:**
+```
+Frontend → Sends request with current token
+Backend  → Checks token validity:
+           ├─ Valid (< TTL)?        → Accept request ✅
+           └─ Expired (> TTL)?      → Check if verified:
+              ├─ Verified client?   → Auto-regenerate + return new token ✅
+              └─ Unverified client? → Return 403 error ❌
+```
+
+**3. Auto-Regeneration (Verified Clients Only):**
+```javascript
+// Backend response when token expired:
+{
+    data: {...},
+    new_csrf_challenge: "xyz789..." // ← New token!
+}
+
+// Frontend interceptors automatically:
+window.arcanovCSRF.challenge = response.new_csrf_challenge;
+CACHED_CSRF = await generateCSRFResponse(new_challenge);
+// ✅ Cache updated, next request uses new token
+```
+
+**4. Interceptors (Automatic):**
+- **Fetch API:** Adds CSRF to headers + body
+- **XMLHttpRequest (XHR):** Adds CSRF to headers
+- **Traditional Forms:** Adds hidden inputs before submit
+- **All methods check response** for `new_csrf_challenge` and auto-update
+
+#### Key Features:
+- ✅ **Zero frontend timing logic** - Backend controls everything
+- ✅ **One configuration** - Admin setting (default: 900s = 15 min)
+- ✅ **Natural rate limiting** - Token expiry IS the rate limit
+- ✅ **DRY principle** - Settings Manager as single source
+- ✅ **Seamless UX** - User never sees 403 errors (auto-regeneration)
+- ✅ **Works for:** AJAX, Fetch, XHR, traditional POST forms
+
+#### Security:
+- SHA-256 challenge-response system
+- JavaScript execution required (blocks simple bots)
+- Auto-regeneration ONLY for verified clients (fingerprint required)
+- Audit logging: `csrf_auto_regenerated`, `csrf_failed`
 
 ### Layer 4: Honeypot
 - Dynamic hidden fields with random names
@@ -159,6 +226,78 @@ Search Bots: Complete bypass via DNS verification (googlebot.com, etc.)
 - **OS Detection** - Extracts operating system and version (Windows, macOS, iOS, Android, Linux)
 - **Multiple IP Tracking** - Shows last 20 unique IPs + total counter per client
 - **REST API Fix** - Verified users now properly track wp-json/* URLs
+
+---
+
+## 🔄 CSRF Auto-Regeneration
+
+### Konfiguracja TTL
+
+```
+Settings Manager (admin/class-settings-manager.php)
+    'csrf_max_age' => 900
+         ↓
+    Admin Panel (Settings → CSRF)
+    Challenge max age: [___900___] seconds
+         ↓
+    Backend (includes/security/class-csrf-challenge.php)
+    $ttl = Settings_Manager::get('csrf_max_age')
+```
+
+### Przepływ walidacji
+
+```
+1. Frontend wysyła request z tokenem
+
+2. Backend (validate_request):
+   Token ważny (age < TTL)? → request wykonany
+   Token wygasły (age > TTL)?
+      ├─ Client verified → generuje nowy token
+      │                    zwraca {new_csrf_challenge: "..."}
+      └─ Client unverified → 403 error
+
+3. Frontend odbiera response:
+   Zawiera new_csrf_challenge? → aktualizuje window.arcanovCSRF.challenge
+                                 → regeneruje CACHED_CSRF
+```
+
+### Implementacja
+
+**Backend (class-csrf-challenge.php):**
+```php
+public static function validate_request($request) {
+    if (token_expired && client_verified) {
+        self::clear();
+        $new_challenge = self::generate();
+        return ['new_csrf_challenge' => $new_challenge];
+    }
+    if (token_expired && !client_verified) {
+        return new WP_Error('csrf_invalid', 'Session expired');
+    }
+    return true;
+}
+```
+
+**Frontend (csrf-protection.js):**
+```javascript
+// Interceptory Fetch/XHR sprawdzają response
+if (data.new_csrf_challenge) {
+    window.arcanovCSRF.challenge = data.new_csrf_challenge;
+    CACHED_CSRF = await generateCSRFResponse(data.new_csrf_challenge);
+}
+```
+
+### Przykład
+
+```
+T=0:00   Token A (TTL 15 min)
+T=5:00   Request → Token A ważny → OK
+T=16:00  Request → Token A wygasły
+         Backend generuje Token B
+         Response: {new_csrf_challenge: "B"}
+         Frontend aktualizuje cache
+T=20:00  Request → Token B ważny → OK
+```
 
 ---
 
