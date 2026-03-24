@@ -483,18 +483,26 @@ class Arcanov_Security_Unified_Protector {
             // LAYER 1: Fingerprinting (identification only, no strikes/bans)
             self::process_fingerprint($context);
             
-            // LAYER 3: CSRF (prevent cross-site attacks)  
-            if (get_option('arcanov_security_csrf_enabled', true) && 
+            // LAYER 3: CSRF (prevent cross-site attacks)
+            if (get_option('arcanov_security_csrf_enabled', true) &&
                 in_array($method, ['POST', 'PUT', 'DELETE', 'PATCH'])) {
-                
+
                 $route = $context['route'] ?? '';
                 $is_handshake = strpos($route, 'secure-handshake') !== false;
-                
+
                 if (!$is_handshake) {
                     $result = self::check_csrf($context);
                     if (is_wp_error($result)) {
                         // error_log("UNIFIED SECURITY - ADMIN CSRF failed");
                         return $result;
+                    } elseif (is_array($result) && isset($result['new_csrf_challenge'])) {
+                        // Auto-regenerated token - return it to client
+                        // error_log("UNIFIED SECURITY - ADMIN CSRF auto-regenerated, returning new token");
+                        return new WP_REST_Response([
+                            'success' => true,
+                            'new_csrf_challenge' => $result['new_csrf_challenge'],
+                            'message' => $result['message']
+                        ], 200);
                     }
                 }
             }
@@ -611,10 +619,18 @@ class Arcanov_Security_Unified_Protector {
 
             if (!$is_handshake) {
                 $result = self::check_csrf($context);
-                
+
                 if (is_wp_error($result)) {
                     // error_log("UNIFIED SECURITY - BLOCKED by CSRF");
                     return $result;
+                } elseif (is_array($result) && isset($result['new_csrf_challenge'])) {
+                    // Auto-regenerated token - return it to client
+                    // error_log("UNIFIED SECURITY - CSRF auto-regenerated, returning new token");
+                    return new WP_REST_Response([
+                        'success' => true,
+                        'new_csrf_challenge' => $result['new_csrf_challenge'],
+                        'message' => $result['message']
+                    ], 200);
                 }
             }
         } elseif ($is_handshake_endpoint) {

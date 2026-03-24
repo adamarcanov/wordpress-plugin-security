@@ -37,7 +37,7 @@ class Arcanov_Security_Settings_Manager {
         
         // CSRF
         'csrf_enabled' => true,
-        'csrf_max_age' => 3600,
+        'csrf_max_age' => 900, // 15 minutes (was 3600 = 1 hour)
         
         // Honeypot
         'honeypot_enabled' => true,

@@ -1,15 +1,21 @@
 <?php
 /**
  * CSRF Challenge - Layer 3
- * 
+ *
  * Challenge-response system using SHA256
  * Requires JavaScript execution to generate valid response
  */
+
+// Load Settings Manager for TTL configuration
+if (!class_exists('Arcanov_Security_Settings_Manager')) {
+    require_once ARCANOV_SECURITY_PATH . 'admin/class-settings-manager.php';
+}
+
 class Arcanov_Security_CSRF_Challenge {
-    
+
     /**
      * Generate challenge for client
-     * 
+     *
      * @return string Challenge token
      */
     public static function generate() {
@@ -18,49 +24,51 @@ class Arcanov_Security_CSRF_Challenge {
         if ($existing_challenge) {
             return $existing_challenge;
         }
-        
+
         // Generuj nowy challenge tylko jeśli nie ma
         $challenge = bin2hex(random_bytes(32));
         $time = time();
-        
-        // Store in storage system
+
+        // Store in storage system (TTL from admin settings)
+        $ttl = (int) Arcanov_Security_Settings_Manager::get('csrf_max_age');
+
         Arcanov_Security_Storage_Manager::set(
-            'csrf_challenge', 
-            $challenge, 
-            3600, // 1 hour expiry
+            'csrf_challenge',
+            $challenge,
+            $ttl,
             'csrf'
         );
-        
+
         Arcanov_Security_Storage_Manager::set(
-            'csrf_generated_at', 
-            $time, 
-            3600,
+            'csrf_generated_at',
+            $time,
+            $ttl,
             'csrf'
         );
-        
+
         return $challenge;
     }
     
     /**
      * Validate CSRF response from request
-     * 
+     *
      * @param WP_REST_Request $request Request object
-     * @return WP_Error|true WP_Error if invalid, true if valid
+     * @return WP_Error|array|true WP_Error if invalid, array with new token if regenerated, true if valid
      */
     public static function validate_request($request) {
         $params = $request->get_json_params();
-        
+
         if (!$params) {
             $params = $request->get_body_params();
         }
-        
+
         $csrf_response = $params['csrf_response'] ?? '';
         $csrf_timestamp = $params['csrf_timestamp'] ?? 0;
 
         $result = self::validate($csrf_response, $csrf_timestamp);
 
-        error_log('CSRF rest api: ' . $csrf_response . ' / ' . $csrf_timestamp . ' => ' . $result);
-        
+        error_log('CSRF rest api: ' . $csrf_response . ' / ' . $csrf_timestamp . ' => ' . ($result ? 'true' : 'false'));
+
         if (!$result) {
             // Log CSRF failure details (but don't add strike - this is usually session expiry)
             $failure_reason = 'unknown';
@@ -72,11 +80,11 @@ class Arcanov_Security_CSRF_Challenge {
                 // Check if challenge expired
                 $challenge = Arcanov_Security_Storage_Manager::get('csrf_challenge', null, 'csrf');
                 $generated_at = Arcanov_Security_Storage_Manager::get('csrf_generated_at', 0, 'csrf');
-                
+
                 if (!$challenge) {
                     $failure_reason = 'no_challenge';
                 } else {
-                    $max_age = (int) get_option('arcanov_security_csrf_max_age', 3600);
+                    $max_age = (int) Arcanov_Security_Settings_Manager::get('csrf_max_age');
                     $challenge_age = time() - $generated_at;
                     if ($challenge_age > $max_age) {
                         $failure_reason = 'challenge_expired';
@@ -85,7 +93,39 @@ class Arcanov_Security_CSRF_Challenge {
                     }
                 }
             }
-            
+
+            // Auto-regenerate token only for verified clients when token expired
+            if (($failure_reason === 'challenge_expired' || $failure_reason === 'no_challenge')) {
+                // Check if client is verified
+                $client_id = Arcanov_Security_Client_Identifier::get_client_id();
+                $is_verified = Arcanov_Security_Client_Identifier::is_verified($client_id);
+
+                if ($is_verified) {
+                    // Generate new token (no rate limit - token expiry IS the rate limit)
+                    self::clear();
+                    $new_challenge = self::generate();
+
+                    // Log for audit
+                    Arcanov_Security_Logger::log(
+                        'csrf_auto_regenerated',
+                        'CSRF token auto-regenerated for verified client',
+                        'low',
+                        [
+                            'client_id' => substr($client_id, 0, 16) . '...',
+                            'reason' => $failure_reason
+                        ]
+                    );
+
+                    error_log('CSRF auto-regenerated for verified client: ' . substr($client_id, 0, 16));
+
+                    // Return new challenge to client
+                    return [
+                        'new_csrf_challenge' => $new_challenge,
+                        'message' => 'CSRF token expired and regenerated'
+                    ];
+                }
+            }
+
             // Log for monitoring (medium priority - not high since it's usually session expiry)
             Arcanov_Security_Logger::log(
                 'csrf_failed',
@@ -97,19 +137,19 @@ class Arcanov_Security_CSRF_Challenge {
                     'has_timestamp' => !empty($csrf_timestamp)
                 ]
             );
-            
+
             // User-friendly error message suggesting refresh
-            $message = ($failure_reason === 'challenge_expired' || $failure_reason === 'no_challenge') 
+            $message = ($failure_reason === 'challenge_expired' || $failure_reason === 'no_challenge')
                 ? 'Your session has expired. Please refresh the page and try again.'
                 : 'Security verification failed. Please refresh the page and try again.';
-            
+
             return new WP_Error(
                 'csrf_invalid',
                 $message,
                 ['status' => 403]
             );
         }
-        
+
         return true;
     }
     
@@ -131,10 +171,10 @@ class Arcanov_Security_CSRF_Challenge {
             return false;
         }
         
-        // Check challenge age (max 1 hour)
-        $max_age = (int) get_option('arcanov_security_csrf_max_age', 3600);
+        // Check challenge age
+        $max_age = (int) Arcanov_Security_Settings_Manager::get('csrf_max_age');
         $challenge_age = time() - $generated_at;
-        
+
         if ($challenge_age > $max_age) {
             // Challenge expired
             self::clear();
