@@ -126,16 +126,30 @@ class Arcanov_Security_CSRF_Challenge {
                 }
             }
 
+            // Extract endpoint info from request
+            $method = $request->get_method();
+            $route = $request->get_route();
+            $endpoint = "$method $route";
+
+            // Get client info
+            $client_id = Arcanov_Security_Client_Identifier::get_client_id();
+            $is_verified = Arcanov_Security_Client_Identifier::is_verified($client_id);
+
             // Log for monitoring (medium priority - not high since it's usually session expiry)
             Arcanov_Security_Logger::log(
                 'csrf_failed',
-                'CSRF validation failed: ' . $failure_reason,
+                "CSRF validation failed on endpoint: $endpoint",
                 'medium',
                 [
+                    'endpoint' => $endpoint,
+                    'method' => $method,
+                    'route' => $route,
                     'reason' => $failure_reason,
                     'has_response' => !empty($csrf_response),
-                    'has_timestamp' => !empty($csrf_timestamp)
-                ]
+                    'has_timestamp' => !empty($csrf_timestamp),
+                    'is_verified' => $is_verified
+                ],
+                $client_id
             );
 
             // User-friendly error message suggesting refresh

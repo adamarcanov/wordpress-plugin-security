@@ -437,12 +437,12 @@ class Arcanov_Security_Unified_Protector {
         
         // Smart GET handling: Progressive blocking based on ban level
         if ($method === 'GET') {
-            // Check if client is banned
-            $ban_check = Arcanov_Security_IP_Blocker::check($client_id);
+            // Check if client is banned (pass context for detailed logging)
+            $ban_check = Arcanov_Security_IP_Blocker::check($client_id, $context);
             if (is_wp_error($ban_check)) {
                 $ban_data = $ban_check->get_error_data();
                 $ban_level = $ban_data['ban_level'] ?? 0;
-                
+
                 // Progressive GET blocking:
                 // Level 1-2: Allow GET (light violations)
                 // Level 3+: Block GET (aggressive scraping/abuse)
@@ -454,7 +454,7 @@ class Arcanov_Security_Unified_Protector {
                     return $context['original_result'] ?? null;
                 }
             }
-            
+
             // GET allowed for clean clients
             // error_log("UNIFIED SECURITY - GET request allowed for clean client");
             return $context['original_result'] ?? null;
@@ -594,7 +594,7 @@ class Arcanov_Security_Unified_Protector {
         
         // LAYER 1: Fingerprint Blocker (not IP Blocker!)
         if (get_option('arcanov_security_ip_blocker_enabled', true)) {
-            $result = Arcanov_Security_IP_Blocker::check($client_id); // This should be renamed to Fingerprint_Blocker
+            $result = Arcanov_Security_IP_Blocker::check($client_id, $context); // Pass context for detailed logging
             if (is_wp_error($result)) {
                 // error_log("UNIFIED SECURITY - BLOCKED by Fingerprint Blocker");
                 return $result;
@@ -732,35 +732,111 @@ class Arcanov_Security_Unified_Protector {
     private static function protect_fingerprint_endpoint($context) {
         $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
         $client_id = Arcanov_Security_Client_Identifier::get_client_id();
-        
+
         // error_log("FINGERPRINT SECURITY - Protecting endpoint for IP: $client_ip");
-        
+
         // === FINGERPRINT-SPECIFIC SECURITY LAYERS ===
-        
-        // 1. Rate limiting (max 10 attempts per minute per FINGERPRINT, not IP)
+
+        // Check if client is verified (higher limits for verified users)
+        $is_verified = Arcanov_Security_Client_Identifier::is_verified($client_id);
+
+        // 1. Get CSRF token lifetime from admin settings (burst trigger threshold)
+        $csrf_ttl_seconds = (int) get_option('arcanov_security_csrf_max_age', 3600); // Default: 3600s = 1 hour
+        $csrf_ttl_hours = $csrf_ttl_seconds / 3600; // Convert to hours for comparison
+
+        // 2. Detect long inactivity (burst when CSRF would have expired)
+        $last_activity_key = 'fp_last_activity_' . md5($client_ip);
+        $last_activity = get_transient($last_activity_key);
+        $inactive_hours = $last_activity ? (time() - $last_activity) / 3600 : 999;
+
+        // 3. Detect burst window (60s from first request after CSRF expiry)
+        $burst_window_key = 'fp_burst_window_' . md5($client_ip);
+        $burst_start = get_transient($burst_window_key);
+
+        if ($inactive_hours > $csrf_ttl_hours && !$burst_start) {
+            // Start 60-second burst window (CSRF expired, user returning with multiple tabs)
+            set_transient($burst_window_key, time(), 60);
+            $is_in_burst_window = true;
+        } else if ($burst_start) {
+            $time_since_burst_start = time() - $burst_start;
+            $is_in_burst_window = $time_since_burst_start < 60;
+        } else {
+            $is_in_burst_window = false;
+        }
+
+        // 4. Dynamic rate limit based on verification status and burst window
+        if ($is_verified) {
+            // VERIFIED USERS: Higher limits to prevent deadlock after strikes
+            if ($is_in_burst_window) {
+                $max_attempts = 100;  // Burst: very high (multi-tab)
+                $window_minutes = 1;
+                $mode = 'verified_burst';
+            } else {
+                $max_attempts = 50;   // Normal: higher than unverified
+                $window_minutes = 1;
+                $mode = 'verified_normal';
+            }
+        } else {
+            // UNVERIFIED USERS: Lower limits (bots)
+            if ($is_in_burst_window) {
+                $max_attempts = 10;   // Burst: moderate
+                $window_minutes = 1;
+                $mode = 'unverified_burst';
+            } else {
+                $max_attempts = 5;   // Normal: strict
+                $window_minutes = 1;
+                $mode = 'unverified_normal';
+            }
+        }
+
+        // 4. Rate limiting per fingerprint
         $temp_fingerprint = $client_id; // Use client_id as temporary fingerprint identifier
         $rate_limit_key = 'fingerprint_rate_' . $temp_fingerprint;
         $current_attempts = get_transient($rate_limit_key) ?: 0;
-        
-        if ($current_attempts >= 5) {
-            // error_log("FINGERPRINT SECURITY - Rate limit exceeded for fingerprint: " . substr($temp_fingerprint, 0, 16) . "...");
-            
+
+        if ($current_attempts >= $max_attempts) {
+            // error_log("FINGERPRINT SECURITY - Rate limit exceeded: $current_attempts/$max_attempts (mode: $mode)");
+
             Arcanov_Security_Logger::log(
                 'fingerprint_rate_limit_exceeded',
-                'Too many attempts from same client',
+                'Too many fingerprint attempts',
                 'high',
-                ['client_id' => substr($temp_fingerprint, 0, 16) . '...', 'attempts' => $current_attempts]
+                [
+                    'client_id' => substr($temp_fingerprint, 0, 16) . '...',
+                    'attempts' => $current_attempts,
+                    'max' => $max_attempts,
+                    'mode' => $mode,
+                    'inactive_hours' => round($inactive_hours, 2)
+                ]
             );
-            
+
             return new WP_Error(
                 'fingerprint_rate_limit',
                 'Too many attempts. Please wait before trying again.',
                 ['status' => 429]
             );
         }
-        
+
         // Increment attempt counter
-        set_transient($rate_limit_key, $current_attempts + 1, 5 * 60); // 5 minutes
+        set_transient($rate_limit_key, $current_attempts + 1, $window_minutes * 60);
+
+        // Update last activity timestamp (24h expiration)
+        set_transient($last_activity_key, time(), 24 * 60 * 60);
+
+        // High volume monitoring (alert if unusual activity)
+        if ($current_attempts > 50) {
+            Arcanov_Security_Logger::log(
+                'fingerprint_high_volume',
+                'Unusually high fingerprint request volume',
+                'medium',
+                [
+                    'attempts' => $current_attempts,
+                    'max' => $max_attempts,
+                    'ip' => $client_ip,
+                    'ua' => substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 100)
+                ]
+            );
+        }
         
         // 2. Basic request validation - get request data from context
         $request = $context['request_object'] ?? null;
@@ -950,21 +1026,158 @@ class Arcanov_Security_Unified_Protector {
             $csrf_timestamp = $context['params']['csrf_timestamp'] ?? 0;
 
             // error_log("response and timestamp: " . $csrf_response . " | " . $csrf_timestamp);
-            
+
             if (empty($csrf_response)) {
+                // Log CSRF missing with context + potential reasons
+                $client_id = Arcanov_Security_Client_Identifier::get_client_id();
+                $is_verified = Arcanov_Security_Client_Identifier::is_verified($client_id);
+
+                // Diagnose potential reasons for missing CSRF
+                $potential_reasons = [];
+
+                // Check if fingerprint rate limit is blocking handshake
+                $temp_fingerprint = $client_id;
+                $rate_limit_key = 'fingerprint_rate_' . $temp_fingerprint;
+                $current_fp_attempts = get_transient($rate_limit_key) ?: 0;
+
+                // Check burst window status
+                $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
+                $last_activity_key = 'fp_last_activity_' . md5($client_ip);
+                $last_activity = get_transient($last_activity_key);
+                $inactive_hours = $last_activity ? (time() - $last_activity) / 3600 : 999;
+
+                $burst_window_key = 'fp_burst_window_' . md5($client_ip);
+                $burst_start = get_transient($burst_window_key);
+                $is_in_burst = false;
+                if ($burst_start) {
+                    $is_in_burst = (time() - $burst_start) < 60;
+                }
+
+                $csrf_ttl_seconds = (int) get_option('arcanov_security_csrf_max_age', 3600);
+                $csrf_ttl_hours = $csrf_ttl_seconds / 3600;
+
+                // Determine current mode and limit
+                $current_mode = 'normal';
+                $current_max = 20;
+                if ($inactive_hours > $csrf_ttl_hours && !$burst_start) {
+                    $current_mode = 'burst_trigger';
+                    $current_max = 100;
+                } else if ($is_in_burst) {
+                    $current_mode = 'burst_active';
+                    $current_max = 100;
+                }
+
+                if ($current_fp_attempts >= $current_max) {
+                    $potential_reasons[] = "fingerprint_rate_limit_exceeded ({$current_fp_attempts}/{$current_max}, mode: {$current_mode})";
+                }
+
+                // Check if CSRF challenge exists in storage
+                $csrf_challenge = Arcanov_Security_Storage_Manager::get('csrf_challenge', null, 'csrf');
+                $csrf_generated_at = Arcanov_Security_Storage_Manager::get('csrf_generated_at', 0, 'csrf');
+
+                if (!$csrf_challenge) {
+                    $potential_reasons[] = 'no_csrf_challenge_in_storage';
+                } else {
+                    // Challenge exists - check if it's expired
+                    $challenge_age = time() - $csrf_generated_at;
+                    if ($challenge_age > $csrf_ttl_seconds) {
+                        $potential_reasons[] = "csrf_challenge_expired_in_storage (age: {$challenge_age}s, ttl: {$csrf_ttl_seconds}s)";
+                    }
+                }
+
+                // Check if client has active ban
+                $active_ban = Arcanov_Security_IP_Blocker::get_active_ban($client_id);
+                if ($active_ban) {
+                    $potential_reasons[] = "active_ban_level_{$active_ban->ban_level}";
+                }
+
+                // Check request headers for debugging
+                $has_js_header = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest';
+                $referer = $_SERVER['HTTP_REFERER'] ?? '';
+                $user_agent = $_SERVER['HTTP_USER_AGENT'] ?? '';
+
+                // Additional diagnostics
+                if (!$has_js_header && $context['channel'] === 'REST_API') {
+                    $potential_reasons[] = 'missing_xhr_header';
+                }
+
+                if (empty($referer)) {
+                    $potential_reasons[] = 'no_referer';
+                }
+
+                if (stripos($user_agent, 'bot') !== false || stripos($user_agent, 'curl') !== false) {
+                    $potential_reasons[] = 'bot_or_curl_user_agent';
+                }
+
+                $reason_summary = !empty($potential_reasons)
+                    ? implode(', ', $potential_reasons)
+                    : 'frontend_did_not_send_token';
+
+                Arcanov_Security_Logger::log(
+                    'csrf_missing',
+                    "CSRF token missing in request - Potential cause: {$reason_summary}",
+                    'medium',
+                    [
+                        'channel' => $context['channel'],
+                        'route' => $context['route'] ?? 'unknown',
+                        'method' => $context['method'] ?? 'unknown',
+                        'is_verified' => $is_verified,
+                        'has_timestamp' => !empty($csrf_timestamp),
+                        'potential_reasons' => $potential_reasons,
+                        'fp_attempts' => $current_fp_attempts,
+                        'fp_limit' => $current_max,
+                        'fp_mode' => $current_mode,
+                        'inactive_hours' => round($inactive_hours, 2),
+                        'has_active_ban' => $active_ban ? true : false,
+                        'ban_level' => $active_ban ? $active_ban->ban_level : null,
+                        'has_csrf_challenge' => !empty($csrf_challenge),
+                        'csrf_age' => $csrf_generated_at ? (time() - $csrf_generated_at) : null,
+                        'csrf_ttl' => $csrf_ttl_seconds,
+                        'has_xhr_header' => $has_js_header,
+                        'has_referer' => !empty($referer),
+                        'referer' => $referer ? substr($referer, 0, 100) : null,
+                        'user_agent_snippet' => substr($user_agent, 0, 100)
+                    ],
+                    $client_id
+                );
+
                 return new WP_Error(
-                    'csrf_missing', 
-                    'Security verification required. Please refresh the page and try again.', 
+                    'csrf_missing',
+                    'Security verification required. Please refresh the page and try again.',
                     ['status' => 403]
                 );
             }
-            
+
             $valid = Arcanov_Security_CSRF_Challenge::validate($csrf_response, $csrf_timestamp);
-            return $valid ? true : new WP_Error(
-                'csrf_invalid', 
-                'Your session has expired. Please refresh the page and try again.', 
-                ['status' => 403]
-            );
+
+            if (!$valid) {
+                // Log CSRF validation failure with context
+                $client_id = Arcanov_Security_Client_Identifier::get_client_id();
+                $is_verified = Arcanov_Security_Client_Identifier::is_verified($client_id);
+
+                Arcanov_Security_Logger::log(
+                    'csrf_invalid',
+                    'CSRF validation failed',
+                    'medium',
+                    [
+                        'channel' => $context['channel'],
+                        'route' => $context['route'] ?? 'unknown',
+                        'method' => $context['method'] ?? 'unknown',
+                        'is_verified' => $is_verified,
+                        'has_response' => !empty($csrf_response),
+                        'has_timestamp' => !empty($csrf_timestamp)
+                    ],
+                    $client_id
+                );
+
+                return new WP_Error(
+                    'csrf_invalid',
+                    'Your session has expired. Please refresh the page and try again.',
+                    ['status' => 403]
+                );
+            }
+
+            return true;
         }
     }
     

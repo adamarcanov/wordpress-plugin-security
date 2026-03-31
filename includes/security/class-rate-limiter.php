@@ -39,27 +39,36 @@ class Arcanov_Security_Rate_Limiter {
         $current_count = self::get_current_count($client_id, $action_type, $window_seconds);
         
         if ($current_count >= $max_requests) {
+            // Extract endpoint info
+            $method = $request->get_method();
+            $route = $request->get_route();
+            $endpoint = "$method $route";
+
             // DEBUG: Log rate limit details
-            error_log("RATE LIMIT EXCEEDED - Count: $current_count/$max_requests, Action: $action_type");
-            error_log("RATE LIMIT EXCEEDED - Lifetime requests: $lifetime_requests, Grace: $grace_period");
-            error_log("RATE LIMITER: About to call add_strike('rate_limit_exceeded')");
-            
+            // error_log("RATE LIMIT EXCEEDED - Count: $current_count/$max_requests, Endpoint: $endpoint");
+            // error_log("RATE LIMIT EXCEEDED - Lifetime requests: $lifetime_requests, Grace: $grace_period");
+            // error_log("RATE LIMITER: About to call add_strike('rate_limit_exceeded')");
+
             // Exceeded - add strike
             $strike_level = Arcanov_Security_IP_Blocker::add_strike('rate_limit_exceeded', $client_id);
-            error_log("RATE LIMITER: Strike added, new level: $strike_level");
-            
-            // Log
+            // error_log("RATE LIMITER: Strike added, new level: $strike_level");
+
+            // Log with detailed endpoint information
             Arcanov_Security_Logger::log(
                 'rate_limit_exceeded',
-                'Rate limit exceeded',
+                "Rate limit exceeded on endpoint: $endpoint",
                 'medium',
                 [
+                    'endpoint' => $endpoint,
+                    'method' => $method,
+                    'route' => $route,
                     'action_type' => $action_type,
                     'count' => $current_count,
                     'max' => $max_requests,
                     'window' => $window_seconds,
                     'lifetime_requests' => $lifetime_requests,
-                    'grace_period' => $grace_period
+                    'grace_period' => $grace_period,
+                    'strike_level' => $strike_level
                 ],
                 $client_id
             );

@@ -100,6 +100,41 @@ User can now submit forms with complete security validation.
 - **Unverified clients blocked** (no fingerprint = no access)
 - Only fingerprint handshake allowed for unverified
 
+#### **Fingerprint Endpoint Protection (Adaptive Rate Limiting):**
+
+**Problem:** Verified users who get strikes and lose CSRF tokens need to perform handshakes to recover, but strict rate limits can cause deadlock.
+
+**Solution: Verification-Aware Rate Limiting**
+
+| User Type | Burst Mode (after CSRF expiry) | Normal Mode | Window |
+|-----------|-------------------------------|-------------|--------|
+| **Verified Users** | 100 attempts / 60s | 50 attempts / 60s | 60s |
+| **Unverified Users (Bots)** | 10 attempts / 60s | 5 attempts / 60s | 60s |
+
+**Burst Trigger:**
+- Activates when `inactive_hours > csrf_ttl_hours` (configurable in admin)
+- Default CSRF TTL: 3600s (1 hour)
+- Example: User offline for 2+ hours → Burst mode activates on first handshake
+
+**Key Features:**
+- ✅ **Prevents deadlock** - Verified users can always recover from strikes (50 attempts vs 5)
+- ✅ **Bot protection** - Unverified users strictly limited (5/10 attempts)
+- ✅ **Multi-tab support** - 100 attempts in burst handles browser restart with many tabs
+- ✅ **Fast recovery** - 60s window resets quickly
+- ✅ **Admin configurable** - Burst trigger follows CSRF TTL setting
+
+**Edge Case Solved:**
+```
+Verified user gets strike → Ban expires → CSRF token invalid
+→ Tries to recover token (50 attempts/60s allowed)
+→ Gets new token successfully ✅
+→ Can login/submit forms
+
+Bot tries handshake spam (5 attempts/60s limit)
+→ Request 6+: BLOCKED ❌
+→ Cannot abuse system
+```
+
 ### Layer 1: IP/Fingerprint Blocker
 - **Progressive decay system** with dynamic level calculation (no cron required)
 - **7 levels:** 2min → 5min → 15min → 3hrs → 24hrs → 30days → **permanent**

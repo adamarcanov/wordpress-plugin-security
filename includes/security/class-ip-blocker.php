@@ -49,25 +49,26 @@ class Arcanov_Security_IP_Blocker {
     
     /**
      * Check if client is blocked
-     * 
-     * @param string $client_id Client ID
+     *
+     * @param string $client_id Client ID (fingerprint hash)
+     * @param array $context Optional request context for detailed logging
      * @return WP_Error|true WP_Error if blocked, true if allowed
      */
-    public static function check($client_id) {
+    public static function check($client_id, $context = []) {
         $ban = self::get_active_ban($client_id);
-        
+
         if ($ban) {
             // Client is banned
-            
+
             // Calculate remaining time for user-friendly message
             $remaining_time = '';
             $remaining_seconds = 0;
-            
+
             if ($ban->expires_at) {
                 $expires = strtotime($ban->expires_at);
                 $now = current_time('timestamp');
                 $remaining_seconds = max(0, $expires - $now);
-                
+
                 if ($remaining_seconds > 0) {
                     if ($remaining_seconds < 60) {
                         $remaining_time = $remaining_seconds . ' seconds';
@@ -84,23 +85,13 @@ class Arcanov_Security_IP_Blocker {
             } else {
                 $remaining_time = 'permanent';
             }
-            
+
             // Create user-friendly message based on ban reason and level
             $user_message = self::generate_ban_message($ban, $remaining_time);
-            
-            Arcanov_Security_Logger::log(
-                'ip_blocked',
-                'Blocked IP attempted access',
-                'high',
-                [
-                    'ban_level' => $ban->ban_level,
-                    'reason' => $ban->reason,
-                    'expires_at' => $ban->expires_at,
-                    'remaining_seconds' => $remaining_seconds
-                ],
-                $client_id
-            );
-            
+
+            // Note: Logging removed from here - we log once when ban is created (add_strike),
+            // not on every blocked request. This prevents log spam from banned clients.
+
             return new WP_Error(
                 'access_denied',
                 $user_message,
@@ -113,7 +104,7 @@ class Arcanov_Security_IP_Blocker {
                 ]
             );
         }
-        
+
         return true;
     }
     
