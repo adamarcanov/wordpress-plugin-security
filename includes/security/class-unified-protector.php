@@ -797,18 +797,10 @@ class Arcanov_Security_Unified_Protector {
         if ($current_attempts >= $max_attempts) {
             // error_log("FINGERPRINT SECURITY - Rate limit exceeded: $current_attempts/$max_attempts (mode: $mode)");
 
-            Arcanov_Security_Logger::log(
-                'fingerprint_rate_limit_exceeded',
-                'Too many fingerprint attempts',
-                'high',
-                [
-                    'client_id' => substr($temp_fingerprint, 0, 16) . '...',
-                    'attempts' => $current_attempts,
-                    'max' => $max_attempts,
-                    'mode' => $mode,
-                    'inactive_hours' => round($inactive_hours, 2)
-                ]
-            );
+            // Note: Logging removed from here to prevent log spam.
+            // We only want to log when limit is FIRST exceeded (attempts == max_attempts),
+            // not on every subsequent blocked request.
+            // Log happens below when incrementing (when current_attempts + 1 == max_attempts).
 
             return new WP_Error(
                 'fingerprint_rate_limit',
@@ -818,7 +810,25 @@ class Arcanov_Security_Unified_Protector {
         }
 
         // Increment attempt counter
-        set_transient($rate_limit_key, $current_attempts + 1, $window_minutes * 60);
+        $new_attempts = $current_attempts + 1;
+        set_transient($rate_limit_key, $new_attempts, $window_minutes * 60);
+
+        // Log ONLY when limit is first exceeded (prevents log spam)
+        if ($new_attempts == $max_attempts) {
+            Arcanov_Security_Logger::log(
+                'fingerprint_rate_limit_exceeded',
+                'Fingerprint rate limit exceeded',
+                'high',
+                [
+                    'client_id' => substr($temp_fingerprint, 0, 16) . '...',
+                    'attempts' => $new_attempts,
+                    'max' => $max_attempts,
+                    'mode' => $mode,
+                    'is_verified' => $is_verified,
+                    'inactive_hours' => round($inactive_hours, 2)
+                ]
+            );
+        }
 
         // Update last activity timestamp (24h expiration)
         set_transient($last_activity_key, time(), 24 * 60 * 60);
