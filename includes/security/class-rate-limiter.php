@@ -17,8 +17,8 @@ class Arcanov_Security_Rate_Limiter {
         
         // Get settings
         $grace_period = (int) get_option('arcanov_security_rate_limit_grace_period', 60);
-        $max_requests = (int) get_option('arcanov_security_rate_limit_max', 30);
-        $window_seconds = (int) get_option('arcanov_security_rate_limit_window', 60);
+        $max_requests = (int) get_option('arcanov_security_rate_limit_max', 30); // 30 per minute (150 per 5 min)
+        $window_seconds = (int) get_option('arcanov_security_rate_limit_window', 60); // 60 seconds window
         
         // Determine action type
         $action_type = $request->get_method() . '_' . sanitize_key($request->get_route());

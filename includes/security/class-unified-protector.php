@@ -1132,7 +1132,7 @@ class Arcanov_Security_Unified_Protector {
         }
 
         // 1. Read existing browser cookie (must exist - created in fingerprint store)
-        $browser_id = $_COOKIE['arc_bid'];
+        $browser_id = $_COOKIE['arc_bid'] ?? '';
         
         // error_log("COOKIE DEBUG - Browser ID: $browser_id | Created earlier | Domain: " . ($_SERVER['HTTP_HOST'] ?? ''));
 
@@ -1172,14 +1172,15 @@ class Arcanov_Security_Unified_Protector {
         Arcanov_Security_Storage_Manager::reset_client_id_cache();
 
         // 2. FIRST-TIME SESSION ASSIGNMENT after successful JS verification
-        $session_id = $_COOKIE['arc_bid']; // TRUE session assignment - first time session_id gets value!
+        $session_id = $_COOKIE['arc_bid'] ?? ''; // TRUE session assignment - first time session_id gets value!
         // error_log("HANDSHAKE DEBUG - SESSION ASSIGNED for first time: " . substr($session_id, 0, 8) . "... (was null before)");
 
         // 3. POST-HANDSHAKE CLEANUP - delete PHP record using hash captured before JS fingerprint
         error_log("CLEANUP DEBUG - php_hash (from transient): " . ($php_client_id ? substr($php_client_id, 0, 16) . "..." : "NOT FOUND") . " | js_hash: " . substr($full_hash, 0, 16) . "...");
+        $cleanup_result = false;
         if ($php_client_id && $php_client_id !== $full_hash) {
             delete_transient($pending_key);
-            Arcanov_Security_Client_Fingerprint::post_handshake_cleanup($php_client_id, $full_hash);
+            $cleanup_result = Arcanov_Security_Client_Fingerprint::post_handshake_cleanup($php_client_id, $full_hash);
         }
         if ($cleanup_result) {
             // error_log("HANDSHAKE DEBUG - Cleanup result: SUCCESS");

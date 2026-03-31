@@ -137,7 +137,7 @@ class Arcanov_Security_Client_Fingerprint {
             $is_js_fingerprint = !isset($components['fallback']) || $components['fallback'] !== 'php_only_fingerprint';
         }
         
-        error_log("1.0. FINGERPRINT STORE DEBUG - Hash: " . substr($fingerprint_hash, 0, 16) . "... | Cookie: " . ($_COOKIE['arc_bid'] ? substr($_COOKIE['arc_bid'], 0, 8) . '...' : 'NONE') . " | Session: NULL (until handshake) | JS: " . ($is_js_fingerprint ? 'YES' : 'NO'));
+        error_log("1.0. FINGERPRINT STORE DEBUG - Hash: " . substr($fingerprint_hash, 0, 16) . "... | Cookie: " . (isset($_COOKIE['arc_bid']) ? substr($_COOKIE['arc_bid'], 0, 8) . '...' : 'NONE') . " | Session: NULL (until handshake) | JS: " . ($is_js_fingerprint ? 'YES' : 'NO'));
         
         // Check if fingerprint exists
         $exists = $wpdb->get_var($wpdb->prepare(
