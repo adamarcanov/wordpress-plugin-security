@@ -37,7 +37,8 @@ class Arcanov_Security_Settings_Manager {
         
         // CSRF
         'csrf_enabled' => true,
-        'csrf_max_age' => 900, // 15 minutes (was 3600 = 1 hour)
+        'csrf_max_age' => 300, // 5 minutes (default)
+        'csrf_one_time_use' => false, // If true, token cleared after first use (max security)
         
         // Honeypot
         'honeypot_enabled' => true,
@@ -82,8 +83,8 @@ class Arcanov_Security_Settings_Manager {
         
         // Convert string boolean fields back to actual booleans
         $boolean_fields = [
-            'enabled', 'ip_blocker_enabled', 'rate_limit_enabled', 
-            'csrf_enabled', 'honeypot_enabled', 'timing_enabled', 
+            'enabled', 'ip_blocker_enabled', 'rate_limit_enabled',
+            'csrf_enabled', 'csrf_one_time_use', 'honeypot_enabled', 'timing_enabled',
             'behavioral_enabled', 'recaptcha_enabled', 'threat_detection_enabled'
         ];
         

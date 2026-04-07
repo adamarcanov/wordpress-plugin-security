@@ -179,9 +179,10 @@ class Arcanov_Security_CSRF_Challenge {
         $challenge = Arcanov_Security_Storage_Manager::get('csrf_challenge', null, 'csrf');
         $generated_at = Arcanov_Security_Storage_Manager::get('csrf_generated_at', 0, 'csrf');
 
-        error_log('CSRF validate: ' . $challenge . ' / ' . $generated_at);
-        
+        error_log('CSRF validate START: challenge=' . ($challenge ? substr($challenge, 0, 16) . '...' : 'NULL') . ', generated_at=' . $generated_at . ', response=' . substr($response, 0, 16) . '..., timestamp=' . $timestamp);
+
         if (!$challenge) {
+            error_log('CSRF validate FAIL: no challenge in storage');
             return false;
         }
         
@@ -195,10 +196,13 @@ class Arcanov_Security_CSRF_Challenge {
             return false;
         }
         
-        // Check timestamp age (should be recent, within 5 minutes)
-        $timestamp_diff = abs(time() - ($timestamp / 1000)); // JS timestamp is in milliseconds
-        
-        if ($timestamp_diff > 300) { // 5 minutes
+        // Check timestamp age (should be recent, within CSRF TTL from admin settings)
+        // ALWAYS expect milliseconds from frontend (standard: Date.now() in JS)
+        $timestamp_seconds = $timestamp / 1000;
+        $timestamp_diff = abs(time() - $timestamp_seconds);
+
+        if ($timestamp_diff > $max_age) {
+            error_log("CSRF Validation FAIL: timestamp too old - diff: {$timestamp_diff}s, max_age: {$max_age}s (timestamp_ms: $timestamp, timestamp_s: $timestamp_seconds, server_time: " . time() . ")");
             return false;
         }
         
@@ -210,13 +214,17 @@ class Arcanov_Security_CSRF_Challenge {
         $valid = hash_equals($expected_sha256, $response) || hash_equals($expected_simple, $response);
 
         error_log("CSRF Validation: expected_sha256=$expected_sha256, expected_simple=$expected_simple, response=$response, valid=" . ($valid ? 'true' : 'false'));
-        
+
         if ($valid) {
-            // One-time use - clear challenge after successful validation
-            // self::clear();
+            // One-time use - clear challenge after successful validation (if enabled in settings)
+            $one_time_use = Arcanov_Security_Settings_Manager::get('csrf_one_time_use', false);
+            if ($one_time_use) {
+                self::clear();
+                error_log("CSRF: Token cleared (one-time use enabled)");
+            }
             return true;
         }
-        
+
         return $valid;
     }
     

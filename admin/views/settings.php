@@ -16,6 +16,7 @@ function get_field_description($field_key) {
         'rate_limit_window' => 'Rate Limit Window (seconds)',
         'csrf_enabled' => 'CSRF Protection',
         'csrf_max_age' => 'CSRF Token Max Age',
+        'csrf_one_time_use' => 'CSRF One-Time Use',
         'honeypot_enabled' => 'Honeypot Detection',
         'timing_enabled' => 'Timing Analysis',
         'timing_min' => 'Minimum Form Time (seconds)',
@@ -72,6 +73,7 @@ if (isset($_POST['arcanov_security_save_settings']) && check_admin_referer('arca
     $settings['rate_limit_window'] = absint($_POST['rate_limit_window'] ?? $defaults['rate_limit_window']);
     $settings['csrf_enabled'] = isset($_POST['csrf_enabled']);
     $settings['csrf_max_age'] = absint($_POST['csrf_max_age'] ?? $defaults['csrf_max_age']);
+    $settings['csrf_one_time_use'] = isset($_POST['csrf_one_time_use']);
     $settings['honeypot_enabled'] = isset($_POST['honeypot_enabled']);
     $settings['timing_enabled'] = isset($_POST['timing_enabled']);
     $settings['timing_min'] = absint($_POST['timing_min'] ?? $defaults['timing_min']);
@@ -277,13 +279,24 @@ $settings = Arcanov_Security_Settings_Manager::get_all();
                                 
                                 <div style="margin-top: 15px;">
                                     <label>
-                                        Challenge max age: 
-                                        <input type="number" name="csrf_max_age" value="<?php echo esc_attr($settings['csrf_max_age']); ?>" 
+                                        Challenge max age:
+                                        <input type="number" name="csrf_max_age" value="<?php echo esc_attr($settings['csrf_max_age']); ?>"
                                             min="60" max="7200" style="width: 100px;">
                                         seconds
                                     </label>
                                 </div>
-                                
+
+                                <div style="margin-top: 15px;">
+                                    <label>
+                                        <input type="checkbox" name="csrf_one_time_use" value="1"
+                                            <?php checked($settings['csrf_one_time_use']); ?>>
+                                        One-time use (token cleared after first use - maximum security)
+                                    </label>
+                                    <p class="description" style="margin-left: 25px;">
+                                        Recommended for payment/booking forms. May cause issues with concurrent requests (auto-save, heartbeat).
+                                    </p>
+                                </div>
+
                                 <p class="description">
                                     Challenge-response system requiring JavaScript execution (blocks simple curl bots).
                                 </p>
