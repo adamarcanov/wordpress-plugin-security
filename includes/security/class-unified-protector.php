@@ -90,6 +90,7 @@ class Arcanov_Security_Unified_Protector {
             !is_admin() && 
             !defined('REST_REQUEST') && 
             !defined('DOING_AJAX') &&
+            // !(defined('DOING_CRON') && DOING_CRON) && // cron is using GET (/?doing_wp_cron) so we can skip this check for POST protection
             strpos($request_uri, '/wp-json/') === false) { // EXCLUDE /wp-json/ requests - those are REST API
             
             $result = self::run_unified_security([
@@ -413,6 +414,12 @@ class Arcanov_Security_Unified_Protector {
         // Skip if plugin disabled
         if (!get_option('arcanov_security_enabled', true)) {
             // error_log("UNIFIED SECURITY - Plugin disabled");
+            return $context['original_result'] ?? null;
+        }
+
+        // Skip security for WP-Cron requests
+        error_log("DOING CRON: " . (defined('DOING_CRON') ? DOING_CRON : 'undefined'));
+        if (defined('DOING_CRON') && DOING_CRON) {
             return $context['original_result'] ?? null;
         }
         
