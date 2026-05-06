@@ -28,6 +28,8 @@ class Arcanov_Security_Recaptcha_Manager {
         
         // Get reCAPTCHA token
         $recaptcha_token = $params['recaptcha_token'] ?? '';
+
+        error_log("Received reCAPTCHA token: " . ($recaptcha_token ? 'present' : 'missing'));
         
         if (empty($recaptcha_token)) {
             Arcanov_Security_Logger::log(
@@ -52,6 +54,14 @@ class Arcanov_Security_Recaptcha_Manager {
         
         // Check score
         $threshold = (float) get_option('arcanov_security_recaptcha_threshold', 0.5);
+
+        error_log("reCAPTCHA score: {$result['score']} (threshold: {$threshold})");
+
+        Arcanov_Security_Logger::log(
+            'recaptcha_verification_result',
+            'reCAPTCHA ' . $result['score'] . ' score received',
+            'medium'
+        );
         
         if ($result['score'] < $threshold) {
             // Low score - likely bot
