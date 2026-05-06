@@ -206,6 +206,7 @@ class Arcanov_Security_Client_Fingerprint {
                 'last_method' => $request_method
             ]);
 
+            $current_time_mysql = current_time('mysql');
             $insert_result = $wpdb->insert(
                 $wpdb->prefix . 'arcanov_security_fingerprints',
                 [
@@ -215,9 +216,11 @@ class Arcanov_Security_Client_Fingerprint {
                     'session_id' => null, // NULL until handshake assigns session
                     'fingerprint_data' => json_encode($fingerprint_data_with_analytics),
                     'request_count' => 1,
-                    'is_verified' => $is_js_fingerprint ? 1 : 0
+                    'is_verified' => $is_js_fingerprint ? 1 : 0,
+                    'first_seen' => $current_time_mysql,
+                    'last_seen' => $current_time_mysql
                 ],
-                ['%s', '%s', '%s', '%s', '%s', '%d', '%d']
+                ['%s', '%s', '%s', '%s', '%s', '%d', '%d', '%s', '%s']
             );
             
             if ($insert_result) {

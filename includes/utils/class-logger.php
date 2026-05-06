@@ -48,7 +48,8 @@ class Arcanov_Security_Logger {
                 'client_ip' => $client_ip,
                 'user_agent' => $user_agent,
                 'fingerprint_hash' => $fingerprint_hash,
-                'is_verified' => $is_verified ? 1 : 0
+                'is_verified' => $is_verified ? 1 : 0,
+                'created_at' => current_time('mysql')
             ],
             [
                 '%s', // event_type
@@ -59,7 +60,8 @@ class Arcanov_Security_Logger {
                 '%s', // client_ip
                 '%s', // user_agent
                 '%s', // fingerprint_hash
-                '%d'  // is_verified
+                '%d', // is_verified
+                '%s'  // created_at
             ]
         );
         
@@ -199,11 +201,13 @@ class Arcanov_Security_Logger {
      */
     public static function delete_old_logs($days = 30) {
         global $wpdb;
-        
+
+        $cutoff_date = date('Y-m-d H:i:s', current_time('timestamp') - ($days * DAY_IN_SECONDS));
+
         return $wpdb->query($wpdb->prepare(
-            "DELETE FROM {$wpdb->prefix}arcanov_security_log 
-             WHERE created_at < DATE_SUB(NOW(), INTERVAL %d DAY)",
-            $days
+            "DELETE FROM {$wpdb->prefix}arcanov_security_log
+             WHERE created_at < %s",
+            $cutoff_date
         ));
     }
 }

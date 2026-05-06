@@ -53,19 +53,21 @@ $status_filter = isset($_GET['status']) ? sanitize_text_field($_GET['status']) :
 
 // Build query based on filter
 $where_clause = '';
+$current_time_mysql = current_time('mysql');
+
 switch ($status_filter) {
     case 'all':
         // No filter - show all bans
         break;
     case 'active':
     default:
-        $where_clause = 'WHERE (b.expires_at IS NULL OR b.expires_at > NOW())';
+        $where_clause = $wpdb->prepare('WHERE (b.expires_at IS NULL OR b.expires_at > %s)', $current_time_mysql);
         break;
     case 'temporary':
-        $where_clause = 'WHERE b.ban_type = "temporary" AND b.expires_at IS NOT NULL AND b.expires_at > NOW()';
+        $where_clause = $wpdb->prepare('WHERE b.ban_type = "temporary" AND b.expires_at IS NOT NULL AND b.expires_at > %s', $current_time_mysql);
         break;
     case 'expired':
-        $where_clause = 'WHERE b.ban_type = "temporary" AND b.expires_at IS NOT NULL AND b.expires_at <= NOW()';
+        $where_clause = $wpdb->prepare('WHERE b.ban_type = "temporary" AND b.expires_at IS NOT NULL AND b.expires_at <= %s', $current_time_mysql);
         break;
     case 'permanent':
         $where_clause = 'WHERE (b.ban_level >= ' . Arcanov_Security_IP_Blocker::get_max_level() . ' OR b.ban_type = "permanent")';
@@ -73,43 +75,46 @@ switch ($status_filter) {
 }
 
 // Get all bans with active/expired status and filtering
-$all_bans_query = "
-    SELECT 
+$all_bans_query = $wpdb->prepare("
+    SELECT
         b.*,
-        CASE 
+        CASE
             WHEN b.expires_at IS NULL THEN 'permanent'
-            WHEN b.expires_at > NOW() THEN 'active'
+            WHEN b.expires_at > %s THEN 'active'
             ELSE 'expired'
         END as ban_status,
         CASE
             WHEN b.expires_at IS NULL THEN NULL
-            WHEN b.expires_at > NOW() THEN TIMESTAMPDIFF(SECOND, NOW(), b.expires_at)
-            ELSE TIMESTAMPDIFF(SECOND, b.expires_at, NOW())
+            WHEN b.expires_at > %s THEN TIMESTAMPDIFF(SECOND, %s, b.expires_at)
+            ELSE TIMESTAMPDIFF(SECOND, b.expires_at, %s)
         END as time_diff_seconds
     FROM {$wpdb->prefix}arcanov_security_bans b
     {$where_clause}
-    ORDER BY 
-        CASE 
+    ORDER BY
+        CASE
             WHEN b.expires_at IS NULL THEN 1  -- Permanent first
-            WHEN b.expires_at > NOW() THEN 2  -- Active temporary second  
+            WHEN b.expires_at > %s THEN 2  -- Active temporary second
             ELSE 3                            -- Expired last
         END,
         b.created_at DESC
     LIMIT 200
-";
+", $current_time_mysql, $current_time_mysql, $current_time_mysql, $current_time_mysql, $current_time_mysql);
 
 $all_bans = $wpdb->get_results($all_bans_query);
 
 // Calculate statistics for all bans with status breakdown
 $max_level = Arcanov_Security_IP_Blocker::get_max_level();
 $security_retention_days = 90; // From Database Manager cleanup logic
+$current_time_mysql = current_time('mysql');
+$time_24h_ago = date('Y-m-d H:i:s', current_time('timestamp') - (24 * 3600));
+
 $stats = [
     'total_bans' => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans"),
-    'active_bans' => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans WHERE (expires_at IS NULL OR expires_at > NOW())"),
+    'active_bans' => $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans WHERE (expires_at IS NULL OR expires_at > %s)", $current_time_mysql)),
     'permanent_bans' => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans WHERE (ban_level >= {$max_level} OR ban_type = 'permanent')"),
-    'temporary_bans' => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans WHERE ban_type = 'temporary' AND expires_at IS NOT NULL AND expires_at > NOW()"),
-    'expired_bans' => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans WHERE ban_type = 'temporary' AND expires_at IS NOT NULL AND expires_at <= NOW()"),
-    'last_24h' => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans WHERE created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)"),
+    'temporary_bans' => $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans WHERE ban_type = 'temporary' AND expires_at IS NOT NULL AND expires_at > %s", $current_time_mysql)),
+    'expired_bans' => $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans WHERE ban_type = 'temporary' AND expires_at IS NOT NULL AND expires_at <= %s", $current_time_mysql)),
+    'last_24h' => $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}arcanov_security_bans WHERE created_at > %s", $time_24h_ago)),
     'retention_days' => $security_retention_days
 ];
 

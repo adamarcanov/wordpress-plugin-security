@@ -280,9 +280,10 @@ class Arcanov_Security_IP_Blocker {
                 'expires_at' => $expires_at,
                 'ban_scope' => 'client',
                 'banned_value' => $client_id,
-                'block_type' => 'endpoint'
+                'block_type' => 'endpoint',
+                'created_at' => current_time('mysql')
             ],
-            ['%s', '%s', '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%s']
+            ['%s', '%s', '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s']
         );
         
         // Log
