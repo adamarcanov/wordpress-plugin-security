@@ -1096,8 +1096,8 @@ class Arcanov_Security_Unified_Protector {
                 if (!$csrf_challenge) {
                     $potential_reasons[] = 'no_csrf_challenge_in_storage';
                 } else {
-                    // Challenge exists - check if it's expired
-                    $challenge_age = current_time('timestamp') - $csrf_generated_at;
+                    // Challenge exists - check if it's expired (use UTC for CSRF)
+                    $challenge_age = time() - $csrf_generated_at;
                     if ($challenge_age > $csrf_ttl_seconds) {
                         $potential_reasons[] = "csrf_challenge_expired_in_storage (age: {$challenge_age}s, ttl: {$csrf_ttl_seconds}s)";
                     }
@@ -1149,7 +1149,7 @@ class Arcanov_Security_Unified_Protector {
                         'has_active_ban' => $active_ban ? true : false,
                         'ban_level' => $active_ban ? $active_ban->ban_level : null,
                         'has_csrf_challenge' => !empty($csrf_challenge),
-                        'csrf_age' => $csrf_generated_at ? (current_time('timestamp') - $csrf_generated_at) : null,
+                        'csrf_age' => $csrf_generated_at ? (time() - $csrf_generated_at) : null,
                         'csrf_ttl' => $csrf_ttl_seconds,
                         'has_xhr_header' => $has_js_header,
                         'has_referer' => !empty($referer),

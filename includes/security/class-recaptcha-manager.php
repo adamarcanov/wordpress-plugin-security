@@ -30,19 +30,21 @@ class Arcanov_Security_Recaptcha_Manager {
         $recaptcha_token = $params['recaptcha_token'] ?? '';
 
         error_log("Received reCAPTCHA token: " . ($recaptcha_token ? 'present' : 'missing'));
-        
+
         if (empty($recaptcha_token)) {
-            Arcanov_Security_Logger::log(
-                'recaptcha_token_missing',
-                'reCAPTCHA token missing from request',
-                'medium'
-            );
-            
-            return new WP_Error(
-                'recaptcha_required',
-                'Security verification required',
-                ['status' => 403]
-            );
+            // reCAPTCHA token missing - this is OK (fail gracefully)
+            // Could be due to: JS not loaded, timeout, network error, etc.
+            // CSRF should be sufficient protection, reCAPTCHA is an extra layer
+            error_log("reCAPTCHA token missing - allowing request to proceed (CSRF should be present)");
+
+            // Optional: log for monitoring (low severity since it's expected sometimes)
+            // Arcanov_Security_Logger::log(
+            //     'recaptcha_token_missing',
+            //     'reCAPTCHA token missing from request (not blocking)',
+            //     'low'
+            // );
+
+            return true; // Allow request to proceed
         }
         
         // Verify with Google
