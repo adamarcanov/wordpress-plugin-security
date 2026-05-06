@@ -118,10 +118,15 @@
      * Returns null if reCAPTCHA not enabled or grecaptcha not loaded yet
      */
     async function getRecaptchaToken() {
-        if (!window.arcanovRecaptcha?.siteKey || typeof grecaptcha === 'undefined') {
+        try {
+            if (!window.arcanovRecaptcha?.siteKey || typeof grecaptcha === 'undefined') {
+                return null;
+            }
+            return await grecaptcha.execute(window.arcanovRecaptcha.siteKey, { action: 'submit' });
+        } catch (error) {
+            console.warn('Arcanov Security: reCAPTCHA execution failed:', error);
             return null;
         }
-        return await grecaptcha.execute(window.arcanovRecaptcha.siteKey, { action: 'submit' });
     }
     
     /**
@@ -161,21 +166,45 @@
                             const bodyData = JSON.parse(options.body);
                             bodyData.csrf_response = CACHED_CSRF.csrf_response;
                             bodyData.csrf_timestamp = CACHED_CSRF.csrf_timestamp;
-                            // Attach reCAPTCHA token when available
-                            const recaptchaToken = await getRecaptchaToken();
-                            if (recaptchaToken) {
-                                bodyData.recaptcha_token = recaptchaToken;
+                            // Attach reCAPTCHA token when available (non-blocking)
+                            try {
+                                const recaptchaToken = await getRecaptchaToken();
+                                if (recaptchaToken) {
+                                    bodyData.recaptcha_token = recaptchaToken;
+                                }
+                            } catch (recaptchaError) {
+                                // reCAPTCHA failed, continue without it (CSRF still present)
+                                console.warn('Arcanov Security: reCAPTCHA token generation failed:', recaptchaError);
                             }
                             options.body = JSON.stringify(bodyData);
                         } catch (e) {
                             // Not JSON, skip body modification
+                            console.warn('Arcanov Security: Failed to parse body as JSON:', e);
                         }
                     } else if (options.body instanceof FormData) {
                         options.body.append('csrf_response', CACHED_CSRF.csrf_response);
                         options.body.append('csrf_timestamp', CACHED_CSRF.csrf_timestamp);
+                        // Add reCAPTCHA token to FormData if available
+                        try {
+                            const recaptchaToken = await getRecaptchaToken();
+                            if (recaptchaToken) {
+                                options.body.append('recaptcha_token', recaptchaToken);
+                            }
+                        } catch (e) {
+                            console.warn('Arcanov Security: reCAPTCHA token generation failed for FormData:', e);
+                        }
                     } else if (options.body instanceof URLSearchParams) {
                         options.body.append('csrf_response', CACHED_CSRF.csrf_response);
                         options.body.append('csrf_timestamp', CACHED_CSRF.csrf_timestamp);
+                        // Add reCAPTCHA token to URLSearchParams if available
+                        try {
+                            const recaptchaToken = await getRecaptchaToken();
+                            if (recaptchaToken) {
+                                options.body.append('recaptcha_token', recaptchaToken);
+                            }
+                        } catch (e) {
+                            console.warn('Arcanov Security: reCAPTCHA token generation failed for URLSearchParams:', e);
+                        }
                     }
                 }
 
