@@ -106,17 +106,36 @@ class Arcanov_Security {
         if (!get_option('arcanov_security_enabled', true)) {
             return;
         }
-        
-        // CSRF protection
+
+        // 1. CSRF Core Module (no dependencies)
         wp_enqueue_script(
-            'arcanov-csrf-protection',
-            ARCANOV_SECURITY_URL . 'assets/js/csrf-protection.js',
+            'arcanov-csrf-core',
+            ARCANOV_SECURITY_URL . 'assets/js/csrf-core.js',
             [],
             $this->version,
             true
         );
-        
-        wp_localize_script('arcanov-csrf-protection', 'arcanovCSRF', [
+
+        // 2. reCAPTCHA Provider Module (no dependencies)
+        wp_enqueue_script(
+            'arcanov-recaptcha-provider',
+            ARCANOV_SECURITY_URL . 'assets/js/recaptcha-provider.js',
+            [],
+            $this->version,
+            true
+        );
+
+        // 3. Security Interceptor (depends on csrf-core + recaptcha-provider)
+        wp_enqueue_script(
+            'arcanov-security-interceptor',
+            ARCANOV_SECURITY_URL . 'assets/js/security-interceptor.js',
+            ['arcanov-csrf-core', 'arcanov-recaptcha-provider'],
+            $this->version,
+            true
+        );
+
+        // Localize CSRF configuration
+        wp_localize_script('arcanov-csrf-core', 'arcanovCSRF', [
             'challenge' => null, // No challenge until fingerprint is established
             'restUrl' => esc_url_raw(rest_url()),
             'nonce' => is_admin() ? wp_create_nonce('wp_rest') : ''
@@ -153,7 +172,8 @@ class Arcanov_Security {
         if (get_option('arcanov_security_recaptcha_enabled', false) &&
             Arcanov_Security_Recaptcha_Manager::is_configured()) {
             Arcanov_Security_Recaptcha_Manager::enqueue_script();
-            wp_localize_script('google-recaptcha', 'arcanovRecaptcha', [
+            // Localize on our recaptcha-provider module
+            wp_localize_script('arcanov-recaptcha-provider', 'arcanovRecaptcha', [
                 'siteKey' => Arcanov_Security_Recaptcha_Manager::get_site_key()
             ]);
         }
