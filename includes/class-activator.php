@@ -12,9 +12,9 @@ class Arcanov_Security_Activator {
         // Create database tables (includes new search bots table)
         Arcanov_Security_Database_Manager::create_tables();
         
-        // Initialize cleanup timestamp  
+        // Initialize cleanup timestamp
         if (!get_option('arcanov_security_last_cleanup')) {
-            add_option('arcanov_security_last_cleanup', time());
+            add_option('arcanov_security_last_cleanup', current_time('timestamp'));
         }
         
         // Install default search bots (persistent settings)

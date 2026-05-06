@@ -246,10 +246,10 @@ $whitelist_entries = Arcanov_Security_Whitelist_Manager::get_all();
                                     <?php endif; ?>
                                 </td>
                                 <td>
-                                    <?php echo esc_html(date('M j, Y', strtotime($entry->created_at))); ?>
+                                    <?php echo esc_html(date_i18n('M j, Y', strtotime($entry->created_at))); ?>
                                     <br>
                                     <small style="color: #666;">
-                                        <?php echo esc_html(date('H:i:s', strtotime($entry->created_at))); ?>
+                                        <?php echo esc_html(date_i18n('H:i:s', strtotime($entry->created_at))); ?>
                                     </small>
                                 </td>
                                 <td>

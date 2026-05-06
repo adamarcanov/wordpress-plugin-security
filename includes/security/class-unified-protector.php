@@ -262,10 +262,11 @@ class Arcanov_Security_Unified_Protector {
 
             $wpdb->query($wpdb->prepare(
                 "UPDATE {$wpdb->prefix}arcanov_security_fingerprints
-                 SET last_seen = NOW(),
+                 SET last_seen = %s,
                      request_count = request_count + 1,
                      fingerprint_data = %s
                  WHERE fingerprint_hash = %s",
+                current_time('mysql'),
                 json_encode($fingerprint_data),
                 $client_id
             ));
@@ -754,7 +755,7 @@ class Arcanov_Security_Unified_Protector {
         // 2. Detect long inactivity (burst when CSRF would have expired)
         $last_activity_key = 'fp_last_activity_' . md5($client_ip);
         $last_activity = get_transient($last_activity_key);
-        $inactive_hours = $last_activity ? (time() - $last_activity) / 3600 : 999;
+        $inactive_hours = $last_activity ? (current_time('timestamp') - $last_activity) / 3600 : 999;
 
         // 3. Detect burst window (60s from first request after CSRF expiry)
         $burst_window_key = 'fp_burst_window_' . md5($client_ip);
@@ -762,10 +763,10 @@ class Arcanov_Security_Unified_Protector {
 
         if ($inactive_hours > $csrf_ttl_hours && !$burst_start) {
             // Start 60-second burst window (CSRF expired, user returning with multiple tabs)
-            set_transient($burst_window_key, time(), 60);
+            set_transient($burst_window_key, current_time('timestamp'), 60);
             $is_in_burst_window = true;
         } else if ($burst_start) {
-            $time_since_burst_start = time() - $burst_start;
+            $time_since_burst_start = current_time('timestamp') - $burst_start;
             $is_in_burst_window = $time_since_burst_start < 60;
         } else {
             $is_in_burst_window = false;
@@ -838,7 +839,7 @@ class Arcanov_Security_Unified_Protector {
         }
 
         // Update last activity timestamp (24h expiration)
-        set_transient($last_activity_key, time(), 24 * 60 * 60);
+        set_transient($last_activity_key, current_time('timestamp'), 24 * 60 * 60);
 
         // High volume monitoring (alert if unusual activity)
         if ($current_attempts > 50) {
@@ -1061,13 +1062,13 @@ class Arcanov_Security_Unified_Protector {
                 $client_ip = Arcanov_Security_Client_Identifier::get_client_ip();
                 $last_activity_key = 'fp_last_activity_' . md5($client_ip);
                 $last_activity = get_transient($last_activity_key);
-                $inactive_hours = $last_activity ? (time() - $last_activity) / 3600 : 999;
+                $inactive_hours = $last_activity ? (current_time('timestamp') - $last_activity) / 3600 : 999;
 
                 $burst_window_key = 'fp_burst_window_' . md5($client_ip);
                 $burst_start = get_transient($burst_window_key);
                 $is_in_burst = false;
                 if ($burst_start) {
-                    $is_in_burst = (time() - $burst_start) < 60;
+                    $is_in_burst = (current_time('timestamp') - $burst_start) < 60;
                 }
 
                 $csrf_ttl_seconds = (int) get_option('arcanov_security_csrf_max_age', 3600);
@@ -1096,7 +1097,7 @@ class Arcanov_Security_Unified_Protector {
                     $potential_reasons[] = 'no_csrf_challenge_in_storage';
                 } else {
                     // Challenge exists - check if it's expired
-                    $challenge_age = time() - $csrf_generated_at;
+                    $challenge_age = current_time('timestamp') - $csrf_generated_at;
                     if ($challenge_age > $csrf_ttl_seconds) {
                         $potential_reasons[] = "csrf_challenge_expired_in_storage (age: {$challenge_age}s, ttl: {$csrf_ttl_seconds}s)";
                     }
@@ -1148,7 +1149,7 @@ class Arcanov_Security_Unified_Protector {
                         'has_active_ban' => $active_ban ? true : false,
                         'ban_level' => $active_ban ? $active_ban->ban_level : null,
                         'has_csrf_challenge' => !empty($csrf_challenge),
-                        'csrf_age' => $csrf_generated_at ? (time() - $csrf_generated_at) : null,
+                        'csrf_age' => $csrf_generated_at ? (current_time('timestamp') - $csrf_generated_at) : null,
                         'csrf_ttl' => $csrf_ttl_seconds,
                         'has_xhr_header' => $has_js_header,
                         'has_referer' => !empty($referer),

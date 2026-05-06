@@ -76,7 +76,7 @@ class Arcanov_Security {
      */
     public static function maybe_run_cleanup() {
         $last_cleanup = get_option('arcanov_security_last_cleanup', 0);
-        $now = time();
+        $now = current_time('timestamp');
 
         // Run only if 24+ hours have passed (86400 seconds)
         if (($now - $last_cleanup) > 86400) {

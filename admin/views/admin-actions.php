@@ -335,9 +335,9 @@ function format_action_type($action_type) {
                             ?>
                             <tr class="action-row">
                                 <td class="action-date">
-                                    <strong><?php echo esc_html(date('Y-m-d', strtotime($action->created_at))); ?></strong>
+                                    <strong><?php echo esc_html(date_i18n('Y-m-d', strtotime($action->created_at))); ?></strong>
                                     <br>
-                                    <small><?php echo esc_html(date('H:i:s', strtotime($action->created_at))); ?></small>
+                                    <small><?php echo esc_html(date_i18n('H:i:s', strtotime($action->created_at))); ?></small>
                                 </td>
                                 
                                 <td class="action-admin">

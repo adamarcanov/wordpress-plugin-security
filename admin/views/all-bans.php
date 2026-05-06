@@ -328,8 +328,8 @@ function format_ban_reason($reason) {
                                     <td class="ban-date">
                                         <?php
                                         $created = strtotime($ban->created_at);
-                                        echo '<strong>' . esc_html(date('Y-m-d', $created)) . '</strong><br>';
-                                        echo '<small>' . esc_html(date('H:i:s', $created)) . '</small>';
+                                        echo '<strong>' . esc_html(date_i18n('Y-m-d', $created)) . '</strong><br>';
+                                        echo '<small>' . esc_html(date_i18n('H:i:s', $created)) . '</small>';
                                         ?>
                                     </td>
                                     

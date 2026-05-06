@@ -450,7 +450,7 @@ $security_percentage = $total_db_size_mb > 0 ? round(($total_security_size_mb / 
                             ?>
                             <tr>
                                 <td>
-                                    <strong><?php echo esc_html(date('M j, Y H:i:s', strtotime($log->created_at))); ?></strong>
+                                    <strong><?php echo esc_html(date_i18n('M j, Y H:i:s', strtotime($log->created_at))); ?></strong>
                                     <br>
                                     <small style="color: #666;">
                                         <?php echo esc_html(human_time_diff(strtotime($log->created_at), current_time('timestamp'))); ?> ago

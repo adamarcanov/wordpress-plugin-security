@@ -99,7 +99,7 @@ class Arcanov_Security_Client_Identifier {
      * Emergency fallback ID
      */
     private static function generate_emergency_fallback_id() {
-        return hash('sha256', 'emergency_' . time() . '_' . mt_rand());
+        return hash('sha256', 'emergency_' . current_time('timestamp') . '_' . mt_rand());
     }
     
     /**

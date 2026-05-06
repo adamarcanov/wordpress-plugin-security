@@ -93,8 +93,8 @@ class Arcanov_Security_Rate_Limiter {
      */
     private static function get_current_count($client_id, $action_type, $window_seconds) {
         global $wpdb;
-        
-        $window_start = date('Y-m-d H:i:s', time() - $window_seconds);
+
+        $window_start = date('Y-m-d H:i:s', current_time('timestamp') - $window_seconds);
         
         $row = $wpdb->get_row($wpdb->prepare(
             "SELECT request_count FROM {$wpdb->prefix}arcanov_security_rate_limits
@@ -139,24 +139,25 @@ class Arcanov_Security_Rate_Limiter {
      */
     private static function increment_count($client_id, $action_type, $window_seconds) {
         global $wpdb;
-        
+
         // client_id is the fingerprint hash
         $fingerprint_hash = $client_id;
-        
+
         // Calculate current window start (rounded to window size)
-        $current_time = time();
+        $current_time = current_time('timestamp');
         $window_start_time = floor($current_time / $window_seconds) * $window_seconds;
         $window_start = date('Y-m-d H:i:s', $window_start_time);
         
         // Try to update existing record
         $updated = $wpdb->query($wpdb->prepare(
-            "UPDATE {$wpdb->prefix}arcanov_security_rate_limits 
+            "UPDATE {$wpdb->prefix}arcanov_security_rate_limits
              SET request_count = request_count + 1,
                  total_requests_lifetime = total_requests_lifetime + 1,
-                 last_request = NOW()
-             WHERE client_id = %s 
+                 last_request = %s
+             WHERE client_id = %s
              AND action_type = %s
              AND window_start = %s",
+            current_time('mysql'),
             $client_id,
             $action_type,
             $window_start
@@ -187,9 +188,9 @@ class Arcanov_Security_Rate_Limiter {
      */
     public static function get_client_stats($client_id) {
         global $wpdb;
-        
+
         $window_seconds = (int) get_option('arcanov_security_rate_limit_window', 60);
-        $window_start = date('Y-m-d H:i:s', time() - $window_seconds);
+        $window_start = date('Y-m-d H:i:s', current_time('timestamp') - $window_seconds);
         
         return $wpdb->get_results($wpdb->prepare(
             "SELECT action_type, SUM(request_count) as total_requests

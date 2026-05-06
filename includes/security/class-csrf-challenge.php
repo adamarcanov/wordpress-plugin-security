@@ -27,7 +27,7 @@ class Arcanov_Security_CSRF_Challenge {
 
         // Generuj nowy challenge tylko jeśli nie ma
         $challenge = bin2hex(random_bytes(32));
-        $time = time();
+        $time = current_time('timestamp');
 
         // Store in storage system (TTL from admin settings)
         $ttl = (int) Arcanov_Security_Settings_Manager::get('csrf_max_age');
@@ -85,7 +85,7 @@ class Arcanov_Security_CSRF_Challenge {
                     $failure_reason = 'no_challenge';
                 } else {
                     $max_age = (int) Arcanov_Security_Settings_Manager::get('csrf_max_age');
-                    $challenge_age = time() - $generated_at;
+                    $challenge_age = current_time('timestamp') - $generated_at;
                     if ($challenge_age > $max_age) {
                         $failure_reason = 'challenge_expired';
                     } else {
@@ -188,7 +188,7 @@ class Arcanov_Security_CSRF_Challenge {
         
         // Check challenge age
         $max_age = (int) Arcanov_Security_Settings_Manager::get('csrf_max_age');
-        $challenge_age = time() - $generated_at;
+        $challenge_age = current_time('timestamp') - $generated_at;
 
         if ($challenge_age > $max_age) {
             // Challenge expired
@@ -199,10 +199,10 @@ class Arcanov_Security_CSRF_Challenge {
         // Check timestamp age (should be recent, within CSRF TTL from admin settings)
         // ALWAYS expect milliseconds from frontend (standard: Date.now() in JS)
         $timestamp_seconds = $timestamp / 1000;
-        $timestamp_diff = abs(time() - $timestamp_seconds);
+        $timestamp_diff = abs(current_time('timestamp') - $timestamp_seconds);
 
         if ($timestamp_diff > $max_age) {
-            error_log("CSRF Validation FAIL: timestamp too old - diff: {$timestamp_diff}s, max_age: {$max_age}s (timestamp_ms: $timestamp, timestamp_s: $timestamp_seconds, server_time: " . time() . ")");
+            error_log("CSRF Validation FAIL: timestamp too old - diff: {$timestamp_diff}s, max_age: {$max_age}s (timestamp_ms: $timestamp, timestamp_s: $timestamp_seconds, server_time: " . current_time('timestamp') . ")");
             return false;
         }
         
