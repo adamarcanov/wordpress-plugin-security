@@ -149,6 +149,15 @@ class Arcanov_Security {
             true
         );
 
+        // Load Google reCAPTCHA script and expose site key to JS when enabled
+        if (get_option('arcanov_security_recaptcha_enabled', false) &&
+            Arcanov_Security_Recaptcha_Manager::is_configured()) {
+            Arcanov_Security_Recaptcha_Manager::enqueue_script();
+            wp_localize_script('google-recaptcha', 'arcanovRecaptcha', [
+                'siteKey' => Arcanov_Security_Recaptcha_Manager::get_site_key()
+            ]);
+        }
+
         // Frontend CSS
         wp_enqueue_style(
             'arcanov-frontend',

@@ -114,6 +114,17 @@
     }
     
     /**
+     * Generate reCAPTCHA token for current request
+     * Returns null if reCAPTCHA not enabled or grecaptcha not loaded yet
+     */
+    async function getRecaptchaToken() {
+        if (!window.arcanovRecaptcha?.siteKey || typeof grecaptcha === 'undefined') {
+            return null;
+        }
+        return await grecaptcha.execute(window.arcanovRecaptcha.siteKey, { action: 'submit' });
+    }
+    
+    /**
      * Setup Fetch API interceptor
      */
     function setupFetchInterceptor() {
@@ -150,6 +161,11 @@
                             const bodyData = JSON.parse(options.body);
                             bodyData.csrf_response = CACHED_CSRF.csrf_response;
                             bodyData.csrf_timestamp = CACHED_CSRF.csrf_timestamp;
+                            // Attach reCAPTCHA token when available
+                            const recaptchaToken = await getRecaptchaToken();
+                            if (recaptchaToken) {
+                                bodyData.recaptcha_token = recaptchaToken;
+                            }
                             options.body = JSON.stringify(bodyData);
                         } catch (e) {
                             // Not JSON, skip body modification

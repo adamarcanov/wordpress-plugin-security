@@ -672,8 +672,8 @@ class Arcanov_Security_Unified_Protector {
             }
         }
         
-        // LAYER 7: reCAPTCHA
-        if (get_option('arcanov_security_recaptcha_enabled', false)) {
+        // LAYER 7: reCAPTCHA — skip for handshake endpoint, same pattern as CSRF skip above
+        if (!$is_handshake_endpoint && get_option('arcanov_security_recaptcha_enabled', false)) {
             $result = self::check_recaptcha($context);
             if (is_wp_error($result)) {
                 // error_log("UNIFIED SECURITY - BLOCKED by reCAPTCHA");
