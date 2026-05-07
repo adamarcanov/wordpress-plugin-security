@@ -655,7 +655,7 @@ class Arcanov_Security_Unified_Protector {
         }
         
         // LAYER 5: Timing
-        if (get_option('arcanov_security_timing_enabled', true)) {
+        if (get_option('arcanov_security_timing_enabled', false)) {
             $result = self::check_timing($context);
             if (is_wp_error($result)) {
                 // error_log("UNIFIED SECURITY - BLOCKED by Timing");

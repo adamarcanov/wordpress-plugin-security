@@ -44,10 +44,10 @@ class Arcanov_Security_Settings_Manager {
         'honeypot_enabled' => true,
         
         // Timing
-        'timing_enabled' => true,
+        'timing_enabled' => false,
         'timing_min' => 2, // seconds
         
-        // Behavioral
+        // Behavioral (disabled)
         'behavioral_enabled' => false,
         'behavioral_min_interactions' => 3,
         'behavioral_min_timespan' => 1000,
@@ -58,7 +58,7 @@ class Arcanov_Security_Settings_Manager {
         'recaptcha_secret_key' => '',
         'recaptcha_threshold' => 0.5,
         
-        // Threat Detection
+        // Threat Detection (disabled)
         'threat_detection_enabled' => false,
         
         // Logging
