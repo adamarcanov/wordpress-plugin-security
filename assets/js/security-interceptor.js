@@ -298,7 +298,13 @@
             await addRecaptchaToForm(form);
 
             form.dataset.arcanovReady = '1';
-            form.submit();
+            // Use requestSubmit(submitter) to preserve submit button name/value in POST body
+            // form.submit() does not include the clicked button — requestSubmit() does
+            if (event.submitter && form.requestSubmit) {
+                form.requestSubmit(event.submitter);
+            } else {
+                form.submit();
+            }
 
         }, false);
     }
