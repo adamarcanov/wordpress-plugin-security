@@ -950,12 +950,12 @@ if ($current_level >= 7) {
 'honeypot_enabled', 'timing_enabled', 'behavioral_enabled'
 
 // Rate Limiting  
-'rate_limit_grace_period' => 60     // New client allowance
-'rate_limit_max' => 30              // Requests per window
+'rate_limit_grace_period' => 20     // New client allowance
+'rate_limit_max' => 10              // Requests per window
 'rate_limit_window' => 60           // Window size (seconds)
 
 // Logging
-'log_retention_days' => 30          // Configurable noise cleanup
+'log_retention_days' => 7          // Configurable noise cleanup
 ```
 
 ### **Fingerprint Cleanup Logic (True Session Separation)**

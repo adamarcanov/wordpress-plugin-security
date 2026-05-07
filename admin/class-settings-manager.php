@@ -31,8 +31,8 @@ class Arcanov_Security_Settings_Manager {
         
         // Rate Limiting
         'rate_limit_enabled' => true,
-        'rate_limit_grace_period' => 30,
-        'rate_limit_max' => 15,
+        'rate_limit_grace_period' => 20,
+        'rate_limit_max' => 10,
         'rate_limit_window' => 60, // time in seconds
         
         // CSRF
