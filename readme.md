@@ -165,3 +165,7 @@ curl -X POST http://twoja-domena.com/wp-json/arcanov-security/v1/secure-handshak
     }
   }'
 ```
+
+```
+node simulate-handshake.js http://twoja-domena.com
+```
