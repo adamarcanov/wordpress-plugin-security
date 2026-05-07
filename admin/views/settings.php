@@ -77,14 +77,16 @@ if (isset($_POST['arcanov_security_save_settings']) && check_admin_referer('arca
     $settings['honeypot_enabled'] = isset($_POST['honeypot_enabled']);
     $settings['timing_enabled'] = isset($_POST['timing_enabled']);
     $settings['timing_min'] = absint($_POST['timing_min'] ?? $defaults['timing_min']);
-    $settings['behavioral_enabled'] = isset($_POST['behavioral_enabled']);
-    $settings['behavioral_min_interactions'] = absint($_POST['behavioral_min_interactions'] ?? $defaults['behavioral_min_interactions']);
-    $settings['behavioral_min_timespan'] = absint($_POST['behavioral_min_timespan'] ?? $defaults['behavioral_min_timespan']);
+    // behavioral_enabled intentionally excluded — module not ready, locked to disabled
+    // $settings['behavioral_enabled'] = isset($_POST['behavioral_enabled']);
+    // $settings['behavioral_min_interactions'] = absint($_POST['behavioral_min_interactions'] ?? $defaults['behavioral_min_interactions']);
+    // $settings['behavioral_min_timespan'] = absint($_POST['behavioral_min_timespan'] ?? $defaults['behavioral_min_timespan']);
     $settings['recaptcha_enabled'] = isset($_POST['recaptcha_enabled']);
     $settings['recaptcha_site_key'] = sanitize_text_field($_POST['recaptcha_site_key'] ?? $defaults['recaptcha_site_key']);
     $settings['recaptcha_secret_key'] = sanitize_text_field($_POST['recaptcha_secret_key'] ?? $defaults['recaptcha_secret_key']);
     $settings['recaptcha_threshold'] = floatval($_POST['recaptcha_threshold'] ?? $defaults['recaptcha_threshold']);
-    $settings['threat_detection_enabled'] = isset($_POST['threat_detection_enabled']);
+    // threat_detection_enabled intentionally excluded — module not ready, locked to disabled
+    // $settings['threat_detection_enabled'] = isset($_POST['threat_detection_enabled']);
     $settings['log_retention_days'] = absint($_POST['log_retention_days'] ?? $defaults['log_retention_days']);
 
     // Sanitize and save
@@ -348,6 +350,8 @@ $settings = Arcanov_Security_Settings_Manager::get_all();
                         </tr>
                         
                         <!-- Layer 6: Behavioral -->
+                        <!-- Layer 6: Behavioral Analysis — disabled, module not ready -->
+                        <?php /* 
                         <tr>
                             <th scope="row">
                                 <label for="behavioral_enabled">Behavioral Analysis</label>
@@ -381,6 +385,7 @@ $settings = Arcanov_Security_Settings_Manager::get_all();
                                 </p>
                             </td>
                         </tr>
+                        */ ?>
                         
                         <!-- Layer 7: reCAPTCHA -->
                         <tr>
@@ -423,7 +428,8 @@ $settings = Arcanov_Security_Settings_Manager::get_all();
                             </td>
                         </tr>
                         
-                        <!-- Layer 8: Threat Detection -->
+                        <!-- Layer 8: Threat Detection — disabled, module not ready -->
+                        <?php /*
                         <tr>
                             <th scope="row">
                                 <label for="threat_detection_enabled">Threat Detection</label>
@@ -439,6 +445,7 @@ $settings = Arcanov_Security_Settings_Manager::get_all();
                                 </p>
                             </td>
                         </tr>
+                        */ ?>
                         
                     </table>
                 </div>

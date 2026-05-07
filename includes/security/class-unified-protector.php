@@ -664,7 +664,7 @@ class Arcanov_Security_Unified_Protector {
         }
         
         // LAYER 6: Behavioral
-        if (get_option('arcanov_security_behavioral_enabled', true)) {
+        if (get_option('arcanov_security_behavioral_enabled', false)) {
             $result = self::check_behavioral($context);
             if (is_wp_error($result)) {
                 // error_log("UNIFIED SECURITY - BLOCKED by Behavioral");
@@ -682,7 +682,7 @@ class Arcanov_Security_Unified_Protector {
         }
         
         // LAYER 8: Threat Detection
-        if (get_option('arcanov_security_threat_detection_enabled', true)) {
+        if (get_option('arcanov_security_threat_detection_enabled', false)) {
             $result = self::check_threats($context);
             if (is_wp_error($result)) {
                 // error_log("UNIFIED SECURITY - BLOCKED by Threat Detection");
