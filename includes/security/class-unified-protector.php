@@ -993,28 +993,10 @@ class Arcanov_Security_Unified_Protector {
     private static function process_rest_fingerprint($request) {
         $params = $request->get_json_params() ?: $request->get_body_params();
         $behavioral = $params['behavioral'] ?? null;
-        
+
         if ($behavioral && isset($behavioral['fingerprint'])) {
             $fingerprint_data = Arcanov_Security_Client_Fingerprint::generate($behavioral['fingerprint'], true);
-            
-            // Mark as verified
-            Arcanov_Security_Storage_Manager::set(
-                'verified_' . $fingerprint_data['hash'],
-                true,
-                86400,
-                'verification'
-            );
-        }
-        
-        $behavioral = $params['behavioral'] ?? null;
-        if (is_string($behavioral)) {
-            $behavioral = json_decode($behavioral, true);
-        }
-        
-        if ($behavioral && isset($behavioral['fingerprint'])) {
-            $fingerprint_data = Arcanov_Security_Client_Fingerprint::generate($behavioral['fingerprint'], true);
-            
-            // Mark as verified
+
             Arcanov_Security_Storage_Manager::set(
                 'verified_' . $fingerprint_data['hash'],
                 true,
@@ -1506,7 +1488,7 @@ class Arcanov_Security_Unified_Protector {
         // error_log("HANDSHAKE DEBUG - SESSION ASSIGNED for first time: " . substr($session_id, 0, 8) . "... (was null before)");
 
         // 3. POST-HANDSHAKE CLEANUP - delete PHP record using hash captured before JS fingerprint
-        error_log("CLEANUP DEBUG - php_hash (from transient): " . ($php_client_id ? substr($php_client_id, 0, 16) . "..." : "NOT FOUND") . " | js_hash: " . substr($full_hash, 0, 16) . "...");
+        // error_log("CLEANUP DEBUG - php_hash (from transient): " . ($php_client_id ? substr($php_client_id, 0, 16) . "..." : "NOT FOUND") . " | js_hash: " . substr($full_hash, 0, 16) . "...");
         $cleanup_result = false;
         if ($php_client_id && $php_client_id !== $full_hash) {
             delete_transient($pending_key);
