@@ -349,6 +349,7 @@ foreach ($clients as $client) {
         $client->browser_version = $fingerprint_data['browserVersion'] ?? null;
         $client->last_url = $fingerprint_data['last_url'] ?? null;
         $client->last_method = $fingerprint_data['last_method'] ?? null;
+        $client->badges = $fingerprint_data['badges'] ?? [];
 
         // Parse OS from UA
         if ($ua) {
@@ -805,10 +806,33 @@ $stats = [
                                     </td>
                                     
                                     <td class="client-verification">
-                                        <?php if ($is_verified) : ?>
-                                            <span class="verification-badge verified">✓ Verified</span>
+                                        <?php
+                                        $badges = $client->badges ?? [];
+
+                                        if ($is_verified) :
+                                            $verified_ts = isset($badges['verified']) ? date_i18n('M j, H:i', $badges['verified']) : null;
+                                        ?>
+                                            <span class="verification-badge verified" <?php if ($verified_ts) echo 'title="' . esc_attr($verified_ts) . '"'; ?>>
+                                                ✓ Verified
+                                            </span>
                                         <?php else : ?>
                                             <span class="verification-badge unverified">⚠ Unverified</span>
+                                        <?php endif; ?>
+
+                                        <?php if (!empty($badges['csrf'])) : ?>
+                                            <span class="verification-badge badge-csrf" title="<?php echo esc_attr(date_i18n('M j, H:i', $badges['csrf'])); ?>">
+                                                CSRF
+                                            </span>
+                                        <?php endif; ?>
+
+                                        <?php if (!empty($badges['recaptcha'])) :
+                                            $rc = $badges['recaptcha'];
+                                            $rc_score = isset($rc['score']) ? number_format((float)$rc['score'], 1) : '?';
+                                            $rc_ts = isset($rc['ts']) ? date_i18n('M j, H:i', $rc['ts']) : null;
+                                        ?>
+                                            <span class="verification-badge badge-recaptcha" <?php if ($rc_ts) echo 'title="' . esc_attr($rc_ts) . '"'; ?>>
+                                                reCAPTCHA <?php echo esc_html($rc_score); ?>
+                                            </span>
                                         <?php endif; ?>
                                     </td>
                                     
@@ -1384,6 +1408,15 @@ function check_full_ban_for_client($client) {
 
 .verification-badge.verified { background: #e7f5e7; color: #2e7d2e; }
 .verification-badge.unverified { background: #fff3cd; color: #856404; }
+.verification-badge.badge-csrf { background: #e8f0fe; color: #1a56db; }
+.verification-badge.badge-recaptcha { background: #fef3c7; color: #92400e; }
+
+.client-verification {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    align-items: flex-start;
+}
 
 .action-buttons {
     display: flex;

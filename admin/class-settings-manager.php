@@ -31,13 +31,13 @@ class Arcanov_Security_Settings_Manager {
         
         // Rate Limiting
         'rate_limit_enabled' => true,
-        'rate_limit_grace_period' => 60,
-        'rate_limit_max' => 30,
+        'rate_limit_grace_period' => 30,
+        'rate_limit_max' => 15,
         'rate_limit_window' => 60, // time in seconds
         
         // CSRF
         'csrf_enabled' => true,
-        'csrf_max_age' => 300, // 5 minutes (default)
+        'csrf_max_age' => 900, // 15 minutes (default)
         'csrf_one_time_use' => false, // If true, token cleared after first use (max security)
         
         // Honeypot

@@ -163,9 +163,10 @@ class Arcanov_Security_Client_Fingerprint {
             $request_method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
             $decoded_data = self::update_url_analytics($decoded_data, $request_uri, $request_method);
 
-            // Merge with new components if JS fingerprint
+            // For JS fingerprint on existing verified record: skip merging components back in.
+            // handle_handshake_ready() writes the lean fingerprint_data (no components) right after.
+            // For unverified records being upgraded, components will be stripped by handshake too.
             if ($is_js_fingerprint) {
-                $decoded_data = array_merge($decoded_data, $components);
                 error_log("1.2. FINGERPRINT STORE DEBUG - Marking existing fingerprint as VERIFIED");
             }
 
@@ -198,9 +199,12 @@ class Arcanov_Security_Client_Fingerprint {
             
         } else {
             // Initialize URL analytics for new fingerprint
+            // JS fingerprint components are intentionally excluded — hash is already in the column.
+            // handle_handshake_ready() will write lean fingerprint_data right after INSERT.
             $request_uri = $_SERVER['REQUEST_URI'] ?? '/';
             $request_method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
-            $fingerprint_data_with_analytics = array_merge($components, [
+            $base_data = $is_js_fingerprint ? [] : $components;
+            $fingerprint_data_with_analytics = array_merge($base_data, [
                 'url_stats' => [$request_uri => 1],
                 'last_url' => $request_uri,
                 'last_method' => $request_method

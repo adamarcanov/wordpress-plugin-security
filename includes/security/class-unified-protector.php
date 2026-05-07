@@ -664,7 +664,7 @@ class Arcanov_Security_Unified_Protector {
         }
         
         // LAYER 6: Behavioral
-        if (get_option('arcanov_security_behavioral_enabled', false)) {
+        if (get_option('arcanov_security_behavioral_enabled', true)) {
             $result = self::check_behavioral($context);
             if (is_wp_error($result)) {
                 // error_log("UNIFIED SECURITY - BLOCKED by Behavioral");
@@ -682,7 +682,7 @@ class Arcanov_Security_Unified_Protector {
         }
         
         // LAYER 8: Threat Detection
-        if (get_option('arcanov_security_threat_detection_enabled', false)) {
+        if (get_option('arcanov_security_threat_detection_enabled', true)) {
             $result = self::check_threats($context);
             if (is_wp_error($result)) {
                 // error_log("UNIFIED SECURITY - BLOCKED by Threat Detection");
@@ -1037,7 +1037,14 @@ class Arcanov_Security_Unified_Protector {
     
     private static function check_csrf($context) {
         if ($context['channel'] === 'REST_API' && isset($context['request_object'])) {
-            return Arcanov_Security_CSRF_Challenge::validate_request($context['request_object']);
+            $result = Arcanov_Security_CSRF_Challenge::validate_request($context['request_object']);
+
+            if (!is_wp_error($result)) {
+                $client_id = Arcanov_Security_Client_Identifier::get_client_id();
+                self::update_badge($client_id, 'csrf', time());
+            }
+
+            return $result;
         } else {
             // Extract CSRF from params
             $csrf_response = $context['params']['csrf_response'] ?? '';
@@ -1195,6 +1202,10 @@ class Arcanov_Security_Unified_Protector {
                 );
             }
 
+            // CSRF passed — update badge
+            $client_id = Arcanov_Security_Client_Identifier::get_client_id();
+            self::update_badge($client_id, 'csrf', time());
+
             return true;
         }
     }
@@ -1259,9 +1270,40 @@ class Arcanov_Security_Unified_Protector {
         }
     }
     
+    /**
+     * Add or update a badge in fingerprint_data for the current client
+     *
+     * @param string $client_id Client fingerprint hash
+     * @param string $badge_key Badge key (e.g. 'verified', 'csrf', 'recaptcha')
+     * @param mixed $badge_value Timestamp (int) or array with extra data
+     */
+    private static function update_badge($client_id, $badge_key, $badge_value) {
+        global $wpdb;
+
+        $current = $wpdb->get_var($wpdb->prepare(
+            "SELECT fingerprint_data FROM {$wpdb->prefix}arcanov_security_fingerprints
+             WHERE fingerprint_hash = %s",
+            $client_id
+        ));
+
+        $data = $current ? json_decode($current, true) : [];
+        if (!isset($data['badges'])) {
+            $data['badges'] = [];
+        }
+        $data['badges'][$badge_key] = $badge_value;
+
+        $wpdb->update(
+            $wpdb->prefix . 'arcanov_security_fingerprints',
+            ['fingerprint_data' => json_encode($data)],
+            ['fingerprint_hash' => $client_id],
+            ['%s'],
+            ['%s']
+        );
+    }
+
     private static function check_recaptcha($context) {
         if ($context['channel'] === 'REST_API' && isset($context['request_object'])) {
-            return Arcanov_Security_Recaptcha_Manager::validate($context['request_object']);
+            $result = Arcanov_Security_Recaptcha_Manager::validate($context['request_object']);
         } else {
             // Check reCAPTCHA token in params
             $recaptcha_token = $context['params']['recaptcha_token'] ?? '';
@@ -1269,8 +1311,21 @@ class Arcanov_Security_Unified_Protector {
                 return new WP_Error('recaptcha_missing', 'reCAPTCHA verification required', ['status' => 403]);
             }
             // Additional reCAPTCHA validation logic would go here
-            return true;
+            $result = ['score' => 1.0]; // Non-REST channels skip Google verify for now
         }
+
+        if (is_wp_error($result)) {
+            return $result;
+        }
+
+        // Store recaptcha badge with score
+        $client_id = Arcanov_Security_Client_Identifier::get_client_id();
+        self::update_badge($client_id, 'recaptcha', [
+            'ts'    => time(),
+            'score' => $result['score']
+        ]);
+
+        return $result;
     }
     
     private static function check_threats($context) {
@@ -1383,6 +1438,37 @@ class Arcanov_Security_Unified_Protector {
             86400, // 24 hours
             'verification'
         );
+
+        // Strip fingerprint components from fingerprint_data — hash already persisted in column,
+        // components are only needed to generate the hash and waste space after that
+        global $wpdb;
+        $current_fp_data = $wpdb->get_var($wpdb->prepare(
+            "SELECT fingerprint_data FROM {$wpdb->prefix}arcanov_security_fingerprints
+             WHERE fingerprint_hash = %s",
+            $full_hash
+        ));
+        $fp_data = $current_fp_data ? json_decode($current_fp_data, true) : [];
+
+        // Keep only runtime data, drop fingerprint components
+        $lean_data = [
+            'user_agent'   => $fp_data['user_agent'] ?? ($behavioral['fingerprint']['userAgent'] ?? ''),
+            'is_curl'      => $fp_data['is_curl'] ?? false,
+            'is_bot'       => $fp_data['is_bot'] ?? false,
+            'url_stats'    => $fp_data['url_stats'] ?? [],
+            'last_url'     => $fp_data['last_url'] ?? '',
+            'last_method'  => $fp_data['last_method'] ?? '',
+            'badges'       => array_merge($fp_data['badges'] ?? [], [
+                'verified' => time()
+            ])
+        ];
+
+        $wpdb->update(
+            $wpdb->prefix . 'arcanov_security_fingerprints',
+            ['fingerprint_data' => json_encode($lean_data)],
+            ['fingerprint_hash' => $full_hash],
+            ['%s'],
+            ['%s']
+        );
         
         // error_log("FINGERPRINT ENDPOINT - Client marked as verified");
         
@@ -1420,7 +1506,6 @@ class Arcanov_Security_Unified_Protector {
         }
 
         // 4. UPDATE DATABASE with session_id for client management display
-        global $wpdb;
         $updated = $wpdb->update(
             $wpdb->prefix . 'arcanov_security_fingerprints',
             ['session_id' => $session_id],
