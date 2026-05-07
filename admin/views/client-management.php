@@ -967,7 +967,7 @@ $stats = [
                                     </td>
                                     
                                     <td class="client-last-seen">
-                                        <?php echo esc_html(human_time_diff(strtotime($client->last_seen), current_time('timestamp'))); ?> ago
+                                        <?php echo esc_html(human_time_diff(strtotime($client->last_seen), time())); ?> ago
                                     </td>
                                     
                                     <td class="client-actions">
