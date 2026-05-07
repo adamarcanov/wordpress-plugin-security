@@ -216,8 +216,10 @@
     /**
      * Add tokens to traditional form
      */
-    function addTokensToForm(form) {
-        // Remove old tokens
+    /**
+     * Add security tokens to a traditional form (sync, CSRF only)
+     */
+    function addCSRFToForm(form) {
         const oldResponseInput = form.querySelector('[name="csrf_response"]');
         const oldTimestampInput = form.querySelector('[name="csrf_timestamp"]');
         if (oldResponseInput) oldResponseInput.remove();
@@ -229,7 +231,6 @@
             return;
         }
 
-        // Add CSRF tokens
         const csrfResponseInput = document.createElement('input');
         csrfResponseInput.type = 'hidden';
         csrfResponseInput.name = 'csrf_response';
@@ -241,35 +242,64 @@
         csrfTimestampInput.name = 'csrf_timestamp';
         csrfTimestampInput.value = csrfToken.csrf_timestamp;
         form.appendChild(csrfTimestampInput);
-
-        console.log('Arcanov Security: Tokens added to form');
     }
 
     /**
-     * Setup form.submit() interceptor
+     * Add reCAPTCHA token to form (async)
+     */
+    async function addRecaptchaToForm(form) {
+        const oldInput = form.querySelector('[name="recaptcha_token"]');
+        if (oldInput) oldInput.remove();
+
+        const recaptchaToken = await window.ArcanovRecaptcha.getToken();
+        if (!recaptchaToken) return;
+
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'recaptcha_token';
+        input.value = recaptchaToken;
+        form.appendChild(input);
+    }
+
+    /**
+     * Setup form.submit() interceptor (sync path — CSRF only, no reCAPTCHA)
+     * reCAPTCHA requires async so it's handled in setupSubmitHandler instead
      */
     function setupFormSubmitInterceptor() {
         const originalFormSubmit = HTMLFormElement.prototype.submit;
         HTMLFormElement.prototype.submit = function() {
-            addTokensToForm(this);
+            addCSRFToForm(this);
             return originalFormSubmit.call(this);
         };
     }
 
     /**
-     * Setup submit event handler
+     * Setup submit event handler (async path — CSRF + reCAPTCHA)
      */
     function setupSubmitHandler() {
-        document.addEventListener('submit', function(event) {
+        document.addEventListener('submit', async function(event) {
             const form = event.target;
 
             if (event.defaultPrevented) {
-                // AJAX framework took control - interceptors will handle it
+                // AJAX framework took control - fetch/XHR interceptors handle tokens
                 return;
             }
 
-            // Traditional form submission
-            addTokensToForm(form);
+            // Already processed this submit — let it through
+            if (form.dataset.arcanovReady === '1') {
+                delete form.dataset.arcanovReady;
+                return;
+            }
+
+            // Block submit, add tokens async, then resubmit
+            event.preventDefault();
+
+            addCSRFToForm(form);
+            await addRecaptchaToForm(form);
+
+            form.dataset.arcanovReady = '1';
+            form.submit();
+
         }, false);
     }
 

@@ -225,6 +225,33 @@ CACHED_CSRF = await generateCSRFResponse(new_challenge);
 - Auto-regeneration ONLY for verified clients (fingerprint required)
 - Audit logging: `csrf_auto_regenerated`, `csrf_failed`
 
+#### Server Restart / Session Loss:
+
+After a server restart (or local dev environment sleep/wake), the following state is lost:
+- **CSRF challenge** stored in Storage Manager (DB-backed transients) — wiped on restart
+- **`verified_` flags** in Storage Manager — wiped on restart
+- **`arc_bid` cookie** — survives restart (stored in browser), but the server-side state it maps to is gone
+
+**What happens on next request:**
+```
+User submits form → CSRF token invalid (challenge gone from storage)
+                 → Backend: "no challenge in storage" → 403
+                 → Auto-regeneration fires (client is verified in DB is_verified column)
+                 → New challenge generated, returned in response
+                 → BUT: the original request already failed
+```
+
+The `is_verified` column in the fingerprints table **survives** restarts (it's in the DB), so the client can re-establish its session via a new handshake without losing verified status. However, the Storage Manager `verified_` flag is gone, so `is_verified()` returns false until handshake runs again.
+
+**Why the user sees "session expired, please refresh":**
+The very first POST after restart hits an invalid CSRF challenge. Auto-regeneration returns a new token in the 403 response, but the request is already blocked. The next request (after refresh or retry) uses the new token and succeeds.
+
+**On production this is rare** — servers don't restart mid-session under normal conditions. On local dev it happens frequently due to sleep/wake cycles.
+
+**Workaround for users:** Refresh the page. The page load triggers a new handshake which re-establishes the CSRF challenge and verified flag.
+
+---
+
 #### One-Time Use Mode (`csrf_one_time_use`):
 Each request consumes the token — server returns `new_csrf_challenge` in every response, interceptor regenerates cache before next request.
 
