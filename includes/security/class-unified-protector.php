@@ -218,8 +218,8 @@ class Arcanov_Security_Unified_Protector {
                     'client_id' => $client_id,
                     'client_ip' => $client_ip,
                     'fingerprint_data' => json_encode($basic_data),
-                    'first_seen' => current_time('mysql'),
-                    'last_seen' => current_time('mysql'),
+                    'first_seen' => gmdate('Y-m-d H:i:s'),
+                    'last_seen' => gmdate('Y-m-d H:i:s'),
                     'request_count' => 1,
                     'is_verified' => 0 // GET requests are not verified by default
                 ]
@@ -266,7 +266,7 @@ class Arcanov_Security_Unified_Protector {
                      request_count = request_count + 1,
                      fingerprint_data = %s
                  WHERE fingerprint_hash = %s",
-                current_time('mysql'),
+                gmdate('Y-m-d H:i:s'),
                 json_encode($fingerprint_data),
                 $client_id
             ));

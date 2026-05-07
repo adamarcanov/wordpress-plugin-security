@@ -115,7 +115,7 @@ class Arcanov_Security_Database_Manager {
             session_id VARCHAR(255) DEFAULT NULL,
             fingerprint_data JSON,
             first_seen DATETIME DEFAULT CURRENT_TIMESTAMP,
-            last_seen DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            last_seen DATETIME DEFAULT CURRENT_TIMESTAMP,
             request_count INT UNSIGNED DEFAULT 1,
             is_verified TINYINT(1) DEFAULT 0,
             PRIMARY KEY (id),

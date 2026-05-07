@@ -178,7 +178,7 @@ class Arcanov_Security_Client_Fingerprint {
                 'fingerprint_data = %s' // Always update fingerprint_data (for URL analytics)
             ];
             $prepare_values = [
-                current_time('mysql'),
+                gmdate('Y-m-d H:i:s'),
                 $client_ip,
                 json_encode($decoded_data)
             ];
@@ -210,7 +210,7 @@ class Arcanov_Security_Client_Fingerprint {
                 'last_method' => $request_method
             ]);
 
-            $current_time_mysql = current_time('mysql');
+            $current_time_utc = gmdate('Y-m-d H:i:s');
             $insert_result = $wpdb->insert(
                 $wpdb->prefix . 'arcanov_security_fingerprints',
                 [
@@ -221,8 +221,8 @@ class Arcanov_Security_Client_Fingerprint {
                     'fingerprint_data' => json_encode($fingerprint_data_with_analytics),
                     'request_count' => 1,
                     'is_verified' => $is_js_fingerprint ? 1 : 0,
-                    'first_seen' => $current_time_mysql,
-                    'last_seen' => $current_time_mysql
+                    'first_seen' => $current_time_utc,
+                    'last_seen' => $current_time_utc
                 ],
                 ['%s', '%s', '%s', '%s', '%s', '%d', '%d', '%s', '%s']
             );
