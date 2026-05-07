@@ -345,8 +345,10 @@ foreach ($clients as $client) {
         $fingerprint_data = json_decode($client->fingerprint_data, true);
         $ua = $fingerprint_data['last_user_agent'] ?? $fingerprint_data['user_agent'] ?? $fingerprint_data['userAgent'] ?? null;
 
-        $client->browser_name = $fingerprint_data['browserName'] ?? null;
-        $client->browser_version = $fingerprint_data['browserVersion'] ?? null;
+        // browserName/browserVersion are legacy keys — new records use browser_name/browser_version
+        $client->browser_name = $fingerprint_data['browser_name'] ?? $fingerprint_data['browserName'] ?? null; // browserName for older versions
+        $client->browser_version = $fingerprint_data['browser_version'] ?? $fingerprint_data['browserVersion'] ?? null; // browserVersion for older versions
+        
         $client->last_url = $fingerprint_data['last_url'] ?? null;
         $client->last_method = $fingerprint_data['last_method'] ?? null;
         $client->badges = $fingerprint_data['badges'] ?? [];

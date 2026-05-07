@@ -1373,7 +1373,8 @@ class Arcanov_Security_Unified_Protector {
         // Sanitize each component
         $sanitized_fingerprint = [];
         $allowed_fields = [
-            'screen', 'availScreen', 'userAgent', 'language', 'platform', 
+            'screen', 'availScreen', 'userAgent', 'browserName', 'browserVersion',
+            'language', 'platform', 
             'hardwareConcurrency', 'deviceMemory', 'canvas', 'webgl', 'audio', 
             'fonts', 'timezone', 'timezoneOffset', 'touchSupport', 'maxTouchPoints',
             'cookieEnabled', 'localStorage', 'sessionStorage', 'indexedDB'
@@ -1417,15 +1418,25 @@ class Arcanov_Security_Unified_Protector {
             $full_hash = $fingerprint_data['hash'];
         }
 
-        // 1. Read existing browser cookie (must exist - created in fingerprint store)
-        $browser_id = $_COOKIE['arc_bid'] ?? '';
-        
-        // error_log("COOKIE DEBUG - Browser ID: $browser_id | Created earlier | Domain: " . ($_SERVER['HTTP_HOST'] ?? ''));
+        // 1. Set browser ID cookie — must be set BEFORE building context_key
+        // httponly=false: JS needs to read arc_bid for context_key lookup in get_client_id()
+        $is_https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+                 || (isset($_SERVER['SERVER_PORT']) && $_SERVER['SERVER_PORT'] == 443)
+                 || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https');
 
-        // 2. Link browser/cookie to full hash in transient
+        setcookie('arc_bid', $full_hash, [
+            'expires'  => time() + 86400,
+            'path'     => '/',
+            'secure'   => $is_https,
+            'httponly' => false,
+            'samesite' => 'Lax'
+        ]);
+        $_COOKIE['arc_bid'] = $full_hash; // Make available in current request
+
+        // 2. Link browser cookie to full hash in transient
         $ip = Arcanov_Security_Client_Identifier::get_client_ip();
         $ua = Arcanov_Security_Client_Identifier::get_user_agent();
-        $context_key = 'arc_fp_' . md5($ip . $ua . $browser_id);
+        $context_key = 'arc_fp_' . md5($ip . $ua . $full_hash);
         set_transient($context_key, $full_hash, 12 * HOUR_IN_SECONDS);
         
         
@@ -1451,13 +1462,15 @@ class Arcanov_Security_Unified_Protector {
 
         // Keep only runtime data, drop fingerprint components
         $lean_data = [
-            'user_agent'   => $fp_data['user_agent'] ?? ($behavioral['fingerprint']['userAgent'] ?? ''),
-            'is_curl'      => $fp_data['is_curl'] ?? false,
-            'is_bot'       => $fp_data['is_bot'] ?? false,
-            'url_stats'    => $fp_data['url_stats'] ?? [],
-            'last_url'     => $fp_data['last_url'] ?? '',
-            'last_method'  => $fp_data['last_method'] ?? '',
-            'badges'       => array_merge($fp_data['badges'] ?? [], [
+            'user_agent'      => $fp_data['user_agent'] ?? ($behavioral['fingerprint']['userAgent'] ?? ''),
+            'browser_name'    => $fp_data['browser_name'] ?? ($behavioral['fingerprint']['browserName'] ?? null),
+            'browser_version' => $fp_data['browser_version'] ?? ($behavioral['fingerprint']['browserVersion'] ?? null),
+            'is_curl'         => $fp_data['is_curl'] ?? false,
+            'is_bot'          => $fp_data['is_bot'] ?? false,
+            'url_stats'       => $fp_data['url_stats'] ?? [],
+            'last_url'        => $fp_data['last_url'] ?? '',
+            'last_method'     => $fp_data['last_method'] ?? '',
+            'badges'          => array_merge($fp_data['badges'] ?? [], [
                 'verified' => time()
             ])
         ];
@@ -1488,8 +1501,8 @@ class Arcanov_Security_Unified_Protector {
         // 1. Reset Client ID Cache
         Arcanov_Security_Storage_Manager::reset_client_id_cache();
 
-        // 2. FIRST-TIME SESSION ASSIGNMENT after successful JS verification
-        $session_id = $_COOKIE['arc_bid'] ?? ''; // TRUE session assignment - first time session_id gets value!
+        // 2. FIRST-TIME SESSION ASSIGNMENT — use full_hash directly (cookie set above)
+        $session_id = $full_hash;
         // error_log("HANDSHAKE DEBUG - SESSION ASSIGNED for first time: " . substr($session_id, 0, 8) . "... (was null before)");
 
         // 3. POST-HANDSHAKE CLEANUP - delete PHP record using hash captured before JS fingerprint
