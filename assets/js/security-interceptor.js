@@ -18,7 +18,7 @@
         }
 
         // JSON body
-        if (typeof body === 'string') {
+        if (typeof body === 'string' && (body.startsWith('{') || body.startsWith('['))) {
             try {
                 const bodyData = JSON.parse(body);
                 bodyData.csrf_response = csrfToken.csrf_response;
@@ -37,6 +37,29 @@
                 return JSON.stringify(bodyData);
             } catch (e) {
                 console.warn('Arcanov Security: Failed to parse body as JSON:', e);
+                return body;
+            }
+        }
+
+        // URL-encoded string (e.g. jQuery $.ajax with default contentType)
+        if (typeof body === 'string' && body.includes('=') && !body.startsWith('{')) {
+            try {
+                const params = new URLSearchParams(body);
+                params.append('csrf_response', csrfToken.csrf_response);
+                params.append('csrf_timestamp', csrfToken.csrf_timestamp);
+
+                try {
+                    const recaptchaToken = await window.ArcanovRecaptcha.getToken();
+                    if (recaptchaToken) {
+                        params.append('recaptcha_token', recaptchaToken);
+                    }
+                } catch (e) {
+                    console.warn('Arcanov Security: reCAPTCHA failed for URL-encoded body:', e);
+                }
+
+                return params.toString();
+            } catch (e) {
+                console.warn('Arcanov Security: Failed to parse body as URL-encoded:', e);
                 return body;
             }
         }
@@ -178,6 +201,8 @@
                 window.ArcanovCSRF.getToken()) {
 
                 const csrfToken = window.ArcanovCSRF.getToken();
+
+                // Add CSRF to headers
                 this.setRequestHeader('X-CSRF-Response', csrfToken.csrf_response);
                 this.setRequestHeader('X-CSRF-Timestamp', csrfToken.csrf_timestamp);
 
@@ -207,6 +232,12 @@
                 };
 
                 console.log('Arcanov Security: Tokens added to XHR request');
+
+                // Add CSRF + reCAPTCHA to body async, then send
+                addTokensToBody(data).then(function(enrichedData) {
+                    originalXHRSend.call(xhr, enrichedData);
+                });
+                return;
             }
 
             return originalXHRSend.call(this, data);
@@ -268,8 +299,13 @@
     function setupFormSubmitInterceptor() {
         const originalFormSubmit = HTMLFormElement.prototype.submit;
         HTMLFormElement.prototype.submit = function() {
-            addCSRFToForm(this);
-            return originalFormSubmit.call(this);
+            const form = this;
+            addCSRFToForm(form);
+
+            // reCAPTCHA requires async — generate token then submit
+            addRecaptchaToForm(form).then(function() {
+                originalFormSubmit.call(form);
+            });
         };
     }
 
