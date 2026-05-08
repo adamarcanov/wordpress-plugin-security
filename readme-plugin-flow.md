@@ -78,16 +78,78 @@ public static function post_handshake_cleanup($php_hash, $js_hash) {
 // Handshake response contains CSRF challenge
 window.arcanovCSRF.challenge = "abc123..."
 
-// CSRF protection activates - generate cached token
-CACHED_CSRF = generateCSRFResponse(challenge)
-// Result: { csrf_response: "hash", csrf_timestamp: 1234567890 }
+// csrf-core.js generates and caches token
+ArcanovCSRF.refreshCache()
+// Result: { csrf_response: "sha256hash", csrf_timestamp: 1746700000000 }
 ```
+
+**JS Modules (frontend):**
+- **`csrf-core.js`** — `window.ArcanovCSRF` — SHA-256 token generation, cache, challenge updates
+- **`recaptcha-provider.js`** — `window.ArcanovRecaptcha` — `grecaptcha.execute()` wrapper, returns null if unavailable
+- **`security-interceptor.js`** — intercepts all non-GET requests, attaches CSRF + reCAPTCHA tokens
 
 **CSRF Flow:**
 - **Challenge TTL:** Configurable in Admin Settings (default: 900s = 15 min)
-- **Storage:** Token stored with fingerprint in session storage
-- **Interceptors:** Automatically add CSRF to all POST/PUT/DELETE/PATCH requests
+- **Storage:** Token cached in memory (`csrf-core.js`)
 - **Auto-Regeneration:** Backend regenerates expired tokens for verified clients
+- **reCAPTCHA token:** Non-blocking — request proceeds even if `grecaptcha` unavailable
+
+---
+
+### Frontend Request Interception (`security-interceptor.js`)
+
+`security-interceptor.js` overrides `window.fetch` and `XMLHttpRequest.prototype.send` to intercept every non-GET request on the page — regardless of who made it (your code, WooCommerce, plugins, frameworks).
+
+**4 request channels — all covered:**
+
+| Channel | CSRF | reCAPTCHA | Notes |
+|---|---|---|---|
+| **Fetch API** | headers + JSON body | JSON body | Async, full coverage |
+| **XHR** | headers + body | body | URL-encoded + JSON + FormData |
+| **Form submit (click)** | hidden inputs | hidden input | Async via `preventDefault` → `requestSubmit(submitter)` |
+| **`form.submit()` programmatic** | hidden inputs | hidden input | Async via `.then()` |
+
+**Body type detection in `addTokensToBody()`:**
+```javascript
+// JSON body (starts with { or [)
+body.startsWith('{') || body.startsWith('[')
+→ JSON.parse → add fields → JSON.stringify
+
+// URL-encoded string (jQuery $.ajax default — contains = but not JSON)
+body.includes('=') && !body.startsWith('{') && !body.startsWith('[')
+→ URLSearchParams → append → toString()
+
+// FormData → append fields directly
+// URLSearchParams → append fields directly
+```
+
+**`requestSubmit(submitter)` vs `form.submit()`:**
+`form.submit()` does not include the clicked button's `name/value` in POST body. WordPress and WooCommerce use submit button names to identify actions (e.g. `arcanov_security_save_settings`, `update_cart`). `requestSubmit(event.submitter)` preserves the submitter context. Fallback to `form.submit()` for older browsers.
+
+**Same-origin check:**
+Interceptor only modifies requests to trusted origins — external requests (Google reCAPTCHA API, Stripe, CDNs) pass through unchanged.
+
+```javascript
+const trustedOrigins = window.arcanovConfig?.trustedOrigins ?? [window.location.origin];
+const isTrusted = requestUrl.startsWith('/') || trustedOrigins.some(o => requestUrl.startsWith(o));
+if (!isTrusted) return originalFetch.call(this, url, options);
+```
+
+**`arcanovConfig.trustedOrigins` — Multisite aware:**
+Built automatically by PHP via `wp_localize_script` on every page load:
+```php
+$trusted_origins = array_unique(array_filter([
+    get_site_url(),                            // current subsite URL
+    is_multisite() ? network_site_url() : null // network root (multisite only)
+]));
+```
+
+| Setup | `trustedOrigins` value |
+|---|---|
+| Single site | `['https://example.com']` |
+| Multisite subsite | `['https://sklep.example.com', 'https://example.com']` |
+
+Cross-subdomain requests between a subsite and the network root automatically get tokens — no manual configuration needed. Requests between two different subsites are treated as external (each subsite has its own backend).
 
 ### 4. Full Protection Active
 User can now submit forms with complete security validation.
@@ -206,10 +268,11 @@ CACHED_CSRF = await generateCSRFResponse(new_challenge);
 ```
 
 **4. Interceptors (Automatic):**
-- **Fetch API:** Adds CSRF to headers + body
-- **XMLHttpRequest (XHR):** Adds CSRF to headers
-- **Traditional Forms:** Adds hidden inputs before submit
-- **All methods check response** for `new_csrf_challenge` and auto-update
+- **Fetch API:** CSRF in headers + body, reCAPTCHA in body — external domains skipped via `trustedOrigins`
+- **XHR:** CSRF in headers + body (URL-encoded, JSON, FormData), reCAPTCHA in body
+- **Traditional Forms (click):** CSRF hidden inputs + reCAPTCHA hidden input, `requestSubmit(submitter)` preserves button value
+- **`form.submit()` programmatic:** CSRF + reCAPTCHA async via `.then()`
+- **All Fetch/XHR check response** for `new_csrf_challenge` and call `ArcanovCSRF.updateChallenge()`
 
 #### Key Features:
 - ✅ **Zero frontend timing logic** - Backend controls everything
@@ -217,7 +280,8 @@ CACHED_CSRF = await generateCSRFResponse(new_challenge);
 - ✅ **Natural rate limiting** - Token expiry IS the rate limit
 - ✅ **DRY principle** - Settings Manager as single source
 - ✅ **Seamless UX** - User never sees 403 errors (auto-regeneration)
-- ✅ **Works for:** AJAX, Fetch, XHR, traditional POST forms
+- ✅ **Full coverage:** Fetch, XHR, form click submit, programmatic form.submit()
+- ✅ **Multisite aware** — trusted origins built automatically from WP site config
 
 #### Security:
 - SHA-256 challenge-response system

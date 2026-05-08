@@ -140,6 +140,16 @@ class Arcanov_Security {
             'restUrl' => esc_url_raw(rest_url()),
             'nonce' => is_admin() ? wp_create_nonce('wp_rest') : ''
         ]);
+
+        // Localize interceptor config — trusted origins for same-origin check
+        // On multisite: includes current site + network root so cross-subdomain requests get tokens too
+        $trusted_origins = array_unique(array_filter([
+            get_site_url(),
+            is_multisite() ? network_site_url() : null
+        ]));
+        wp_localize_script('arcanov-security-interceptor', 'arcanovConfig', [
+            'trustedOrigins' => array_values($trusted_origins)
+        ]);
     }
     
     public function enqueue_frontend_scripts() {

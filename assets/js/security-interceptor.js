@@ -29,11 +29,13 @@
                     const recaptchaToken = await window.ArcanovRecaptcha.getToken();
                     if (recaptchaToken) {
                         bodyData.recaptcha_token = recaptchaToken;
+                        console.log('Arcanov Security: reCAPTCHA token added to JSON body', recaptchaToken.substring(0, 20) + '...');
                     }
                 } catch (recaptchaError) {
                     console.warn('Arcanov Security: reCAPTCHA failed (CSRF still present):', recaptchaError);
                 }
 
+                console.log('Arcanov Security: Tokens added to JSON body', { csrf_response: bodyData.csrf_response, csrf_timestamp: bodyData.csrf_timestamp, recaptcha_token: bodyData.recaptcha_token ?? null });
                 return JSON.stringify(bodyData);
             } catch (e) {
                 console.warn('Arcanov Security: Failed to parse body as JSON:', e);
@@ -42,7 +44,7 @@
         }
 
         // URL-encoded string (e.g. jQuery $.ajax with default contentType)
-        if (typeof body === 'string' && body.includes('=') && !body.startsWith('{')) {
+        if (typeof body === 'string' && body.includes('=') && !body.startsWith('{') && !body.startsWith('[')) {
             try {
                 const params = new URLSearchParams(body);
                 params.append('csrf_response', csrfToken.csrf_response);
@@ -52,14 +54,16 @@
                     const recaptchaToken = await window.ArcanovRecaptcha.getToken();
                     if (recaptchaToken) {
                         params.append('recaptcha_token', recaptchaToken);
+                        console.log('Arcanov Security: reCAPTCHA token added to URL-encoded body', recaptchaToken.substring(0, 20) + '...');
                     }
                 } catch (e) {
                     console.warn('Arcanov Security: reCAPTCHA failed for URL-encoded body:', e);
                 }
 
+                console.log('Arcanov Security: Tokens added to URL-encoded body', { csrf_response: params.get('csrf_response'), csrf_timestamp: params.get('csrf_timestamp'), recaptcha_token: params.get('recaptcha_token') ?? null });
                 return params.toString();
             } catch (e) {
-                console.warn('Arcanov Security: Failed to parse body as URL-encoded:', e);
+                console.warn('Arcanov Security: Failed to parse URL-encoded body:', e);
                 return body;
             }
         }
@@ -158,6 +162,15 @@
         window.fetch = async function(url, options = {}) {
             const method = (options.method || 'GET').toUpperCase();
 
+            // Skip external domains — only intercept trusted origins
+            // trustedOrigins is built by PHP from get_site_url() + network_site_url() (multisite aware)
+            const requestUrl = typeof url === 'string' ? url : url.toString();
+            const trustedOrigins = window.arcanovConfig?.trustedOrigins ?? [window.location.origin];
+            const isTrusted = requestUrl.startsWith('/') || trustedOrigins.some(o => requestUrl.startsWith(o));
+            if (!isTrusted) {
+                return originalFetch.call(this, url, options);
+            }
+
             if (method !== 'GET' && window.ArcanovCSRF.getToken()) {
                 // Add to headers
                 options.headers = addTokensToHeaders(options.headers);
@@ -167,7 +180,13 @@
                     options.body = await addTokensToBody(options.body);
                 }
 
-                console.log('Arcanov Security: Tokens added to fetch request');
+                const _token = window.ArcanovCSRF.getToken();
+                console.log('Arcanov Security: Tokens added to fetch request', {
+                    url: typeof url === 'string' ? url : url.toString(),
+                    method,
+                    csrf_response: _token?.csrf_response ?? null,
+                    csrf_timestamp: _token?.csrf_timestamp ?? null
+                });
             }
 
             // Execute request
@@ -201,8 +220,6 @@
                 window.ArcanovCSRF.getToken()) {
 
                 const csrfToken = window.ArcanovCSRF.getToken();
-
-                // Add CSRF to headers
                 this.setRequestHeader('X-CSRF-Response', csrfToken.csrf_response);
                 this.setRequestHeader('X-CSRF-Timestamp', csrfToken.csrf_timestamp);
 
@@ -231,7 +248,13 @@
                     }
                 };
 
-                console.log('Arcanov Security: Tokens added to XHR request');
+                const _xhrToken = window.ArcanovCSRF.getToken();
+                console.log('Arcanov Security: Tokens added to XHR request', {
+                    url: xhr._arcanovUrl,
+                    method: xhr._arcanovMethod,
+                    csrf_response: _xhrToken?.csrf_response ?? null,
+                    csrf_timestamp: _xhrToken?.csrf_timestamp ?? null
+                });
 
                 // Add CSRF + reCAPTCHA to body async, then send
                 addTokensToBody(data).then(function(enrichedData) {
@@ -262,6 +285,7 @@
             return;
         }
 
+        console.log('Arcanov Security: CSRF added to form', { formAction: form.action, csrf_response: csrfToken.csrf_response, csrf_timestamp: csrfToken.csrf_timestamp });
         const csrfResponseInput = document.createElement('input');
         csrfResponseInput.type = 'hidden';
         csrfResponseInput.name = 'csrf_response';
@@ -285,6 +309,7 @@
         const recaptchaToken = await window.ArcanovRecaptcha.getToken();
         if (!recaptchaToken) return;
 
+        console.log('Arcanov Security: reCAPTCHA token added to form', recaptchaToken.substring(0, 20) + '...');
         const input = document.createElement('input');
         input.type = 'hidden';
         input.name = 'recaptcha_token';
