@@ -148,7 +148,8 @@ class Arcanov_Security {
             is_multisite() ? network_site_url() : null
         ]));
         wp_localize_script('arcanov-security-interceptor', 'arcanovConfig', [
-            'trustedOrigins' => array_values($trusted_origins)
+            'trustedOrigins' => array_values($trusted_origins),
+            'debug'          => defined('WP_DEBUG') && WP_DEBUG
         ]);
     }
     
