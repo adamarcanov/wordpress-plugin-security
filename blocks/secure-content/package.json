@@ -1,0 +1,13 @@
+{
+    "name": "arcanov-security-blocks",
+    "version": "1.0.0",
+    "description": "Gutenberg blocks for Arcanov Security",
+    "private": true,
+    "scripts": {
+        "build": "wp-scripts build --mode=production",
+        "start": "wp-scripts start --mode=production"
+    },
+    "devDependencies": {
+        "@wordpress/scripts": "^30.0.0"
+    }
+}

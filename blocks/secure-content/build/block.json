@@ -1,0 +1,28 @@
+{
+  "apiVersion": 2,
+  "name": "arcanov/secure-content",
+  "title": "Secure Content",
+  "category": "design",
+  "icon": "lock",
+  "description": "Wraps inner blocks — content is delivered only after passing security verification.",
+  "keywords": [
+    "security",
+    "protect",
+    "gate"
+  ],
+  "attributes": {
+    "blockId": {
+      "type": "string",
+      "default": ""
+    }
+  },
+  "supports": {
+    "html": false,
+    "anchor": false,
+    "customClassName": false
+  },
+  "editorScript": "file:./index.js",
+  "editorStyle": "file:./index.css",
+  "viewScript": "file:./view.js",
+  "style": "file:./style-index.css"
+}

@@ -37,6 +37,9 @@ class Arcanov_Security {
         require_once ARCANOV_SECURITY_PATH . 'includes/security/class-recaptcha-manager.php';
         require_once ARCANOV_SECURITY_PATH . 'includes/security/class-threat-detector.php';
 
+        // Blocks
+        require_once ARCANOV_SECURITY_PATH . 'blocks/secure-content/class-secure-content-block.php';
+
         // Admin panel (load only in admin context)
         if (is_admin()) {
             require_once ARCANOV_SECURITY_PATH . 'admin/class-admin-menu.php';
@@ -54,6 +57,9 @@ class Arcanov_Security {
 
         // Initialize REST API protection (priority 1)
         Arcanov_Security_Unified_Protector::init();
+
+        // Initialize blocks
+        Arcanov_Security_Secure_Content_Block::init();
 
         // Reset cache at end of request
         add_action('shutdown', [__CLASS__, 'cleanup_cache']);
@@ -161,7 +167,7 @@ class Arcanov_Security {
         
         $this->enqueue_CSRF_scripts();
         
-        // Behavioral tracking + Fingerprinting (UPDATED)
+        // Behavioral tracking + Fingerprinting
         wp_enqueue_script(
             'arcanov-behavioral-tracking',
             ARCANOV_SECURITY_URL . 'assets/js/behavioral-tracking.js',

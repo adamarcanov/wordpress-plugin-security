@@ -419,8 +419,8 @@ class Arcanov_Security_Unified_Protector {
         }
 
         // Skip security for WP-Cron requests
-        error_log("DOING CRON: " . (defined('DOING_CRON') ? DOING_CRON : 'undefined'));
         if (defined('DOING_CRON') && DOING_CRON) {
+            error_log("DOING CRON: " . (defined('DOING_CRON') ? DOING_CRON : 'undefined'));
             return $context['original_result'] ?? null;
         }
         
