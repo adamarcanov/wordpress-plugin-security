@@ -5,31 +5,31 @@ $bg-color:     #f6f7f7;
 $label-color:  #1e1e1e;
 $icon-size:    14px;
 
-.arcanov-secure-content-editor {
-    border:        2px dashed $border-color;
-    border-radius: 4px;
-    background:    $bg-color;
-    padding:       4px;
+// .arcanov-secure-content-editor {
+//     border:        2px dashed $border-color;
+//     border-radius: 4px;
+//     background:    $bg-color;
+//     padding:       4px;
 
-    &__label {
-        display:     flex;
-        align-items: center;
-        gap:         6px;
-        padding:     4px 8px 8px;
-        font-size:   $icon-size;
-        color:       $label-color;
-        font-weight: 600;
-        user-select: none;
-    }
+//     &__label {
+//         display:     flex;
+//         align-items: center;
+//         gap:         6px;
+//         padding:     4px 8px 8px;
+//         font-size:   $icon-size;
+//         color:       $label-color;
+//         font-weight: 600;
+//         user-select: none;
+//     }
 
-    &__icon {
-        font-size: $icon-size;
-        line-height: 1;
-    }
+//     &__icon {
+//         font-size: $icon-size;
+//         line-height: 1;
+//     }
 
-    // InnerBlocks area — show as normal inside editor
-    .block-editor-inner-blocks {
-        background: #fff;
-        border-radius: 2px;
-    }
-}
+//     // InnerBlocks area — show as normal inside editor
+//     .block-editor-inner-blocks {
+//         background: #fff;
+//         border-radius: 2px;
+//     }
+// }
