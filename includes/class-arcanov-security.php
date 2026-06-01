@@ -59,7 +59,7 @@ class Arcanov_Security {
         Arcanov_Security_Unified_Protector::init();
 
         // Initialize blocks
-        Arcanov_Security_Secure_Content_Block::init();
+        // Arcanov_Security_Secure_Content_Block::init();
 
         // Reset cache at end of request
         add_action('shutdown', [__CLASS__, 'cleanup_cache']);

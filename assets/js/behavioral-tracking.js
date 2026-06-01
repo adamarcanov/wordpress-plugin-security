@@ -449,7 +449,7 @@
             if (response.ok) {
                 fingerprintSent = true;
                 window.arcanovFingerprintReady = true;
-                window.dispatchEvent( new CustomEvent( 'arcanov:handshake-complete' ) );
+                // window.dispatchEvent( new CustomEvent( 'arcanov:handshake-complete' ) );
                 const result = await response.json();
                 
                 if (result.success) {
