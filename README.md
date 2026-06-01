@@ -12,6 +12,7 @@ recaptcha-provider.js — grecaptcha.execute() wrapper
 behavioral-tracking.js — fingerprint collection, handshake
 honeypot-injector.js  — dynamic honeypot field injection
 security-interceptor.js — request interception, token injection
+blocks/secure-content/ — Gutenberg block: protected content gate
 ```
 
 Kolejność ładowania jest ważna — `csrf-core.js` musi być pierwszy bo definiuje `window.ArcanovDebug` i `window.ArcanovCSRF` z których korzystają pozostałe moduły.
@@ -211,6 +212,107 @@ document.addEventListener('submit', async function(event) {
     nativeSubmit.call(form); // wysyła bez pętli
 }, false);
 ```
+
+### Event: `arcanov:interceptors-ready`
+
+Po zakończeniu inicjalizacji (po `refreshCache()` i ustawieniu interceptorów) `security-interceptor.js` dispatchuje:
+
+```javascript
+window.arcanovInterceptorsReady = true;
+window.dispatchEvent( new CustomEvent( 'arcanov:interceptors-ready' ) );
+```
+
+Inne moduły które potrzebują wysyłać requesty z CSRF (np. blok `arcanov/secure-content`) nasłuchują na ten event zamiast poolować token ręcznie.
+
+---
+
+## Blok `arcanov/secure-content`
+
+Gutenberg block który ukrywa InnerBlocks za bramką weryfikacji security. Treść jest dostarczana przez REST API dopiero po pełnej weryfikacji klienta.
+
+### Pliki
+
+```
+blocks/secure-content/
+├── package.json                      — npm build (wp-scripts)
+├── class-secure-content-block.php   — rejestracja bloku + REST endpoint
+├── src/
+│   ├── block.json                    — metadata bloku
+│   ├── index.js                      — komponent edytora (Edit + Save)
+│   ├── view.js                       — frontend script
+│   ├── editor.scss                   — style w edytorze
+│   └── style.scss                    — style na froncie
+└── build/                            — skompilowane przez wp-scripts
+```
+
+### Build
+
+```bash
+cd blocks/secure-content && npm install && npm run build
+```
+
+### Jak działa
+
+**W edytorze:**
+Blok wyświetla label `🔒 Secure Content` z obramowaniem i pozwala wstawiać dowolne InnerBlocks. `Save` używa `InnerBlocks.Content` żeby Gutenberg zachował dzieci w `post_content` jako komentarze blokowe.
+
+**Na froncie — PHP `render_callback`:**
+Zawsze zwraca pusty placeholder niezależnie od stanu weryfikacji klienta:
+
+```html
+<div data-arcanov-secure-content data-block-id="sc-abc123" data-post-id="42"></div>
+```
+
+Placeholder nie ma żadnych widocznych stylów — dla użytkownika strona wygląda jakby tego fragmentu nie było.
+
+**Na froncie — `view.js`:**
+
+```
+1. Nasłuchuje na arcanov:interceptors-ready
+2. Event odpala się gdy security-interceptor zakończy inicjalizację
+   (po handshake → challenge dostępny → refreshCache() → fetch interceptor aktywny)
+3. Szuka wszystkich [data-arcanov-secure-content] na stronie
+4. Dla każdego wysyła POST /arcanov-security/v1/unlock-content
+   z { block_id, post_id }
+5. Fetch przechodzi przez security-interceptor → CSRF token dodany automatycznie
+6. Jeśli 200 → el.outerHTML = data.html (zastępuje placeholder wyrenderowanym HTML)
+7. Jeśli 403 → placeholder zostaje, treść niewidoczna
+```
+
+### REST endpoint `/arcanov-security/v1/unlock-content`
+
+Endpoint jest zarejestrowany przez `class-secure-content-block.php` i przechodzi przez `run_unified_security()` automatycznie — jako request REST API jest obsługiwany przez `Arcanov_Security_Unified_Protector::protect_rest_api()`.
+
+```
+POST /wp-json/arcanov-security/v1/unlock-content
+Body: { block_id: "sc-abc123", post_id: 42 }
+```
+
+Jeśli klient przejdzie wszystkie warstwy security (Layer 0 weryfikacja, CSRF, rate limit, behavioral, etc.) — PHP szuka bloku w `post_content` posta/strony/template/synced pattern i zwraca wyrenderowany HTML InnerBlocks.
+
+**Lookup bloku** działa rekurencyjnie przez `parse_blocks()` — obsługuje wszystkie typy postów WordPressa (`post`, `page`, `wp_template`, `wp_template_part`, `wp_block`).
+
+### Sekwencja eventów JS
+
+```
+behavioral-tracking.js
+  → handshake OK
+  → arcanovCSRF.challenge ustawiony
+
+security-interceptor.js
+  → widzi challenge (retry co 500ms)
+  → refreshCache() — token gotowy
+  → setupFetchInterceptor() — window.fetch przechwycony
+  → arcanovInterceptorsReady = true
+  → dispatchEvent('arcanov:interceptors-ready')
+
+view.js
+  → odbiera arcanov:interceptors-ready
+  → fetch('/unlock-content') — CSRF dodany przez interceptor
+  → 200 → treść wstrzyknięta do DOM
+```
+
+
 
 ---
 

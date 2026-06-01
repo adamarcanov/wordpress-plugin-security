@@ -1,8 +1,16 @@
 /**
  * Secure Content Block — Frontend View
  *
- * Listens for arcanov:handshake-complete, then requests protected HTML
- * from the unlock-content endpoint for each secure-content block on the page.
+ * Waits for security interceptors to be fully ready before requesting
+ * protected HTML from the unlock-content endpoint.
+ *
+ * Event sequence:
+ * 1. behavioral-tracking.js → handshake complete → sets arcanovCSRF.challenge
+ *    → dispatches arcanov:handshake-complete
+ * 2. security-interceptor.js → sees challenge → refreshCache() → sets up fetch interceptor
+ *    → dispatches arcanov:interceptors-ready
+ * 3. view.js → receives arcanov:interceptors-ready → fetches /unlock-content
+ *    (fetch goes through interceptor, CSRF token is attached automatically)
  */
 
 ( function () {
@@ -41,19 +49,16 @@
             } );
     }
 
-    /**
-     * Find all secure-content placeholders on the page and unlock them.
-     */
     function unlockAll() {
         const blocks = document.querySelectorAll( '[data-arcanov-secure-content]' );
         blocks.forEach( unlockBlock );
     }
 
-    // Wait for handshake-complete event dispatched by behavioral-tracking.js
-    window.addEventListener( 'arcanov:handshake-complete', unlockAll, { once: true } );
+    // Wait for security interceptor to be fully initialized (CSRF token ready + fetch intercepted)
+    window.addEventListener( 'arcanov:interceptors-ready', unlockAll, { once: true } );
 
-    // Safety: if script loads after event already fired (cached page, fast load)
-    if ( window.arcanovFingerprintReady === true ) {
+    // Safety: if interceptors already initialized before this script ran
+    if ( window.arcanovInterceptorsReady === true ) {
         unlockAll();
     }
 } )();

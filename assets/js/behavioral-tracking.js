@@ -187,7 +187,6 @@
         // Helper: Funkcja do wyciągania wersji na podstawie nazwy tokena (np. "chrome")
         // Szuka wzorca: nazwa/cyfry.i.kropki
         const getVersion = (token) => {
-            // Regex wyjaśnienie:
             // ${token} -> wstawiamy np. "chrome"
             // \/       -> szukamy ukośnika
             // ([\d.]+) -> GRUPA PRZECHWYTUJĄCA: łapie cyfry i kropki (np. "126.0.6478.127")
@@ -236,48 +235,39 @@
     
         // 3. Vivaldi
         if (/vivaldi/.test(ua)) {
-            return { 
-                name: 'Vivaldi', 
-                privacy: true, 
-                version: getVersion('vivaldi') 
-            };
+            return { name: 'Vivaldi', privacy: true, version: getVersion('vivaldi') };
         }
     
-        // 4. Edge (Chromium)
-        if (/edg/.test(ua)) {
-            return { 
-                name: 'Edge', 
-                privacy: false, 
-                version: getVersion('edg') 
-            };
+        // 4. Edge
+        if (/edg\/|edge\//.test(ua)) {
+            return { name: 'Edge', privacy: false, version: getVersion('edg') || getVersion('edge') };
         }
     
-        // 5. Chrome (Desktop + Android + iOS)
-        if (/chrome|crios/.test(ua)) {
-            const token = /crios/.test(ua) ? 'crios' : 'chrome';
-            return { 
-                name: 'Chrome', 
-                privacy: false, 
-                version: getVersion(token) 
-            };
+        // 5. Samsung Browser
+        if (/samsungbrowser/.test(ua)) {
+            return { name: 'Samsung', privacy: false, version: getVersion('samsungbrowser') };
         }
     
-        // 6. Safari (iOS/Mac)
-        // UWAGA: Safari podaje prawdziwą wersję po słowie "Version/", a nie "Safari/"
-        if (/safari/.test(ua)) {
-            return { 
-                name: 'Safari', 
-                privacy: true, 
-                // Najpierw szukamy 'version', jeśli nie ma, ostatecznie bierzemy 'safari' (choć to wersja WebKita)
-                version: getVersion('version') !== 'Unknown' ? getVersion('version') : getVersion('safari')
-            };
+        // 6. Safari (must be before Chrome)
+        if (/safari/.test(ua) && !/chrome/.test(ua)) {
+            return { name: 'Safari', privacy: true, version: getVersion('version') };
+        }
+    
+        // 7. Tor Browser (identifies as Firefox)
+        if (/tor/.test(ua)) {
+            return { name: 'Tor', privacy: true, version: 'Unknown' };
+        }
+    
+        // 8. Chrome (default)
+        if (/chrome/.test(ua)) {
+            return { name: 'Chrome', privacy: false, version: getVersion('chrome') };
         }
     
         return { name: 'Unknown', privacy: false, version: 'Unknown' };
     }
-    
+
     /**
-     * Generate complete fingerprint
+     * Generate device fingerprint
      */
     async function generateFingerprint() {
         const browser = await detectBrowser();
@@ -449,7 +439,6 @@
             if (response.ok) {
                 fingerprintSent = true;
                 window.arcanovFingerprintReady = true;
-                // window.dispatchEvent( new CustomEvent( 'arcanov:handshake-complete' ) );
                 const result = await response.json();
                 
                 if (result.success) {

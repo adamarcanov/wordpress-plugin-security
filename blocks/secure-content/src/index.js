@@ -11,18 +11,17 @@ import metadata from './block.json';
 import './editor.scss';
 
 /**
- * Generates a unique block ID (post ID + random suffix).
+ * Generates a unique block ID.
  */
 function generateBlockId() {
     const rand = Math.random().toString( 36 ).slice( 2, 8 );
     return `sc-${ rand }`;
 }
 
-function Edit( { attributes, setAttributes, clientId } ) {
+function Edit( { attributes, setAttributes } ) {
     const { blockId } = attributes;
     const blockProps  = useBlockProps( { className: 'arcanov-secure-content-editor' } );
 
-    // Assign a stable unique ID on first insert
     useEffect( () => {
         if ( ! blockId ) {
             setAttributes( { blockId: generateBlockId() } );
@@ -41,8 +40,13 @@ function Edit( { attributes, setAttributes, clientId } ) {
 }
 
 function Save() {
-    // PHP render_callback handles frontend output — save returns null
-    return null;
+    // InnerBlocks.Content tells Gutenberg to persist inner blocks in post_content.
+    // PHP render_callback takes over on the frontend and returns a secure placeholder.
+    return (
+        <div { ...useBlockProps.save() }>
+            <InnerBlocks.Content />
+        </div>
+    );
 }
 
 registerBlockType( metadata.name, { edit: Edit, save: Save } );

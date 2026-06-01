@@ -395,6 +395,8 @@
         setupSubmitHandler();
 
         log('Arcanov Security: Interceptors initialized');
+        window.arcanovInterceptorsReady = true;
+        window.dispatchEvent( new CustomEvent( 'arcanov:interceptors-ready' ) );
     }
 
     // Start initialization
