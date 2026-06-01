@@ -147,9 +147,9 @@ if (!isTrusted) return originalFetch.call(this, url, options);
 
 `trustedOrigins` jest budowane automatycznie przez PHP — patrz sekcja `arcanovConfig`.
 
-### `requestSubmit(submitter)` vs `form.submit()`
+### Dlaczego `form.submit()` nie działa
 
-**Problem:** `form.submit()` wywołane programowo **nie dołącza wartości przycisku submit** do POST body. WordPress i WooCommerce używają nazw przycisków do identyfikacji akcji:
+`form.submit()` wywołane programowo **nie dołącza wartości przycisku submit** do POST body. WordPress i WooCommerce używają nazw przycisków do identyfikacji akcji:
 
 ```php
 // WordPress settings
@@ -161,37 +161,56 @@ if (isset($_POST['update_cart'])) { ... }
 
 Bez wartości przycisku w POST body te warunki są `false` — akcja jest ignorowana. Formularz wygląda jakby się submitował (redirect następuje) ale nic się nie zapisuje.
 
-**Fix:** `requestSubmit(event.submitter)` wysyła formularz z kontekstem klikniętego przycisku — jego `name` i `value` trafiają do POST normalnie.
+### Dlaczego `requestSubmit(submitter)` też nie działa
 
-### Flow formularza krok po kroku
+`requestSubmit()` triggeruje nowy `submit` event — który trafia z powrotem do naszego `addEventListener('submit', ...)` handlera. Handler nie wie że to "drugi" submit i znowu robi `preventDefault` → pętla. Próby ochrony przez flagę `arcanovReady` kończyły się tym że handler widział flagę, robił `return` bez `preventDefault` — ale `requestSubmit()` czeka na zakończenie handlerów zanim wyśle, i `return` nie jest sygnałem do wysłania.
+
+### Aktualne rozwiązanie — `nativeSubmit` + hidden submitter clone
 
 ```
 1. Użytkownik klika "Save Settings"
-   → browser triggeruje submit event
-   → nasz handler łapie event
+   → browser triggeruje submit event → nasz handler łapie
 
 2. event.preventDefault() — blokujemy natywny submit
 
-3. addCSRFToForm(form) — dodajemy hidden inputs: csrf_response, csrf_timestamp
-   await addRecaptchaToForm(form) — generujemy token i dodajemy: recaptcha_token
+3. addCSRFToForm(form) — hidden inputs: csrf_response, csrf_timestamp
+   await addRecaptchaToForm(form) — hidden input: recaptcha_token (lub skip jeśli brak reCAPTCHA)
 
-4. form.dataset.arcanovReady = '1'
-   form.requestSubmit(event.submitter) — triggeruje NOWY submit event z kontekstem przycisku
+4. Tworzymy klon przycisku jako hidden input:
+   <input type="hidden" name="add_to_whitelist" value="">
+   Appendujemy do formularza — to zastępuje brakującą wartość przycisku w POST body
 
-5. Handler odpala się po raz drugi
-   → form.dataset.arcanovReady === '1' → delete → return (bez preventDefault)
-   → przeglądarka wysyła formularz naturalnie z tokenami i wartością przycisku
+5. nativeSubmit.call(form) — natywny HTMLFormElement.prototype.submit
+   Przechwycony PRZED inicjalizacją interceptorów — nie triggeruje submit event,
+   nie może wywołać pętli, wysyła formularz bezpośrednio
+
+6. Klon przycisku jest usuwany po submicie
 ```
 
-### Double-submit problem i rozwiązanie
+**Dlaczego `nativeSubmit` jest bezpieczny:** Jest przechwycony jako `const nativeSubmit = HTMLFormElement.prototype.submit` na początku `setupSubmitHandler()`, zanim cokolwiek nadpisze prototyp. Wywołuje natywną metodę przeglądarki bezpośrednio — bez dispatch submit event, bez przejścia przez żaden handler.
 
-`requestSubmit()` triggeruje nowy `submit` event który trafia z powrotem do naszego handlera. Bez ochrony skończyłoby się nieskończoną pętlą.
+```javascript
+// Kluczowy fragment setupSubmitHandler():
+const nativeSubmit = HTMLFormElement.prototype.submit; // przechwycony raz na początku
 
-Ochrona przez flagę `dataset.arcanovReady`:
-- Pierwszy submit: brak flagi → `preventDefault` → dodaj tokeny → ustaw flagę → `requestSubmit`
-- Drugi submit (z `requestSubmit`): flaga istnieje → usuń flagę → `return` **bez** `preventDefault` → przeglądarka wysyła
-
-Kluczowe: `return` **bez** `preventDefault` na drugim przejściu — przeglądarka otrzymuje submit event bez blokady i wysyła formularz.
+document.addEventListener('submit', async function(event) {
+    event.preventDefault();
+    
+    addCSRFToForm(form);
+    await addRecaptchaToForm(form);
+    
+    // Klon przycisku — zachowuje name/value w POST body
+    if (event.submitter?.name) {
+        const clone = document.createElement('input');
+        clone.type = 'hidden';
+        clone.name = event.submitter.name;
+        clone.value = event.submitter.value || '';
+        form.appendChild(clone);
+    }
+    
+    nativeSubmit.call(form); // wysyła bez pętli
+}, false);
+```
 
 ---
 

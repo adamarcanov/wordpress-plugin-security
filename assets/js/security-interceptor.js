@@ -322,54 +322,55 @@
     }
 
     /**
-     * Setup form.submit() interceptor (sync path — CSRF only, no reCAPTCHA)
-     * reCAPTCHA requires async so it's handled in setupSubmitHandler instead
-     */
-    function setupFormSubmitInterceptor() {
-        const originalFormSubmit = HTMLFormElement.prototype.submit;
-        HTMLFormElement.prototype.submit = function() {
-            const form = this;
-            addCSRFToForm(form);
-
-            // reCAPTCHA requires async — generate token then submit
-            addRecaptchaToForm(form).then(function() {
-                originalFormSubmit.call(form);
-            });
-        };
-    }
-
-    /**
      * Setup submit event handler (async path — CSRF + reCAPTCHA)
+     *
+     * Flow:
+     * 1. User clicks submit → event fires → preventDefault → add tokens async
+     * 2. Create hidden submit button clone with submitter name/value
+     * 3. Append clone → nativeSubmit() → browser sends form with button value in POST
+     * 4. Clone is removed after submit
+     *
+     * Why not requestSubmit(): it dispatches a new submit event which loops back here.
+     * Why not form.submit(): it strips the submit button value from POST body.
+     * Solution: append a hidden clone of the submitter, then call nativeSubmit().
      */
     function setupSubmitHandler() {
+        const nativeSubmit = HTMLFormElement.prototype.submit;
+
         document.addEventListener('submit', async function(event) {
             const form = event.target;
 
             if (event.defaultPrevented) {
-                // AJAX framework took control - fetch/XHR interceptors handle tokens
+                // AJAX framework took control — fetch/XHR interceptors handle tokens
                 return;
             }
 
-            // Already processed this submit — let it through
-            if (form.dataset.arcanovReady === '1') {
-                delete form.dataset.arcanovReady;
-                return;
-            }
-
-            // Block submit, add tokens async, then resubmit
+            // Block submit, add tokens async, then send via nativeSubmit
             event.preventDefault();
 
             addCSRFToForm(form);
             await addRecaptchaToForm(form);
 
-            form.dataset.arcanovReady = '1';
-            // Use requestSubmit(submitter) to preserve submit button name/value in POST body
-            // form.submit() does not include the clicked button — requestSubmit() does
-            if (event.submitter && form.requestSubmit) {
-                form.requestSubmit(event.submitter);
-            } else {
-                form.submit();
+            // Preserve submit button name/value by appending a hidden input clone
+            // nativeSubmit() does not include the clicked button — hidden input does
+            let submitterClone = null;
+            if (event.submitter && event.submitter.name) {
+                submitterClone = document.createElement('input');
+                submitterClone.type = 'hidden';
+                submitterClone.name = event.submitter.name;
+                submitterClone.value = event.submitter.value || '';
+                form.appendChild(submitterClone);
             }
+
+            log('Arcanov Security: submitting form', {
+                submitter: event.submitter?.name ?? null,
+                action: form.action
+            });
+
+            nativeSubmit.call(form);
+
+            // Clean up clone after submit (irrelevant for page navigation but clean for AJAX)
+            if (submitterClone) submitterClone.remove();
 
         }, false);
     }
@@ -391,7 +392,6 @@
         // Setup interceptors
         setupFetchInterceptor();
         setupXHRInterceptor();
-        setupFormSubmitInterceptor();
         setupSubmitHandler();
 
         log('Arcanov Security: Interceptors initialized');
