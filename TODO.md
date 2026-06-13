@@ -211,12 +211,68 @@ Kilkadziesiąt zakomentowanych `// error_log(...)` w `class-unified-protector.ph
 
 ---
 
+## Admin session security
+
+### 14. Brak powiązania sesji admina z urządzeniem
+
+WordPress trzyma sesję admina w cookie `wordpress_logged_in_*` bez żadnego powiązania z IP ani UA. Skradziony cookie działa z dowolnego urządzenia dopóki nie wygaśnie (domyślnie 14 dni na "zapamiętaj mnie", 2 dni bez).
+
+W kokos-accounts zaimplementowano `device_hash = SHA256(IP + '|' + UA)` zapisywany przy logowaniu i weryfikowany przy każdym requeście — skradziony cookie z innego IP/przeglądarki natychmiast unieważnia sesję.
+
+**Implementacja w WP:**
+
+Hook `wp_login` — przy logowaniu zapisz device hash w transiencie powiązanym z user ID:
+
+```php
+add_action('wp_login', function($user_login, $user) {
+    $device_hash = hash('sha256', $_SERVER['REMOTE_ADDR'] . '|' . $_SERVER['HTTP_USER_AGENT']);
+    set_transient('arc_admin_device_' . $user->ID, $device_hash, 8 * HOUR_IN_SECONDS);
+}, 10, 2);
+```
+
+Hook `admin_init` — przy każdym requeście w panelu admina weryfikuj hash:
+
+```php
+add_action('admin_init', function() {
+    if (!is_user_logged_in()) return;
+
+    $user_id     = get_current_user_id();
+    $stored_hash = get_transient('arc_admin_device_' . $user_id);
+
+    if (!$stored_hash) return; // brak transientu — pierwsze logowanie lub wygasl
+
+    $current_hash = hash('sha256', $_SERVER['REMOTE_ADDR'] . '|' . $_SERVER['HTTP_USER_AGENT']);
+
+    if ($stored_hash !== $current_hash) {
+        // Device mismatch — wyloguj i zaloguj incydent
+        Arcanov_Security_Logger::log('admin_device_mismatch', 'Admin session device mismatch', 'high', [
+            'user_id'    => $user_id,
+            'stored'     => substr($stored_hash, 0, 16) . '...',
+            'current'    => substr($current_hash, 0, 16) . '...',
+        ]);
+        delete_transient('arc_admin_device_' . $user_id);
+        wp_logout();
+        wp_redirect(wp_login_url() . '?device_mismatch=1');
+        exit;
+    }
+});
+```
+
+**Uwagi:**
+- Transients w `wp_options` są wolniejsze niż Redis — rozważyć własną tabelę lub Object Cache (Redis/Memcached)
+- Zmiana sieci (VPN, hotspot) wyloguje admina — to świadomy trade-off
+- Można ograniczyć tylko do użytkowników z rolą `administrator` / `editor`
+- WP nie ma odpowiednika `SecurityLogger` po stronie DB — zdarzenie można logować do istniejącej tabeli `arcanov_security_log`
+
+---
+
 ## Priorytety
 
 | # | Priorytet | Co |
 |---|---|---|
 | 3 | 🔴 Krytyczny | Eskalacja banu — boty nie dostają wyższych poziomów |
 | 5, 6 | 🔴 Krytyczny | Bany po fingerprincie `full` nie blokują GET; bany IP nie sprawdzane |
+| 14 | 🔴 Krytyczny | Brak powiązania sesji admina z urządzeniem — skradziony cookie działa wszędzie |
 | 1, 2 | 🟠 Wysoki | Debug logi w produkcji — zaśmiecają PHP error log |
 | 4 | 🟠 Wysoki | Unban usuwa historię — zastąpić `unbanned_at` |
 | 8, 9 | 🟡 Średni | Podział handshake/verify + dynamiczny challenge |
