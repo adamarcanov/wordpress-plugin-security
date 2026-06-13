@@ -211,58 +211,129 @@ Kilkadziesiąt zakomentowanych `// error_log(...)` w `class-unified-protector.ph
 
 ---
 
-## Admin session security
+## Sesje — device binding (admin + user)
 
-### 14. Brak powiązania sesji admina z urządzeniem
+### 14. Brak powiązania sesji z urządzeniem (dotyczy obu ról)
 
-WordPress trzyma sesję admina w cookie `wordpress_logged_in_*` bez żadnego powiązania z IP ani UA. Skradziony cookie działa z dowolnego urządzenia dopóki nie wygaśnie (domyślnie 14 dni na "zapamiętaj mnie", 2 dni bez).
+WordPress trzyma sesję w cookie `wordpress_logged_in_*` bez żadnego powiązania z IP ani UA. Skradziony cookie działa z dowolnego urządzenia dopóki nie wygaśnie. Dotyczy zarówno adminów jak i zwykłych userów.
 
-W kokos-accounts zaimplementowano `device_hash = SHA256(IP + '|' + UA)` zapisywany przy logowaniu i weryfikowany przy każdym requeście — skradziony cookie z innego IP/przeglądarki natychmiast unieważnia sesję.
+W kokos-accounts zaimplementowano jedną tabelę `user_sessions` dla obu ról z `device_hash = SHA256(IP + '|' + UA)` per sesja. Każde urządzenie ma swój własny rekord — multi-device działa naturalnie. Przeniesienie cookie na inne urządzenie → mismatch → sesja usunięta, incydent zalogowany jako `high` severity.
 
-**Implementacja w WP:**
+**Nowa tabela `arcanov_user_sessions`:**
+```sql
+CREATE TABLE arcanov_user_sessions (
+    id             BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id        BIGINT UNSIGNED NOT NULL,
+    role           ENUM('user', 'admin') NOT NULL,
+    session_token  VARCHAR(64) NOT NULL UNIQUE,
+    device_hash    VARCHAR(64) NOT NULL,
+    ip             VARCHAR(45) NOT NULL,
+    user_agent     VARCHAR(512),
+    last_active_at DATETIME NOT NULL,
+    expires_at     DATETIME NOT NULL,
+    created_at     DATETIME NOT NULL,
+    INDEX (session_token),
+    INDEX (user_id, role),
+    INDEX (expires_at)
+);
+```
 
-Hook `wp_login` — przy logowaniu zapisz device hash w transiencie powiązanym z user ID:
-
+**Hook `wp_login`** — jeden hook dla obu ról, tworzy rekord sesji:
 ```php
 add_action('wp_login', function($user_login, $user) {
+    $token       = bin2hex(random_bytes(32));
     $device_hash = hash('sha256', $_SERVER['REMOTE_ADDR'] . '|' . $_SERVER['HTTP_USER_AGENT']);
-    set_transient('arc_admin_device_' . $user->ID, $device_hash, 8 * HOUR_IN_SECONDS);
+    $role        = user_can($user, 'administrator') ? 'admin' : 'user';
+    $expires_at  = date('Y-m-d H:i:s', time() + 8 * HOUR_IN_SECONDS);
+
+    setcookie('arc_session', $token, [
+        'expires'  => time() + 8 * HOUR_IN_SECONDS,
+        'path'     => '/',
+        'secure'   => is_ssl(),
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+
+    global $wpdb;
+    $wpdb->insert($wpdb->prefix . 'arcanov_user_sessions', [
+        'user_id'        => $user->ID,
+        'role'           => $role,
+        'session_token'  => $token,
+        'device_hash'    => $device_hash,
+        'ip'             => $_SERVER['REMOTE_ADDR'],
+        'user_agent'     => substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 512),
+        'last_active_at' => current_time('mysql'),
+        'expires_at'     => $expires_at,
+        'created_at'     => current_time('mysql'),
+    ]);
 }, 10, 2);
 ```
 
-Hook `admin_init` — przy każdym requeście w panelu admina weryfikuj hash:
-
+**Hook `init`** — jeden hook dla obu ról, weryfikuje device hash:
 ```php
-add_action('admin_init', function() {
+add_action('init', function() {
     if (!is_user_logged_in()) return;
 
-    $user_id     = get_current_user_id();
-    $stored_hash = get_transient('arc_admin_device_' . $user_id);
+    $token = $_COOKIE['arc_session'] ?? null;
+    if (!$token) return;
 
-    if (!$stored_hash) return; // brak transientu — pierwsze logowanie lub wygasl
+    global $wpdb;
+    $session = $wpdb->get_row($wpdb->prepare(
+        "SELECT * FROM {$wpdb->prefix}arcanov_user_sessions
+         WHERE session_token = %s AND expires_at > %s LIMIT 1",
+        $token, current_time('mysql')
+    ));
+
+    if (!$session) {
+        wp_logout();
+        return;
+    }
 
     $current_hash = hash('sha256', $_SERVER['REMOTE_ADDR'] . '|' . $_SERVER['HTTP_USER_AGENT']);
-
-    if ($stored_hash !== $current_hash) {
-        // Device mismatch — wyloguj i zaloguj incydent
-        Arcanov_Security_Logger::log('admin_device_mismatch', 'Admin session device mismatch', 'high', [
-            'user_id'    => $user_id,
-            'stored'     => substr($stored_hash, 0, 16) . '...',
-            'current'    => substr($current_hash, 0, 16) . '...',
+    if ($session->device_hash !== $current_hash) {
+        $wpdb->delete($wpdb->prefix . 'arcanov_user_sessions', ['session_token' => $token]);
+        Arcanov_Security_Logger::log('session_device_mismatch', 'Session device mismatch', 'high', [
+            'user_id'    => $session->user_id,
+            'role'       => $session->role,
+            'stored_ip'  => $session->ip,
+            'current_ip' => $_SERVER['REMOTE_ADDR'],
         ]);
-        delete_transient('arc_admin_device_' . $user_id);
         wp_logout();
-        wp_redirect(wp_login_url() . '?device_mismatch=1');
+        wp_redirect(wp_login_url() . '?session_stolen=1');
         exit;
     }
+
+    $wpdb->update(
+        $wpdb->prefix . 'arcanov_user_sessions',
+        ['last_active_at' => current_time('mysql')],
+        ['session_token' => $token]
+    );
+});
+```
+
+**Hook `wp_logout`** — usuwa rekord sesji:
+```php
+add_action('wp_logout', function() {
+    $token = $_COOKIE['arc_session'] ?? null;
+    if (!$token) return;
+    global $wpdb;
+    $wpdb->delete($wpdb->prefix . 'arcanov_user_sessions', ['session_token' => $token]);
+});
+```
+
+**Cleanup WP-Cron** (raz dziennie):
+```php
+add_action('arcanov_cleanup_sessions', function() {
+    global $wpdb;
+    $wpdb->query("DELETE FROM {$wpdb->prefix}arcanov_user_sessions WHERE expires_at < NOW()");
 });
 ```
 
 **Uwagi:**
-- Transients w `wp_options` są wolniejsze niż Redis — rozważyć własną tabelę lub Object Cache (Redis/Memcached)
-- Zmiana sieci (VPN, hotspot) wyloguje admina — to świadomy trade-off
-- Można ograniczyć tylko do użytkowników z rolą `administrator` / `editor`
-- WP nie ma odpowiednika `SecurityLogger` po stronie DB — zdarzenie można logować do istniejącej tabeli `arcanov_security_log`
+- Multi-device: każde logowanie = nowy rekord, wiele równoległych sesji per user
+- Zmiana sieci (VPN, hotspot) wyloguje — świadomy trade-off
+- Wygaśnięcie `_ks_session` (handshake) obsługiwane przez JS automatycznie — nie wymaga retry flow
+- Można rozszerzyć o widok "aktywne sesje" w profilu
 
 ---
 
@@ -272,7 +343,7 @@ add_action('admin_init', function() {
 |---|---|---|
 | 3 | 🔴 Krytyczny | Eskalacja banu — boty nie dostają wyższych poziomów |
 | 5, 6 | 🔴 Krytyczny | Bany po fingerprincie `full` nie blokują GET; bany IP nie sprawdzane |
-| 14 | 🔴 Krytyczny | Brak powiązania sesji admina z urządzeniem — skradziony cookie działa wszędzie |
+| 14 | 🔴 Krytyczny | Brak powiązania sesji z urządzeniem (admin + user) — jeden mechanizm `arcanov_user_sessions` |
 | 1, 2 | 🟠 Wysoki | Debug logi w produkcji — zaśmiecają PHP error log |
 | 4 | 🟠 Wysoki | Unban usuwa historię — zastąpić `unbanned_at` |
 | 8, 9 | 🟡 Średni | Podział handshake/verify + dynamiczny challenge |
