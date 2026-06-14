@@ -337,6 +337,61 @@ add_action('arcanov_cleanup_sessions', function() {
 
 ---
 
+## Form interception — `interceptForms()` (z kokos-accounts)
+
+### 15. Wzorzec do przeniesienia: delegacja submit na `document`
+
+W kokos-accounts `security.js` przechwytuje submit formularzy aby wywołać handshake/verify przed wysłaniem (`last_verified_at`). Pierwsza implementacja (`querySelectorAll('form').forEach(addEventListener)`) miała dwa realne bugi, oba naprawione w jednej zmianie:
+
+**Bug A — formularze z własną logiką submit (modale potwierdzenia).**
+Jeśli formularz ma własny JS który robi `e.preventDefault()` + pokazuje modal preview, a `interceptForms()` też ma listener na tym samym formularzu — **oba** listenery odpalają się na evencie `submit`. Jeśli nasz listener wykonał się jako pierwszy (bo `security.js` ładuje się wcześniej), robi `form.submit()` (natywny submit, omija wszystkie inne JS listenery) **zanim** modal się nawet pokazał. Efekt: transakcja wykonuje się niezależnie czy user kliknął "Potwierdź" czy "Anuluj" w modalu — modal jest tylko kosmetyką.
+
+**Bug B — formularze wstrzykiwane do DOM po inicjalizacji.**
+`querySelectorAll('form')` w momencie `initialize()`/`window.load` nie złapie formularzy dodanych do DOM później (modale otwierane na klik, AJAX-loaded sekcje, shortcode'y renderowane async). Taki formularz nie ma naszego listenera → nigdy nie robi `doVerify()` → `SecurityHandshake` (po stronie serwera) odmawia `handshake_required`/`verify_required`.
+
+**Rozwiązanie — jeden listener, delegacja, `composedPath`:**
+
+```js
+document.addEventListener('submit', async (e) => {
+    // composedPath()[0] zamiast e.target — dziala rowniez dla formularzy
+    // w open shadow root (e.target bylby retargetowany na host element)
+    const form = e.composedPath()[0];
+    if (!(form instanceof HTMLFormElement)) return;
+
+    // Inny handler juz przejal ten submit (np. modal potwierdzenia) —
+    // nie robimy form.submit() za niego
+    if (e.defaultPrevented) return;
+
+    e.preventDefault();
+
+    if (!hasActiveSession()) {
+        await doHandshake();
+    }
+
+    const verified = await doVerify();
+    if (verified) {
+        form.submit();
+    } else {
+        if (!hasActiveSession()) await doHandshake();
+        if (await doVerify()) form.submit();
+    }
+});
+```
+
+Dlaczego to działa bez `MutationObserver`:
+- `document` istnieje od początku do końca życia strony — jeden listener raz, na zawsze, zero rejestrowania/czyszczenia
+- Event `submit` **bąbelkuje** do `document` z każdego formularza, niezależnie kiedy powstał (Bug B rozwiązany)
+- Bubble idzie `form → ... → document` — handlery na samym `<form>` (modale) wykonują się **przed** naszym, więc `e.defaultPrevented` jest już ustawione gdy nasz listener się odpala (Bug A rozwiązany, bez potrzeby atrybutów typu `data-skip`)
+- `closed` shadow root jest poza zasięgiem z definicji — świadoma izolacja tego komponentu, nie nasza sprawa
+
+**Dodatkowo — odświeżanie `last_verified_at` przy page load:**
+
+Formularze z własną logiką submit (Bug A) nie wywołują `doVerify()` przy submicie. Żeby `last_verified_at` było świeże, `initialize()` przy każdym ładowaniu strony z `meta[name="ks-challenge-url"]` (chroniona strona) robi handshake (jeśli potrzeba) + `doVerify()` w tle. Edge case: karta otwarta >1h bez przeładowania, potem klik na formularz z własną logiką → `verify_required`. Serwer (`denyAccess`) dla zalogowanego usera robi `redirect()->back()` z komunikatem "odśwież" — nie traktuje tego jako wylogowanie.
+
+**Dla WP**: ten wzorzec jest szczególnie istotny — formularze membership/login bywają renderowane przez shortcode, modal-on-click, lub AJAX (np. po `wp_login_form` w popupie). Delegacja na `document` obejmuje je automatycznie, bez konieczności pamiętania o rejestracji per-formularz przy każdym nowym miejscu w kodzie.
+
+---
+
 ## Priorytety
 
 | # | Priorytet | Co |
@@ -344,6 +399,7 @@ add_action('arcanov_cleanup_sessions', function() {
 | 3 | 🔴 Krytyczny | Eskalacja banu — boty nie dostają wyższych poziomów |
 | 5, 6 | 🔴 Krytyczny | Bany po fingerprincie `full` nie blokują GET; bany IP nie sprawdzane |
 | 14 | 🔴 Krytyczny | Brak powiązania sesji z urządzeniem (admin + user) — jeden mechanizm `arcanov_user_sessions` |
+| 15 | 🟠 Wysoki | `interceptForms()` — delegacja submit na `document`, naprawia modal-bypass i async-wstrzykiwane formularze |
 | 1, 2 | 🟠 Wysoki | Debug logi w produkcji — zaśmiecają PHP error log |
 | 4 | 🟠 Wysoki | Unban usuwa historię — zastąpić `unbanned_at` |
 | 8, 9 | 🟡 Średni | Podział handshake/verify + dynamiczny challenge |
