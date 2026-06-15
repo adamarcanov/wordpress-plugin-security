@@ -392,6 +392,128 @@ Formularze z własną logiką submit (Bug A) nie wywołują `doVerify()` przy su
 
 ---
 
+## reCAPTCHA v3 — fail-closed approach
+
+### 16. reCAPTCHA jako obowiązkowa warstwa weryfikacji (z kokos-accounts)
+
+W kokos-accounts reCAPTCHA v3 jest zaimplementowane z **fail-closed approach**: jeśli `RECAPTCHA_ENABLED=true`, token jest **wymagany**. Brak tokenu = blokada.
+
+**Dlaczego fail-closed:**
+- Użytkownicy bez JS to boty które nie mogą wykonać fingerprintu ani puzzle
+- Użytkownicy z blokerami Google mogą być abuse users próbującymi ominąć detekcję
+- reCAPTCHA v3 to jedna z najlepszych metod wykrywania zaawansowanych botów
+- Prawdziwi użytkownicy rzadko blokują Google (Gmail, Maps, Search powszechnie używane)
+- System e-commerce wymaga JS do zakupów — użytkownik bez JS i tak nic nie kupi
+
+**Implementacja w kokos-accounts:**
+
+```php
+// SecurityService.php - handleVerify()
+$recaptchaScore = null;
+if (config('security.recaptcha_enabled', false)) {
+    if (!$recaptchaToken) {
+        // BRAK TOKENU = BLOKADA
+        SecurityLogger::log(SecurityEvents::HANDSHAKE_FAILED_CAPTCHA, 'Verify: brak tokenu reCAPTCHA', 'medium', [], $clientIp, $fingerprintHash);
+        return ['error' => 'recaptcha_required'];
+    }
+
+    $recaptchaScore = $this->verifyRecaptcha($recaptchaToken);
+    $threshold      = config('security.recaptcha_threshold', 0.5);
+    if ($recaptchaScore < $threshold) {
+        SecurityLogger::log(SecurityEvents::HANDSHAKE_FAILED_CAPTCHA, "Verify: reCAPTCHA score za niski: $recaptchaScore", 'medium', ['recaptcha_score' => $recaptchaScore], $clientIp, $fingerprintHash);
+        return ['error' => 'captcha_failed', 'recaptcha_score' => $recaptchaScore];
+    }
+}
+```
+
+**Frontend (security.js):**
+
+```js
+// Przed każdym verify pobiera token z Google
+async function getRecaptchaToken() {
+    const siteKey = document.querySelector('meta[name="recaptcha-site-key"]')?.content;
+    if (!siteKey || !window.grecaptcha) {
+        return null;
+    }
+
+    try {
+        await new Promise((resolve) => {
+            if (window.grecaptcha.ready) {
+                window.grecaptcha.ready(resolve);
+            } else {
+                resolve();
+            }
+        });
+
+        return await window.grecaptcha.execute(siteKey, { action: 'verify' });
+    } catch (error) {
+        console.error('Kokos Security: reCAPTCHA error', error);
+        return null;
+    }
+}
+
+async function doVerify() {
+    // ... puzzle, challenge ...
+    const recaptchaToken = await getRecaptchaToken();
+
+    // Token wysyłany do /api/v1/security/verify
+    const response = await fetch('/api/v1/security/verify', {
+        method: 'POST',
+        body: JSON.stringify({
+            // ...
+            recaptcha_token: recaptchaToken,
+        }),
+    });
+}
+```
+
+**Panel admina:**
+
+W `/admin/clients` widoczne są dwa score:
+- **Score Browser** (0-100) — z fingerprintu przeglądarki (canvas, WebGL, fonts, behavioral)
+- **Score reCAPTCHA** (0.00-1.00) — z Google reCAPTCHA v3
+
+Score zapisywany w `security_clients.recaptcha_score` (decimal 3,2 nullable).
+
+**Dla WP:**
+
+Obecna implementacja w `class-recaptcha-manager.php` ma **fail-open** (linia 34-48): brak tokenu = przepuszcza dalej.
+
+```php
+// OBECNE (fail-open):
+if (empty($recaptcha_token)) {
+    error_log("reCAPTCHA token missing - allowing request to proceed");
+    return true; // Allow request to proceed
+}
+```
+
+Zmienić na **fail-closed**:
+
+```php
+// PROPONOWANE (fail-closed):
+if (!$recaptcha_token) {
+    Arcanov_Security_Logger::log('recaptcha_token_missing', 'reCAPTCHA token missing', 'medium');
+    return new WP_Error('recaptcha_required', 'Security verification failed');
+}
+```
+
+**Konfiguracja:**
+
+```php
+// wp-config.php
+define('ARCANOV_RECAPTCHA_ENABLED', true);
+define('ARCANOV_RECAPTCHA_SITE_KEY', '6Lxxx...');
+define('ARCANOV_RECAPTCHA_SECRET_KEY', '6Lxxx...');
+define('ARCANOV_RECAPTCHA_THRESHOLD', 0.5);
+```
+
+**Uwagi:**
+- reCAPTCHA v3 działa na localhost jeśli dodasz `localhost` lub `127.0.0.1` do listy dozwolonych domen w [Google reCAPTCHA Console](https://www.google.com/recaptcha/admin)
+- Token invisible (user nic nie widzi), pobierany automatycznie przed każdym verify
+- Score 0.0-1.0 gdzie 0.9+ = bardzo prawdopodobnie człowiek, 0.0-0.5 = prawdopodobnie bot
+
+---
+
 ## Priorytety
 
 | # | Priorytet | Co |
@@ -399,6 +521,7 @@ Formularze z własną logiką submit (Bug A) nie wywołują `doVerify()` przy su
 | 3 | 🔴 Krytyczny | Eskalacja banu — boty nie dostają wyższych poziomów |
 | 5, 6 | 🔴 Krytyczny | Bany po fingerprincie `full` nie blokują GET; bany IP nie sprawdzane |
 | 14 | 🔴 Krytyczny | Brak powiązania sesji z urządzeniem (admin + user) — jeden mechanizm `arcanov_user_sessions` |
+| 16 | 🔴 Krytyczny | reCAPTCHA fail-open → fail-closed (wymagaj tokenu gdy enabled) |
 | 15 | 🟠 Wysoki | `interceptForms()` — delegacja submit na `document`, naprawia modal-bypass i async-wstrzykiwane formularze |
 | 1, 2 | 🟠 Wysoki | Debug logi w produkcji — zaśmiecają PHP error log |
 | 4 | 🟠 Wysoki | Unban usuwa historię — zastąpić `unbanned_at` |
