@@ -514,6 +514,189 @@ define('ARCANOV_RECAPTCHA_THRESHOLD', 0.5);
 
 ---
 
+## Endpoint Access Control — mrożenie dostępu i whitelist webhooków
+
+### 17. Mrożenie endpointów — przepisać pod nową architekturę (powiązane z punktem 8)
+
+Plugin **już ma** mechanizm mrożenia endpointów w `run_unified_security()` — blokuje POST/API dopóki klient nie przejdzie weryfikacji. Problem w tym że weryfikacja to stary model: jeden endpoint `secure-handshake` robi wszystko naraz (fingerprint + puzzle + honeypot), a sesja trzymana w transients.
+
+Po przepisaniu na podział handshake/verify (punkt 8) i dedykowaną tabelę sesji (punkt 11), `run_unified_security()` musi zostać zaktualizowany żeby sprawdzał nowe struktury (`_ks_session` / `arc_bid`, `last_verified_at`) zamiast starych transients.
+
+**Docelowy flow `run_unified_security()` po przepisaniu:**
+
+```
+Request → run_unified_security()
+  1. Sprawdź ban (IP, php_fingerprint) — 403 jeśli aktywny
+  2. Sprawdź czy endpoint jest na whitelist (punkt 18) — przepuść bez security
+  3. GET — zawsze przepuść, JS zrobi handshake po załadowaniu
+  4. POST/API: sprawdź _ks_session (arc_bid cookie) — brak → 403 handshake_required
+  5. Sprawdź verified — false → 403 handshake_required
+  6. Sprawdź last_verified_at TTL — wygasł → 403 verify_required
+  7. Rate limit per fingerprint — przekroczony → 429 rate_limited + addStrike()
+  8. Przepuść
+```
+
+Zmiana jest ewolucyjna — nie budujemy od nowa, tylko podmieniamy co jest sprawdzane (transients → tabela sesji) i dodajemy kroki 6-7 których teraz brakuje. REST API wymaga osobnego hooka (`rest_pre_dispatch`) bo `init` nie zawsze go łapie.
+
+---
+
+### 18. Endpoint Whitelist — webhooks i zewnętrzne API poza security flow
+
+Niektóre endpointy **muszą być poza security flow** — webhooks (Stripe, WooCommerce, zewnętrzne integracje) przychodzą z serwerów bez przeglądarki, bez JS, bez `_ks_session`. Rate limit per IP je zabije przy dużym ruchu (np. 200 płatności naraz = 200 requestów z jednego IP Stripe).
+
+**Zasada:** webhook ma własną weryfikację (HMAC, shared secret, podpis) — to wystarczy. Security flow (handshake, fingerprint, rate limit) jest dla przeglądarek użytkowników, nie dla server-to-server.
+
+**Konfiguracja w panelu admina (nowy panel "Endpoint Guard"):**
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ Endpoint Guard                                              │
+├─────────────────────────────────────────────────────────────┤
+│ Tryb domyślny: [● Blokuj bez handshake] [○ Przepuść]      │
+│                                                             │
+│ Whitelistowane endpointy (poza security flow):              │
+│ ┌──────────────────────────────┬────────┬────────────────┐  │
+│ │ Pattern URI                  │ Method │ Powód          │  │
+│ ├──────────────────────────────┼────────┼────────────────┤  │
+│ │ /wp-json/wc/v3/webhooks/*   │ POST   │ WooCommerce    │  │
+│ │ /?wc-api=*                  │ POST   │ WooC payment   │  │
+│ │ /wp-json/stripe/webhook     │ POST   │ Stripe         │  │
+│ │ /wp-cron.php                │ GET    │ WP-Cron        │  │
+│ └──────────────────────────────┴────────┴────────────────┘  │
+│                                                             │
+│ [+ Dodaj endpoint]                                         │
+│                                                             │
+│ Predefiniowane (jednym kliknięciem):                       │
+│ [WooCommerce webhooks] [Stripe] [PayU] [Przelewy24]       │
+│ [WP-Cron] [WP-CLI] [XML-RPC (wyłącz)]                    │
+└─────────────────────────────────────────────────────────────┘
+```
+
+**Implementacja `Arcanov_Endpoint_Guard`:**
+
+```php
+class Arcanov_Endpoint_Guard {
+
+    /**
+     * Sprawdza czy URI jest na whitelist — poza security flow.
+     * Pattern obsługuje wildcard (*): /wp-json/wc/* matchuje /wp-json/wc/v3/anything
+     */
+    public static function is_whitelisted(string $uri, string $method): bool {
+        $whitelist = get_option('arcanov_endpoint_whitelist', self::get_defaults());
+
+        foreach ($whitelist as $entry) {
+            if ($entry['method'] !== '*' && strtoupper($method) !== strtoupper($entry['method'])) {
+                continue;
+            }
+            $pattern = '#^' . str_replace('*', '.*', preg_quote($entry['uri'], '#')) . '$#';
+            if (preg_match($pattern, parse_url($uri, PHP_URL_PATH))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Domyślna whitelist — endpointy które zawsze powinny być poza security flow.
+     * Admin może je usunąć lub dodać własne.
+     */
+    public static function get_defaults(): array {
+        return [
+            ['uri' => '/wp-cron.php',              'method' => 'GET',  'reason' => 'WP-Cron'],
+            ['uri' => '/wp-login.php',              'method' => '*',    'reason' => 'WP Login (własna ochrona)'],
+            ['uri' => '/arcanov-security/v1/*',     'method' => '*',    'reason' => 'Security endpointy pluginu'],
+        ];
+    }
+}
+```
+
+**Predefiniowane presety (do dodania w panelu):**
+
+| Preset | URI pattern | Method | Kiedy używać |
+|---|---|---|---|
+| WooCommerce webhooks | `/wp-json/wc/v3/webhooks/*` | POST | Przy WooCommerce |
+| WooCommerce payment | `/?wc-api=*` | POST | Przy WooCommerce |
+| Stripe webhook | `/wp-json/stripe/webhook` | POST | Przy Stripe |
+| PayU webhook | `/wp-json/payu/webhook` | POST | Przy PayU |
+| Przelewy24 | `/wp-json/przelewy24/*` | POST | Przy Przelewy24 |
+| XML-RPC (wyłącz) | `/xmlrpc.php` | `*` | Zawsze — XML-RPC to wektor ataku |
+| WP-Cron | `/wp-cron.php` | GET | Domyślnie włączony |
+| REST API publiczne | `/wp-json/wp/v2/posts*` | GET | Jeśli blog jest publiczny |
+
+**Uwagi:**
+
+- Whitelist dotyczy tylko security flow (handshake/verify/rate limit). Ban check (IP, php_fingerprint) nadal działa dla whitelistowanych endpointów — `/wp-cron.php` może być whitelistowany ale zbanowane IP nadal dostaje 403.
+- `/wp-login.php` powinien być na whitelist bo WP obsługuje go przed `init` — próba ochrony przez plugin może powodować pętle redirectów.
+- `xmlrpc.php` warto dodać do whitelist z `method=*` i od razu zwracać 403 — skuteczniejsze wyłączenie niż przez `remove_action('xmlrpc_methods', ...)`.
+- Zapis opcji: `arcanov_endpoint_whitelist` w `wp_options` jako JSON — prosta serializacja, nie wymaga osobnej tabeli.
+
+---
+
+### 19. Klient z niskim score (score < SECURITY_MIN_SCORE) = PHP fingerprint, nie JS
+
+Wzorując się na zmianach w kokos-accounts (`handleHandshake()`): jeśli klient wysyła fingerprint z score poniżej progu, **nie tworzymy JS rekordu** i **nie dajemy session_token**.
+
+**Docelowe zachowanie:**
+
+```
+POST /arcanov-security/v1/handshake
+  → calculateScore(fingerprint)
+  → score < SECURITY_MIN_SCORE?
+      TAK:
+        → trackRequest(IP, UA)  ← rejestruj jako PHP fingerprint
+        → addStrike() jeśli rate limit przekroczony
+        → tryb domyślny: zwróć {"success": true} bez session_token  ← bot nie wie
+        → tryb strict (ARCANOV_STRICT_MODE=true): zwróć 403
+        → STOP — brak JS rekordu, brak session_token
+      NIE:
+        → upsertClient(fingerprint_type='js', verified=true, session_token=...)
+        → zwróć {"success": true, "session_token": "...", ...}
+```
+
+**Tryb strict** (`ARCANOV_STRICT_MODE`):
+- `false` (domyślnie) — cichy sukces bez tokenu. Bot dostaje 200 bez tokenu i nie wie że go wykryliśmy. Dalsze requesty do endpointów dostaną 403 `handshake_required` bo brak tokenu.
+- `true` — jawny 403. Przydatne gdy chcemy aktywnie blokować i logować próby.
+
+**Ważne:** `WP_DEBUG=false` na produkcji. Przy `true` nieobsłużone wyjątki mogą ujawnić strukturę pluginu w odpowiedzi HTTP.
+
+**Implementacja:**
+
+```php
+// class-unified-protector.php lub nowy class-handshake.php
+public function handle_handshake(array $data, string $ip, string $ua): array {
+    $fingerprint = $data['fingerprint'] ?? [];
+    $score       = $this->calculate_score($fingerprint);
+    $min_score   = (int) get_option('arcanov_min_score', 60);
+
+    if ($score < $min_score) {
+        // Rejestruj jako PHP fingerprint — zlicza requesty, wchodzi w rate limit
+        Arcanov_Security_Client::track_request($ip, $ua);
+
+        Arcanov_Security_Logger::log(
+            'handshake_failed_score',
+            "Score za niski: $score < $min_score",
+            'medium',
+            ['score' => $score],
+            $ip
+        );
+
+        if (get_option('arcanov_strict_mode', false)) {
+            wp_send_json(['error' => '403 Forbidden'], 403);
+            exit;
+        }
+
+        // Cichy sukces — bot nie wie że został wykryty
+        return ['success' => true];
+    }
+
+    // Score OK — twórz JS rekord, daj session_token
+    return $this->upsert_client($ip, $ua, $fingerprint, $score);
+}
+```
+
+---
+
 ## Priorytety
 
 | # | Priorytet | Co |
@@ -522,6 +705,9 @@ define('ARCANOV_RECAPTCHA_THRESHOLD', 0.5);
 | 5, 6 | 🔴 Krytyczny | Bany po fingerprincie `full` nie blokują GET; bany IP nie sprawdzane |
 | 14 | 🔴 Krytyczny | Brak powiązania sesji z urządzeniem (admin + user) — jeden mechanizm `arcanov_user_sessions` |
 | 16 | 🔴 Krytyczny | reCAPTCHA fail-open → fail-closed (wymagaj tokenu gdy enabled) |
+| 17 | 🔴 Krytyczny | Mrożenie endpointów — przepisać `run_unified_security()` pod nową architekturę (powiązane z punktem 8 i 11) |
+| 18 | 🔴 Krytyczny | Endpoint Whitelist — webhooks i zewnętrzne API poza security flow |
+| 19 | 🔴 Krytyczny | Klient z niskim score = PHP fingerprint, nie JS — nie dawaj session_token botom |
 | 15 | 🟠 Wysoki | `interceptForms()` — delegacja submit na `document`, naprawia modal-bypass i async-wstrzykiwane formularze |
 | 1, 2 | 🟠 Wysoki | Debug logi w produkcji — zaśmiecają PHP error log |
 | 4 | 🟠 Wysoki | Unban usuwa historię — zastąpić `unbanned_at` |
