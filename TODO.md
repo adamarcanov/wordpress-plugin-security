@@ -121,10 +121,17 @@ Problem: challenge jest generowany przy załadowaniu strony przez PHP (`wp_local
 
 **Proponowany podział (wzór z kokos-accounts):**
 
-- `POST /arcanov-security/v1/handshake` — lekki, tylko fingerprint, ustala `verified/unverified`, ustawia cookie sesji
-- `POST /arcanov-security/v1/verify` — pełne security (CSRF/puzzle, honeypot, behavioral, score, reCAPTCHA), wołany przez JS przed każdym submitem
+- `POST /arcanov-security/v1/handshake` — lekki, tylko fingerprint, ustala `verified/unverified`, ustawia cookie sesji. **Nie blokuje requestu** nawet po przekroczeniu rate limitu — ban ląduje w DB ale odpowiedź zawsze wraca. Wydajny sam z siebie: bot bez danych JS dostaje score=0 → cichy success bez session_token, kilka linii PHP.
+- `GET /arcanov-security/v1/challenge` — pobiera puzzle + honeypot. Wymaga aktywnej sesji (`arc_bid` cookie z handshake) — bez handshake natychmiastowy 403, żadna logika nie jest uruchamiana.
+- `POST /arcanov-security/v1/verify` — pełne security (puzzle, honeypot, behavioral, score, reCAPTCHA), wołany przez JS przed każdym submitem. Wymaga aktywnej sesji. **Tu nakładany jest ban** — przekroczenie rate limitu → `add_strike()` → ladder ban (unverified cap=3, verified cap=7). Curl bez sesji nie dobije do tej logiki.
 
-Efekt: wejście na stronę rejestruje visitora (verified/not), pełna weryfikacja tylko przy akcji.
+**Rate limit — dwa tiery (wzór z kokos-accounts):**
+- Unverified (nowy/nieznany klient): niższy limit, cap ban poziom 3
+- Verified (klient znany z poprzedniej sesji): wyższy limit, pełny ladder do poziomu 7
+- Tier wyznaczany przez `hasValidSession(fingerprint_hash)` przed sprawdzeniem licznika
+- `/handshake` i `/verify` mają osobne liczniki Redis — nie sumują się
+
+Efekt: wejście na stronę rejestruje visitora (verified/not), pełna weryfikacja i potencjalny ban tylko przy akcji (submit formularza).
 
 ---
 
