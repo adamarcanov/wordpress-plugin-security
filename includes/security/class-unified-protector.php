@@ -502,15 +502,9 @@ class Arcanov_Security_Unified_Protector {
                     $result = self::check_csrf($context);
                     if (is_wp_error($result)) {
                         // error_log("UNIFIED SECURITY - ADMIN CSRF failed");
+                        // A verified client finds the current challenge in the error data
+                        // (new_csrf_challenge) and the interceptor repeats the request
                         return $result;
-                    } elseif (is_array($result) && isset($result['new_csrf_challenge'])) {
-                        // Auto-regenerated token - return it to client
-                        // error_log("UNIFIED SECURITY - ADMIN CSRF auto-regenerated, returning new token");
-                        return new WP_REST_Response([
-                            'success' => true,
-                            'new_csrf_challenge' => $result['new_csrf_challenge'],
-                            'message' => $result['message']
-                        ], 200);
                     }
                 }
             }
@@ -630,15 +624,9 @@ class Arcanov_Security_Unified_Protector {
 
                 if (is_wp_error($result)) {
                     // error_log("UNIFIED SECURITY - BLOCKED by CSRF");
+                    // A verified client finds the current challenge in the error data
+                    // (new_csrf_challenge) and the interceptor repeats the request
                     return $result;
-                } elseif (is_array($result) && isset($result['new_csrf_challenge'])) {
-                    // Auto-regenerated token - return it to client
-                    // error_log("UNIFIED SECURITY - CSRF auto-regenerated, returning new token");
-                    return new WP_REST_Response([
-                        'success' => true,
-                        'new_csrf_challenge' => $result['new_csrf_challenge'],
-                        'message' => $result['message']
-                    ], 200);
                 }
             }
         } elseif ($is_handshake_endpoint) {

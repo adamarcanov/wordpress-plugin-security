@@ -429,7 +429,7 @@
     <div class="grid2">
       <div class="box amber">
         <div class="label">CSRF expired (TTL 900s)</div>
-        <div class="sub">Verified → auto-regenerate, new challenge in response. Unverified → 403.</div>
+        <div class="sub">Verified → 403 with the current challenge (expired one regenerated), the interceptor repeats the request. Unverified → 403.</div>
       </div>
       <div class="box amber">
         <div class="label">Server restart</div>

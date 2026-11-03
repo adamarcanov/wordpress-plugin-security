@@ -255,24 +255,34 @@ Backend  → Checks token validity:
 
 **3. Auto-Regeneration (Verified Clients Only):**
 ```javascript
-// Backend response when token expired:
+// Backend response (403) when the token does not match - the request is NOT carried out:
 {
-    data: {...},
-    new_csrf_challenge: "xyz789..." // ← New token!
+    code: "csrf_invalid",
+    message: "...",
+    data: {
+        status: 403,
+        new_csrf_challenge: "xyz789..." // ← challenge valid now
+    }
 }
 
-// Frontend interceptors automatically:
-window.arcanovCSRF.challenge = response.new_csrf_challenge;
-CACHED_CSRF = await generateCSRFResponse(new_challenge);
-// ✅ Cache updated, next request uses new token
+// Fetch interceptor automatically:
+await ArcanovCSRF.updateChallenge(data.new_csrf_challenge);
+// → repeats the same request with a token from it (at most twice), the caller gets its result
 ```
 
+- expired / missing challenge → a new one is generated and sent,
+- token from an older challenge (the challenge is shared by all tabs, another tab got a new one) → the current one is sent,
+- unverified client → plain 403, no challenge (handshake needed).
+
+Until 03.11.2026 the regeneration answered `200 {success, new_csrf_challenge}` without carrying out the request (the editor could take a save that never happened as done), and a token from an older challenge got a plain 403 - every retry sent the same token until a page refresh.
+
 **4. Interceptors (Automatic):**
-- **Fetch API:** CSRF in headers + body, reCAPTCHA in body — external domains skipped via `trustedOrigins`
+- **Every request gets a fresh token** (`refreshCache()` - new timestamp); the token cached at page load aged past `csrf_max_age`
+- **Fetch API:** CSRF in headers + body, reCAPTCHA in body — external domains skipped via `trustedOrigins`; a 403 with `new_csrf_challenge` is repeated (not for stream bodies)
 - **XHR:** CSRF in headers + body (URL-encoded, JSON, FormData), reCAPTCHA in body
 - **Traditional Forms (click):** CSRF hidden inputs + reCAPTCHA hidden input, `requestSubmit(submitter)` preserves button value
 - **`form.submit()` programmatic:** CSRF + reCAPTCHA async via `.then()`
-- **All Fetch/XHR check response** for `new_csrf_challenge` and call `ArcanovCSRF.updateChallenge()`
+- **All Fetch/XHR check response** for `new_csrf_challenge` (200 and 403) and call `ArcanovCSRF.updateChallenge()` - XHR does not repeat, its next request goes with a valid token
 
 #### Key Features:
 - ✅ **Zero frontend timing logic** - Backend controls everything
@@ -307,17 +317,17 @@ User submits form → CSRF token invalid (challenge gone from storage)
 
 The `is_verified` column in the fingerprints table **survives** restarts (it's in the DB), so the client can re-establish its session via a new handshake without losing verified status. However, the Storage Manager `verified_` flag is gone, so `is_verified()` returns false until handshake runs again.
 
-**Why the user sees "session expired, please refresh":**
-The very first POST after restart hits an invalid CSRF challenge. Auto-regeneration returns a new token in the 403 response, but the request is already blocked. The next request (after refresh or retry) uses the new token and succeeds.
+**What the user sees:**
+The very first POST after restart hits an invalid CSRF challenge. Auto-regeneration returns a new challenge in the 403 response and the fetch interceptor repeats the request with it - nothing to do for the user. Traditional form posts (page navigation) cannot be repeated - there the message to refresh still shows.
 
 **On production this is rare** — servers don't restart mid-session under normal conditions. On local dev it happens frequently due to sleep/wake cycles.
 
-**Workaround for users:** Refresh the page. The page load triggers a new handshake which re-establishes the CSRF challenge and verified flag.
+**Unverified client** (no `verified_` flag): plain 403, refresh the page - the page load triggers a new handshake which re-establishes the CSRF challenge and verified flag.
 
 ---
 
 #### One-Time Use Mode (`csrf_one_time_use`):
-Each request consumes the token — server returns `new_csrf_challenge` in every response, interceptor regenerates cache before next request.
+Each request consumes the challenge — the next request gets a 403 with a new challenge and the fetch interceptor repeats it (an extra round trip per request).
 
 **Works well for:** Single-submit frontends (contact forms, booking forms) where one user action = one request.
 

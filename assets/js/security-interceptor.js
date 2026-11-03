@@ -72,16 +72,16 @@
             }
         }
 
-        // FormData
+        // FormData (set, not append - a repeated request replaces the previous token)
         if (body instanceof FormData) {
-            body.append('csrf_response', csrfToken.csrf_response);
-            body.append('csrf_timestamp', csrfToken.csrf_timestamp);
+            body.set('csrf_response', csrfToken.csrf_response);
+            body.set('csrf_timestamp', csrfToken.csrf_timestamp);
 
             // Add reCAPTCHA token (non-blocking)
             try {
                 const recaptchaToken = await window.ArcanovRecaptcha.getToken();
                 if (recaptchaToken) {
-                    body.append('recaptcha_token', recaptchaToken);
+                    body.set('recaptcha_token', recaptchaToken);
                 }
             } catch (e) {
                 warn('Arcanov Security: reCAPTCHA failed for FormData:', e);
@@ -89,16 +89,16 @@
             return body;
         }
 
-        // URLSearchParams
+        // URLSearchParams (set, not append - a repeated request replaces the previous token)
         if (body instanceof URLSearchParams) {
-            body.append('csrf_response', csrfToken.csrf_response);
-            body.append('csrf_timestamp', csrfToken.csrf_timestamp);
+            body.set('csrf_response', csrfToken.csrf_response);
+            body.set('csrf_timestamp', csrfToken.csrf_timestamp);
 
             // Add reCAPTCHA token (non-blocking)
             try {
                 const recaptchaToken = await window.ArcanovRecaptcha.getToken();
                 if (recaptchaToken) {
-                    body.append('recaptcha_token', recaptchaToken);
+                    body.set('recaptcha_token', recaptchaToken);
                 }
             } catch (e) {
                 warn('Arcanov Security: reCAPTCHA failed for URLSearchParams:', e);
@@ -159,6 +159,36 @@
     }
 
     /**
+     * CSRF 403 with the current challenge - the server sends it to a verified client
+     * whose token came from an expired challenge or from one another tab replaced.
+     * Takes it over; true = repeat the request with a token from it.
+     */
+    async function takeChallengeFromRejection(response) {
+        if (response.status !== 403 || !(response.headers.get('content-type') || '').includes('json')) {
+            return false;
+        }
+        let data;
+        try {
+            data = await response.clone().json();
+        } catch (e) {
+            warn('Arcanov Security: 403 with unreadable JSON, not repeating the request', e);
+            return false;
+        }
+        const challenge = data?.data?.new_csrf_challenge;
+        if (!challenge) return false;
+
+        log('Arcanov Security: CSRF challenge renewed after 403, repeating the request');
+        await window.ArcanovCSRF.updateChallenge(challenge);
+        return true;
+    }
+
+    /** A body that can be sent again (a stream is consumed by the first request) */
+    function canRepeat(body) {
+        return !body || typeof body === 'string' || body instanceof FormData ||
+            body instanceof URLSearchParams || body instanceof Blob;
+    }
+
+    /**
      * Setup Fetch API interceptor
      */
     function setupFetchInterceptor() {
@@ -176,21 +206,45 @@
             }
 
             if (method !== 'GET' && window.ArcanovCSRF.getToken()) {
-                // Add to headers
-                options.headers = addTokensToHeaders(options.headers);
+                // The caller's body before tokens - a rejected request goes again from it
+                const originalBody = options.body;
 
-                // Add to body
-                if (options.body) {
-                    options.body = await addTokensToBody(options.body);
+                const send = async () => {
+                    // Fresh token for every request: a cached one carries the time it was
+                    // made, and the server refuses tokens older than csrf_max_age
+                    await window.ArcanovCSRF.refreshCache();
+
+                    // Add to headers
+                    options.headers = addTokensToHeaders(options.headers);
+
+                    // Add to body
+                    if (originalBody) {
+                        options.body = await addTokensToBody(originalBody);
+                    }
+
+                    const _token = window.ArcanovCSRF.getToken();
+                    log('Arcanov Security: Tokens added to fetch request', {
+                        url: requestUrl,
+                        method,
+                        csrf_response: _token?.csrf_response ?? null,
+                        csrf_timestamp: _token?.csrf_timestamp ?? null
+                    });
+
+                    return originalFetch(url, options);
+                };
+
+                let response = await send();
+
+                // 403 with the current challenge: repeat with a token from it. Twice at most -
+                // two tabs renewing the challenge at once can make the first repeat stale too
+                for (let attempt = 0; attempt < 2 && canRepeat(originalBody) && await takeChallengeFromRejection(response); attempt++) {
+                    response = await send();
                 }
 
-                const _token = window.ArcanovCSRF.getToken();
-                log('Arcanov Security: Tokens added to fetch request', {
-                    url: typeof url === 'string' ? url : url.toString(),
-                    method,
-                    csrf_response: _token?.csrf_response ?? null,
-                    csrf_timestamp: _token?.csrf_timestamp ?? null
-                });
+                // Check for auto-regenerated token
+                await handleResponse(response, method);
+
+                return response;
             }
 
             // Execute request
@@ -223,24 +277,18 @@
                 this._arcanovMethod.toUpperCase() !== 'GET' &&
                 window.ArcanovCSRF.getToken()) {
 
-                const csrfToken = window.ArcanovCSRF.getToken();
-                this.setRequestHeader('X-CSRF-Response', csrfToken.csrf_response);
-                this.setRequestHeader('X-CSRF-Timestamp', csrfToken.csrf_timestamp);
-
-                const nonce = window.ArcanovCSRF.getNonce();
-                if (nonce) {
-                    this.setRequestHeader('X-WP-Nonce', nonce);
-                }
-
-                // Intercept response for auto-regenerated token
+                // Intercept response for auto-regenerated token. A 403 carries the current
+                // challenge for a verified client - this request is not repeated, but the
+                // next one goes with a valid token instead of the same rejected one
                 const originalOnReadyStateChange = this.onreadystatechange;
                 this.onreadystatechange = async function() {
-                    if (xhr.readyState === 4 && xhr.status === 200) {
+                    if (xhr.readyState === 4 && (xhr.status === 200 || xhr.status === 403)) {
                         try {
                             const response = JSON.parse(xhr.responseText);
-                            if (response.new_csrf_challenge) {
+                            const challenge = response.new_csrf_challenge || response.data?.new_csrf_challenge;
+                            if (challenge) {
                                 log('Arcanov Security: CSRF token auto-regenerated (XHR)');
-                                await window.ArcanovCSRF.updateChallenge(response.new_csrf_challenge);
+                                await window.ArcanovCSRF.updateChallenge(challenge);
                             }
                         } catch (e) {
                             // Not JSON
@@ -252,16 +300,28 @@
                     }
                 };
 
-                const _xhrToken = window.ArcanovCSRF.getToken();
-                log('Arcanov Security: Tokens added to XHR request', {
-                    url: xhr._arcanovUrl,
-                    method: xhr._arcanovMethod,
-                    csrf_response: _xhrToken?.csrf_response ?? null,
-                    csrf_timestamp: _xhrToken?.csrf_timestamp ?? null
-                });
+                // Fresh token (a cached one carries the time it was made and the server
+                // refuses tokens older than csrf_max_age), then headers + body, then send
+                window.ArcanovCSRF.refreshCache().then(function() {
+                    const csrfToken = window.ArcanovCSRF.getToken();
+                    xhr.setRequestHeader('X-CSRF-Response', csrfToken.csrf_response);
+                    xhr.setRequestHeader('X-CSRF-Timestamp', csrfToken.csrf_timestamp);
 
-                // Add CSRF + reCAPTCHA to body async, then send
-                addTokensToBody(data).then(function(enrichedData) {
+                    const nonce = window.ArcanovCSRF.getNonce();
+                    if (nonce) {
+                        xhr.setRequestHeader('X-WP-Nonce', nonce);
+                    }
+
+                    log('Arcanov Security: Tokens added to XHR request', {
+                        url: xhr._arcanovUrl,
+                        method: xhr._arcanovMethod,
+                        csrf_response: csrfToken.csrf_response,
+                        csrf_timestamp: csrfToken.csrf_timestamp
+                    });
+
+                    // Add CSRF + reCAPTCHA to body async, then send
+                    return addTokensToBody(data);
+                }).then(function(enrichedData) {
                     originalXHRSend.call(xhr, enrichedData);
                 });
                 return;
@@ -348,6 +408,8 @@
             // Block submit, add tokens async, then send via nativeSubmit
             event.preventDefault();
 
+            // Fresh token - the form may have been open longer than csrf_max_age
+            await window.ArcanovCSRF.refreshCache();
             addCSRFToForm(form);
             await addRecaptchaToForm(form);
 

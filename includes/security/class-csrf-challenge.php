@@ -53,8 +53,12 @@ class Arcanov_Security_CSRF_Challenge {
     /**
      * Validate CSRF response from request
      *
+     * A verified client gets the challenge that is valid now in the 403 data
+     * (new_csrf_challenge) - security-interceptor.js makes a token from it and
+     * repeats the request, so a save in the editor does not need a page refresh.
+     *
      * @param WP_REST_Request $request Request object
-     * @return WP_Error|array|true WP_Error if invalid, array with new token if regenerated, true if valid
+     * @return WP_Error|true WP_Error if invalid (with new_csrf_challenge for a verified client), true if valid
      */
     public static function validate_request($request) {
         $params = $request->get_json_params();
@@ -96,46 +100,43 @@ class Arcanov_Security_CSRF_Challenge {
                 }
             }
 
+            // Get client info
+            $client_id = Arcanov_Security_Client_Identifier::get_client_id();
+            $is_verified = Arcanov_Security_Client_Identifier::is_verified($client_id);
+
             // Auto-regenerate token only for verified clients when token expired
-            if (($failure_reason === 'challenge_expired' || $failure_reason === 'no_challenge')) {
-                // Check if client is verified
-                $client_id = Arcanov_Security_Client_Identifier::get_client_id();
-                $is_verified = Arcanov_Security_Client_Identifier::is_verified($client_id);
+            if ($is_verified && ($failure_reason === 'challenge_expired' || $failure_reason === 'no_challenge')) {
+                // Generate new token (no rate limit - token expiry IS the rate limit)
+                self::clear();
+                $new_challenge = self::generate();
 
-                if ($is_verified) {
-                    // Generate new token (no rate limit - token expiry IS the rate limit)
-                    self::clear();
-                    $new_challenge = self::generate();
+                // Log for audit
+                Arcanov_Security_Logger::log(
+                    'csrf_auto_regenerated',
+                    'CSRF token auto-regenerated for verified client',
+                    'low',
+                    [
+                        'client_id' => substr($client_id, 0, 16) . '...',
+                        'reason' => $failure_reason
+                    ]
+                );
 
-                    // Log for audit
-                    Arcanov_Security_Logger::log(
-                        'csrf_auto_regenerated',
-                        'CSRF token auto-regenerated for verified client',
-                        'low',
-                        [
-                            'client_id' => substr($client_id, 0, 16) . '...',
-                            'reason' => $failure_reason
-                        ]
-                    );
+                error_log('CSRF auto-regenerated for verified client: ' . substr($client_id, 0, 16));
 
-                    error_log('CSRF auto-regenerated for verified client: ' . substr($client_id, 0, 16));
-
-                    // Return new challenge to client
-                    return [
-                        'new_csrf_challenge' => $new_challenge,
-                        'message' => 'CSRF token expired and regenerated'
-                    ];
-                }
+                // The request itself is not carried out - the interceptor repeats it with
+                // a token from the new challenge. (A 200 with only the new challenge made
+                // the editor take a save that never happened as done.)
+                return new WP_Error(
+                    'csrf_invalid',
+                    'Your session has expired. Please refresh the page and try again.',
+                    ['status' => 403, 'new_csrf_challenge' => $new_challenge]
+                );
             }
 
             // Extract endpoint info from request
             $method = $request->get_method();
             $route = $request->get_route();
             $endpoint = "$method $route";
-
-            // Get client info
-            $client_id = Arcanov_Security_Client_Identifier::get_client_id();
-            $is_verified = Arcanov_Security_Client_Identifier::is_verified($client_id);
 
             // Log for monitoring (medium priority - not high since it's usually session expiry)
             Arcanov_Security_Logger::log(
@@ -159,10 +160,19 @@ class Arcanov_Security_CSRF_Challenge {
                 ? 'Your session has expired. Please refresh the page and try again.'
                 : 'Security verification failed. Please refresh the page and try again.';
 
+            // A verified client with a token from an older challenge - the challenge is
+            // shared by all tabs and another tab got a new one - gets the current one;
+            // without it every retry sent the same token until a page refresh
+            $data = ['status' => 403];
+            $current_challenge = $is_verified ? Arcanov_Security_Storage_Manager::get('csrf_challenge', null, 'csrf') : null;
+            if ($current_challenge) {
+                $data['new_csrf_challenge'] = $current_challenge;
+            }
+
             return new WP_Error(
                 'csrf_invalid',
                 $message,
-                ['status' => 403]
+                $data
             );
         }
 
