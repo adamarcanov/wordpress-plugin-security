@@ -451,10 +451,15 @@
         // Initialize CSRF cache
         await window.ArcanovCSRF.refreshCache();
 
-        // Setup interceptors
-        setupFetchInterceptor();
-        setupXHRInterceptor();
-        setupSubmitHandler();
+        // Setup interceptors - once per page load: a theme with page transitions (Barba)
+        // runs plugin scripts again after every page change, and each run wrapped fetch,
+        // XHR and form submit once more (a request went through every layer)
+        if (!window.arcanovInterceptorsInstalled) {
+            setupFetchInterceptor();
+            setupXHRInterceptor();
+            setupSubmitHandler();
+            window.arcanovInterceptorsInstalled = true;
+        }
 
         log('Arcanov Security: Interceptors initialized');
         window.arcanovInterceptorsReady = true;
