@@ -3,6 +3,7 @@
   "type": "wordpress-plugin",
   "description": "Security Manager",
   "homepage": "https://arcanov.com",
+  "license": "GPL-2.0-or-later",
   "authors": [
     {
       "name": "Adam Arcanov",

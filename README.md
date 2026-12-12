@@ -1,3 +1,15 @@
+# Arcanov Security
+
+Multi-layer security plugin for WordPress: request filtering on REST API, AJAX, direct POST and XML-RPC, rate limiting and IP blocking, CSRF tokens, honeypot fields, reCAPTCHA, client fingerprinting with a handshake, and admin access control.
+
+> **Status:** this project is no longer actively developed. The code is published as-is, without support or security updates - review it yourself before using it on a live site.
+
+**License:** GPL v2 or later - <https://www.gnu.org/licenses/gpl-2.0.html>
+
+Notes in this repository (mostly in Polish) are working documents from development: this file describes the frontend modules, the `readme-*.md` files hold plans and implementation notes. `test-attack-svg-*.svg` and `simulate-handshake.js` are test fixtures for the plugin's own checks.
+
+---
+
 # Frontend Security Modules
 
 Dokumentacja modułów JS odpowiedzialnych za bezpieczeństwo po stronie przeglądarki.
